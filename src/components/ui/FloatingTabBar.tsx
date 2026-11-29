@@ -9,9 +9,14 @@ import {
   GlowProfileIcon,
 } from '@/components/icons/GlowTabIcons';
 
+interface Route {
+  key: string;
+  name: string;
+}
+
 interface FloatingTabBarProps {
   state: {
-    routes: { name: string }[];
+    routes: Route[];
     index: number;
   };
   emitter: {
@@ -33,6 +38,11 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
   const { t } = useTranslation();
   const currentIndex = state.index;
 
+  const getRouteKey = (routeName: string) => {
+    const route = state.routes.find(r => r.name === routeName);
+    return route?.key || routeName;
+  };
+
   const renderTab = (routeName: string, index: number) => {
     const isFocused = currentIndex === index;
     const isCenter = routeName === 'add';
@@ -42,6 +52,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
 
     const IconComponent = tabConfig.icon;
     const label = tabConfig.label ? t(tabConfig.label) : '';
+    const routeKey = getRouteKey(routeName);
 
     const pressHandler = () => {
       const event = emitter.emit({
@@ -51,7 +62,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
       });
 
       if (!event.defaultPrevented) {
-        navigateToTab(routeName);
+        navigateToTab(routeKey);
       }
     };
 
@@ -117,43 +128,42 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 100,
+    paddingHorizontal: 16,
   },
   floatingBar: {
-    marginHorizontal: 16,
-    marginBottom: Platform.OS === 'ios' ? 24 : 16,
-    borderRadius: 32,
+    marginBottom: Platform.OS === 'ios' ? 20 : 12,
+    borderRadius: 28,
     backgroundColor: '#FFFFFF',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 20,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 16,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: '#F1F2F4',
     overflow: 'hidden',
   },
   tabsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-    height: 64,
+    justifyContent: 'space-around',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    height: 60,
   },
   tabWrapper: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'column',
-    gap: 2,
-    minWidth: 56,
+    gap: 3,
   },
   iconWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 44,
-    height: 38,
-    borderRadius: 20,
+    width: 40,
+    height: 36,
+    borderRadius: 18,
   },
   labelContainer: {
     height: 16,
@@ -162,9 +172,10 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#94A3B8',
+    color: '#9CA3AF',
     lineHeight: 12,
     textAlign: 'center',
+    letterSpacing: 0.2,
   },
   tabLabelActive: {
     color: '#F15C22',
