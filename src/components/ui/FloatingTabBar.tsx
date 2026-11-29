@@ -26,6 +26,14 @@ interface FloatingTabBarProps {
   navigateToTab: (routeKey: string) => void;
 }
 
+// Active label colors per tab (signature palette)
+const ACTIVE_COLORS: Record<string, string> = {
+  index: '#FF4081',
+  history: '#00BCD4',
+  split: '#9C27B0',
+  profile: '#00E676',
+};
+
 const TABS = [
   { name: 'index', icon: GlowOverviewIcon, label: 'tabs.overview' },
   { name: 'history', icon: GlowExpenseIcon, label: 'tabs.history' },
@@ -53,6 +61,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
     const IconComponent = tabConfig.icon;
     const label = tabConfig.label ? t(tabConfig.label) : '';
     const routeKey = getRouteKey(routeName);
+    const activeColor = ACTIVE_COLORS[routeName] || '#FF4081';
 
     const pressHandler = () => {
       const event = emitter.emit({
@@ -76,7 +85,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
           accessibilityLabel={t('tabs.addTransaction')}
           style={styles.centerButtonWrapper}
         >
-          <IconComponent {...descriptors[routeName]?.options?.tabBarButton?.props} />
+          <IconComponent />
         </TouchableOpacity>
       );
     }
@@ -99,7 +108,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
             <Text
               style={[
                 styles.tabLabel,
-                isFocused && styles.tabLabelActive,
+                isFocused && { color: activeColor },
               ]}
             >
               {label}
@@ -111,7 +120,9 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
   };
 
   return (
+    // pointerEvents="box-none" cho phép touches pass-through ngoài bar
     <View style={styles.container} pointerEvents="box-none">
+      {/* Floating pill bar — overflow: visible để orb nhô lên */}
       <View style={styles.floatingBar} pointerEvents="auto">
         <View style={styles.tabsContainer}>
           {TABS.map((tab, index) => renderTab(tab.name, index))}
@@ -129,44 +140,50 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 100,
     paddingHorizontal: 16,
+    // Đủ cao để orb nhô lên không bị clip
+    height: 120,
+    justifyContent: 'flex-end',
   },
   floatingBar: {
     marginBottom: Platform.OS === 'ios' ? 20 : 12,
-    borderRadius: 28,
+    borderRadius: 30,
     backgroundColor: '#FFFFFF',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    elevation: 16,
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 24,
+    elevation: 20,
     borderWidth: 1,
-    borderColor: '#F1F2F4',
-    overflow: 'hidden',
+    borderColor: '#F0F0F5',
+    // KHÔNG có overflow: 'hidden' — để orb nhô ra ngoài bar
   },
   tabsContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',   // Căn bottom để orb nhô lên trên
     justifyContent: 'space-around',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    height: 60,
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    paddingTop: 10,
+    // Đủ cao để icon + label vừa
+    height: 68,
   },
   tabWrapper: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     flexDirection: 'column',
-    gap: 3,
+    gap: 2,
+    paddingBottom: 2,
   },
   iconWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 40,
-    height: 36,
-    borderRadius: 18,
+    width: 46,
+    height: 40,
+    borderRadius: 22,
   },
   labelContainer: {
-    height: 16,
+    height: 15,
     justifyContent: 'center',
   },
   tabLabel: {
@@ -175,14 +192,13 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
     lineHeight: 12,
     textAlign: 'center',
-    letterSpacing: 0.2,
-  },
-  tabLabelActive: {
-    color: '#F15C22',
+    letterSpacing: 0.1,
   },
   centerButtonWrapper: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    // Cho nút nhô lên — paddingBottom đẩy nút cao lên khỏi bar
+    justifyContent: 'flex-end',
+    paddingBottom: 4,
   },
 });
