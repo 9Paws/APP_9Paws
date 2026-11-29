@@ -35,7 +35,7 @@ setupNotificationHandler();
 export default function RootLayout() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
-  const { isAuthenticated, isLoading, initializeAuth } = useAuthStore();
+  const { isAuthenticated, isGuestMode, isLoading, initializeAuth } = useAuthStore();
   const [isI18nReady, setIsI18nReady] = useState(false);
   const [isBiometricVerified, setIsBiometricVerified] = useState(false);
   const [minSplashTimePassed, setMinSplashTimePassed] = useState(false);
@@ -116,11 +116,15 @@ export default function RootLayout() {
           }
           router.replace('/(tabs)' as any);
         });
+      } else if (isGuestMode) {
+        // Guest mode: cho vào tabs mà không cần biometric
+        router.replace('/(tabs)' as any);
       } else {
+        // Fallback: không có token và không phải guest (trường hợp hiếm)
         router.replace('/(auth)/login' as any);
       }
     }
-  }, [isLoading, fontsLoaded, isI18nReady, isAuthenticated, isBiometricVerified, router, t, i18n.language]);
+  }, [isLoading, fontsLoaded, isI18nReady, isAuthenticated, isGuestMode, isBiometricVerified, router, t, i18n.language]);
 
   const isAppReady = fontsLoaded && isI18nReady && !isLoading && minSplashTimePassed;
 

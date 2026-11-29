@@ -95,3 +95,6 @@ skills-lock.json
 # Graphify knowledge graph output (generated, not source)
 graphify-out/
 GRAPH_REPORT.md
+
+# Local AI plans (not for repo)
+.claude/plans/

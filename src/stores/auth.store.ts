@@ -7,17 +7,20 @@ import { create } from 'zustand';
 interface AuthState {
     user: UserResponse | null;
     isAuthenticated: boolean;
+    isGuestMode: boolean;
     isLoading: boolean;
 
     setAuth: (authData: AuthResponse) => Promise<void>;
     updateUser: (fields: Partial<UserResponse>) => void;
     logout: () => Promise<void>;
     initializeAuth: () => Promise<void>;
+    setGuestMode: (mode: boolean) => void;
 }
 
 const clearAuthState = {
     user: null,
     isAuthenticated: false,
+    isGuestMode: false,
     isLoading: false,
 };
 
@@ -42,6 +45,7 @@ function parseJwtPayload(token: string): Record<string, any> | null {
 export const useAuthStore = create<AuthState>((set, get) => ({
     user: null,
     isAuthenticated: false,
+    isGuestMode: true,
     isLoading: true,
 
     setAuth: async ({ accessToken, refreshToken, user }) => {
@@ -57,7 +61,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             setItem(STORAGE_KEYS.USER, JSON.stringify(enrichedUser)),
         ]);
 
-        set({ user: enrichedUser, isAuthenticated: true, isLoading: false });
+        set({ user: enrichedUser, isAuthenticated: true, isGuestMode: false, isLoading: false });
     },
 
     updateUser: (fields) => {
@@ -123,13 +127,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 }
             }
 
+            const hasToken = Boolean(accessToken);
+
             set({
                 user,
-                isAuthenticated: Boolean(accessToken),
+                isAuthenticated: hasToken,
+                isGuestMode: !hasToken,
                 isLoading: false,
             });
         } catch {
             set(clearAuthState);
         }
+    },
+
+    setGuestMode: (mode: boolean) => {
+        set({ isGuestMode: mode });
     },
 }));

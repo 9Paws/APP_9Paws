@@ -12,6 +12,7 @@
     "loading": "Loading...",
     "biometricPrompt": "Authenticate with biometrics to open 9Paws",
     "biometricFallback": "Use Password",
+    "save": "Save",
     "permissionPhotoLibrary": "Please grant photo library access to change avatar",
     "errorOpenPhotoLibrary": "Unable to open photo library",
     "passwordStrength": "Password Strength",
@@ -282,7 +283,14 @@
     "splitTitle": "Group Bill Split",
     "splitDesc": "Automate group settlements and bill splitting with 9Paws.",
     "addTitle": "Add New Transaction",
-    "addDesc": "Quick expense entry or smart receipt scanning."
+    "addDesc": "Quick expense entry or smart receipt scanning.",
+    "loginToSaveTitle": "Login to Save Transaction",
+    "loginToSaveMessage": "You need to log in to save income/expenses. Guest data will not be stored.",
+    "loginButton": "Log In Now",
+    "continueAsGuest": "Continue Viewing",
+    "guestModeTitle": "Guest Mode",
+    "guestModeMessage": "Log in to sync data, enable biometric lock, add payment sources, and access all features.",
+    "guestLoginButton": "Log In / Sign Up"
   },
   "splash": {
     "badgeText": "Journey with Miu Miu",

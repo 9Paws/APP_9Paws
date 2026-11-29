@@ -51,6 +51,7 @@ import { STORAGE_KEYS } from '@/lib/constants';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
 import { ProfileSkeleton } from '@/components/ui/Skeleton';
+import { Button } from '@/components/ui/Button';
 
 const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
 
@@ -133,7 +134,7 @@ const CURRENCIES: CurrencyOption[] = [
 export default function ProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, logout, updateUser } = useAuthStore();
+  const { user, logout, updateUser, isAuthenticated } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
 
 
@@ -169,8 +170,14 @@ export default function ProfileScreen() {
   const [isFeedbackModalVisible, setIsFeedbackModalVisible] = useState(false);
   const [isGoogleLinkModalVisible, setIsGoogleLinkModalVisible] = useState(false);
   const [isUpdatingGoogleLink, setIsUpdatingGoogleLink] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
 
   const isGoogleLinked = !!user?.isGoogleLinked || user?.authProvider === 'GOOGLE';
+
+  const handleLoginPress = () => {
+    setShowLoginModal(false);
+    router.push('/(auth)/login?redirect=/tabs/profile' as any);
+  };
 
   // Feedback form state
   const [feedbackTitle, setFeedbackTitle] = useState('');
@@ -210,9 +217,9 @@ export default function ProfileScreen() {
     }
   }, [updateUser, user, setCurrentCurrency, loadSettings]);
 
-  const fullName = user?.fullName || t('profile.defaultUserName');
+  const fullName = user?.fullName || (isAuthenticated ? t('profile.defaultUserName') : '');
   const email = user?.email || '';
-  const firstName = fullName.split(' ').pop() || t('profile.defaultFirstName');
+  const firstName = fullName.split(' ').pop() || (isAuthenticated ? t('profile.defaultFirstName') : '');
 
   useEffect(() => {
 
@@ -245,6 +252,10 @@ export default function ProfileScreen() {
   }, [updateUser, user, isSettingsLoaded, loadSettings, setCurrentCurrency]);
 
   const handleToggleBiometric = async (value: boolean) => {
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
+    }
     if (!isBiometricSupported) {
       return;
     }
@@ -334,6 +345,10 @@ export default function ProfileScreen() {
   };
 
   const handleTogglePushNotification = async (value: boolean) => {
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
+    }
     if (value) {
       if (Platform.OS === 'web') {
         await setPushNotificationEnabled(true);
@@ -372,6 +387,10 @@ export default function ProfileScreen() {
   };
 
   const handleToggleReminder = async (value: boolean) => {
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
+    }
     if (value && !pushNotificationEnabled) {
       showToast({
         type: 'info',
@@ -404,6 +423,10 @@ export default function ProfileScreen() {
   };
 
   const handleCreateWallet = async () => {
+    if (!isAuthenticated) {
+      setShowLoginModal(true);
+      return;
+    }
     if (!newWalletName.trim()) {
       showToast({
         type: 'error',
@@ -490,6 +513,11 @@ export default function ProfileScreen() {
   };
 
   const handleConfirmLogout = async () => {
+    if (!isAuthenticated) {
+      setIsLogoutModalVisible(false);
+      router.push('/(auth)/login?redirect=/tabs/profile' as any);
+      return;
+    }
     setIsLoggingOut(true);
     try {
       const refreshToken = await getItem(STORAGE_KEYS.REFRESH_TOKEN);
@@ -521,12 +549,20 @@ export default function ProfileScreen() {
         {/* Top bar */}
         <View className="flex-row items-center justify-between mb-5">
           <View>
-            <Text className="text-lg font-extrabold text-text-main">
-              {t('profile.greeting', { name: firstName })}
-            </Text>
-            <Text className="mt-0.5 text-xs text-text-muted font-medium">
-              {t('profile.subtitle')}
-            </Text>
+            {isAuthenticated ? (
+              <>
+                <Text className="text-lg font-extrabold text-text-main">
+                  {t('profile.greeting', { name: firstName })}
+                </Text>
+                <Text className="mt-0.5 text-xs text-text-muted font-medium">
+                  {t('profile.subtitle')}
+                </Text>
+              </>
+            ) : (
+              <Text className="text-lg font-extrabold text-text-main">
+                {t('tabs.guestModeTitle')}
+              </Text>
+            )}
           </View>
 
           <View className="flex-row items-center gap-x-2.5">
@@ -548,27 +584,39 @@ export default function ProfileScreen() {
         {/* Profile Card */}
         <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm flex-row items-center mb-6">
           <View className="h-16 w-16 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-3.5">
-            {isImageUri(user?.avatarUrl) ? (
-              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 64, height: 64, borderRadius: 32 }} resizeMode="cover" />
-            ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
-              <Text className="text-3xl">{user.avatarUrl}</Text>
+            {isAuthenticated ? (
+              isImageUri(user?.avatarUrl) ? (
+                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 64, height: 64, borderRadius: 32 }} resizeMode="cover" />
+              ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
+                <Text className="text-3xl">{user.avatarUrl}</Text>
+              ) : (
+                <Image source={MIU_MIU_IMAGE} style={{ width: 50, height: 50 }} resizeMode="contain" />
+              )
             ) : (
               <Image source={MIU_MIU_IMAGE} style={{ width: 50, height: 50 }} resizeMode="contain" />
             )}
           </View>
 
           <View className="flex-1">
-            <Text className="text-base font-bold text-text-main">{fullName}</Text>
-            <Text className="text-xs text-text-muted mt-0.5 font-sans">{email}</Text>
+            {isAuthenticated ? (
+              <>
+                <Text className="text-base font-bold text-text-main">{fullName}</Text>
+                <Text className="text-xs text-text-muted mt-0.5 font-sans">{email}</Text>
+              </>
+            ) : (
+              <Text className="text-base font-bold text-text-main">{t('tabs.guestModeTitle')}</Text>
+            )}
           </View>
 
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => router.push('/edit-profile' as any)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
-          >
-            <Pencil size={16} color="#6B7280" />
-          </TouchableOpacity>
+          {isAuthenticated && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.push('/edit-profile' as any)}
+              className="h-9 w-9 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
+            >
+              <Pencil size={16} color="#6B7280" />
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Section: Nguồn tiền */}
@@ -583,30 +631,32 @@ export default function ProfileScreen() {
               </Text>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setIsAddWalletModalVisible(true)}
-              className="flex-row items-center gap-x-1 rounded-full bg-orange-50 border border-orange-200/80 px-3 py-1"
-            >
-              <Plus size={13} color="#F15C22" />
-              <Text className="text-xs font-bold text-brand">{t('profile.addWallet')}</Text>
-            </TouchableOpacity>
+            {isAuthenticated && (
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setIsAddWalletModalVisible(true)}
+                className="flex-row items-center gap-x-1 rounded-full bg-orange-50 border border-orange-200/80 px-3 py-1"
+              >
+                <Plus size={13} color="#F15C22" />
+                <Text className="text-xs font-bold text-brand">{t('profile.addWallet')}</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {wallets.length === 0 ? (
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => setIsAddWalletModalVisible(true)}
+              onPress={() => isAuthenticated ? setIsAddWalletModalVisible(true) : setShowLoginModal(true)}
               className="bg-white rounded-3xl p-5 border border-dashed border-gray-200 items-center justify-center shadow-sm"
             >
               <View className="h-12 w-12 rounded-full bg-orange-50 items-center justify-center mb-2.5">
                 <Wallet size={22} color="#F15C22" />
               </View>
               <Text className="text-sm font-bold text-text-main">
-                {t('profile.emptyWalletsTitle')}
+                {isAuthenticated ? t('profile.emptyWalletsTitle') : t('tabs.guestModeTitle')}
               </Text>
               <Text className="text-xs text-text-muted mt-1 text-center font-sans">
-                {t('profile.emptyWalletsSub')}
+                {isAuthenticated ? t('profile.emptyWalletsSub') : t('tabs.guestModeMessage')}
               </Text>
             </TouchableOpacity>
           ) : (
@@ -659,111 +709,127 @@ export default function ProfileScreen() {
           </View>
 
           <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
-            {/* Quyền Push Notification */}
-            <SettingRow
-              icon={<BellRing size={20} color="#F97316" />}
-              iconBgColor="bg-orange-50"
-              title={t('profile.pushNotification')}
-              subtitle={t('profile.pushNotificationSub')}
-              rightElement={
-                <AnimatedSwitch
-                  value={pushNotificationEnabled}
-                  onValueChange={handleTogglePushNotification}
-                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                  thumbColor="#FFFFFF"
-                />
-              }
-            />
-            <View className="h-px bg-gray-100 my-1" />
-
-            {/* Khóa Face ID / Vân tay */}
-            <View style={{ opacity: isBiometricSupported ? 1 : 0.55 }}>
-              <SettingRow
-                icon={<Fingerprint size={20} color={isBiometricSupported ? '#8B5CF6' : '#9CA3AF'} />}
-                iconBgColor={isBiometricSupported ? 'bg-purple-50' : 'bg-gray-100'}
-                title={t('profile.biometric')}
-                subtitle={
-                  isBiometricSupported
-                    ? t('profile.biometricSub')
-                    : t('profile.biometricUnsupported')
-                }
-                rightElement={
-                  <AnimatedSwitch
-                    value={isBiometricSupported && faceIdEnabled}
-                    onValueChange={handleToggleBiometric}
-                    disabled={!isBiometricSupported}
-                    trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                    thumbColor="#FFFFFF"
-                  />
-                }
-              />
-            </View>
-            <View className="h-px bg-gray-100 my-1" />
-
-            {/* Liên kết tài khoản Google: Ẩn hoàn toàn khi đã liên kết xong */}
-            {!isGoogleLinked && (
+            {isAuthenticated ? (
               <>
+                {/* Quyền Push Notification */}
                 <SettingRow
-                  icon={<GoogleIcon size={20} />}
-                  iconBgColor="bg-red-50"
-                  title={t('profile.googleAccount')}
-                  subtitle={t('profile.googleAccountUnlinked')}
-                  onPress={() => setIsGoogleLinkModalVisible(true)}
+                  icon={<BellRing size={20} color="#F97316" />}
+                  iconBgColor="bg-orange-50"
+                  title={t('profile.pushNotification')}
+                  subtitle={t('profile.pushNotificationSub')}
                   rightElement={
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => setIsGoogleLinkModalVisible(true)}
-                      className="bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-full"
-                    >
-                      <Text className="text-xs font-bold text-brand">
-                        {t('profile.linkGoogleNow')}
-                      </Text>
-                    </TouchableOpacity>
+                    <AnimatedSwitch
+                      value={pushNotificationEnabled}
+                      onValueChange={handleTogglePushNotification}
+                      trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                      thumbColor="#FFFFFF"
+                    />
                   }
                 />
                 <View className="h-px bg-gray-100 my-1" />
-              </>
-            )}
 
-            <SettingRow
-              icon={<Bell size={20} color="#3B82F6" />}
-              iconBgColor="bg-blue-50"
-              title={t('profile.reminder')}
-              subtitle={
-                pushNotificationEnabled
-                  ? t('profile.reminderSub', { time: reminderTime })
-                  : t('profile.reminderNeedsPushNotice')
-              }
-              onPress={() => {
-                if (reminderEnabled) setIsReminderModalVisible(true);
-              }}
-              rightElement={
-                <AnimatedSwitch
-                  value={reminderEnabled}
-                  onValueChange={handleToggleReminder}
-                  disabled={!pushNotificationEnabled}
-                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                  thumbColor="#FFFFFF"
-                />
-              }
-            />
-            <View className="h-px bg-gray-100 my-1" />
-
-            <SettingRow
-              icon={<Coins size={20} color="#E11D48" />}
-              iconBgColor="bg-rose-50"
-              title={t('profile.currency')}
-              subtitle={t('profile.currencySub')}
-              rightElement={
-                <View className="flex-row items-center">
-                  <Text className="text-xs font-semibold text-text-muted mr-1.5 font-sans">
-                    {activeCurrencyObj.flag} {activeCurrencyObj.code} ({activeCurrencyObj.symbol})
-                  </Text>
-                  <ChevronRight size={16} color="#9CA3AF" />
+                {/* Khóa Face ID / Vân tay */}
+                <View style={{ opacity: isBiometricSupported ? 1 : 0.55 }}>
+                  <SettingRow
+                    icon={<Fingerprint size={20} color={isBiometricSupported ? '#8B5CF6' : '#9CA3AF'} />}
+                    iconBgColor={isBiometricSupported ? 'bg-purple-50' : 'bg-gray-100'}
+                    title={t('profile.biometric')}
+                    subtitle={
+                      isBiometricSupported
+                        ? t('profile.biometricSub')
+                        : t('profile.biometricUnsupported')
+                    }
+                    rightElement={
+                      <AnimatedSwitch
+                        value={isBiometricSupported && faceIdEnabled}
+                        onValueChange={handleToggleBiometric}
+                        disabled={!isBiometricSupported}
+                        trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                        thumbColor="#FFFFFF"
+                      />
+                    }
+                  />
                 </View>
-              }
-              onPress={() => setIsCurrencyModalVisible(true)}
-            />
+                <View className="h-px bg-gray-100 my-1" />
+
+                {/* Liên kết tài khoản Google: Ẩn hoàn toàn khi đã liên kết xong */}
+                {!isGoogleLinked && (
+                  <>
+                    <SettingRow
+                      icon={<GoogleIcon size={20} />}
+                      iconBgColor="bg-red-50"
+                      title={t('profile.googleAccount')}
+                      subtitle={t('profile.googleAccountUnlinked')}
+                      onPress={() => setIsGoogleLinkModalVisible(true)}
+                      rightElement={
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => setIsGoogleLinkModalVisible(true)}
+                          className="bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-full"
+                        >
+                          <Text className="text-xs font-bold text-brand">
+                            {t('profile.linkGoogleNow')}
+                          </Text>
+                        </TouchableOpacity>
+                      }
+                    />
+                    <View className="h-px bg-gray-100 my-1" />
+                  </>
+                )}
+
+                <SettingRow
+                  icon={<Bell size={20} color="#3B82F6" />}
+                  iconBgColor="bg-blue-50"
+                  title={t('profile.reminder')}
+                  subtitle={
+                    pushNotificationEnabled
+                      ? t('profile.reminderSub', { time: reminderTime })
+                      : t('profile.reminderNeedsPushNotice')
+                  }
+                  onPress={() => {
+                    if (reminderEnabled) setIsReminderModalVisible(true);
+                  }}
+                  rightElement={
+                    <AnimatedSwitch
+                      value={reminderEnabled}
+                      onValueChange={handleToggleReminder}
+                      disabled={!pushNotificationEnabled}
+                      trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                      thumbColor="#FFFFFF"
+                    />
+                  }
+                />
+                <View className="h-px bg-gray-100 my-1" />
+
+                <SettingRow
+                  icon={<Coins size={20} color="#E11D48" />}
+                  iconBgColor="bg-rose-50"
+                  title={t('profile.currency')}
+                  subtitle={t('profile.currencySub')}
+                  rightElement={
+                    <View className="flex-row items-center">
+                      <Text className="text-xs font-semibold text-text-muted mr-1.5 font-sans">
+                        {activeCurrencyObj.flag} {activeCurrencyObj.code} ({activeCurrencyObj.symbol})
+                      </Text>
+                      <ChevronRight size={16} color="#9CA3AF" />
+                    </View>
+                  }
+                  onPress={() => setIsCurrencyModalVisible(true)}
+                />
+              </>
+            ) : (
+              <View className="items-center py-6">
+                <Text className="text-sm text-text-muted text-center px-4">
+                  {t('tabs.guestModeMessage')}
+                </Text>
+                <Button
+                  title={t('tabs.guestLoginButton')}
+                  onPress={handleLoginPress}
+                  variant="primary"
+                  className="mt-4 w-full"
+                />
+              </View>
+            )}
           </View>
         </View>
 
@@ -799,13 +865,13 @@ export default function ProfileScreen() {
         {/* Đăng xuất button */}
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={handleLogout}
+          onPress={() => isAuthenticated ? handleLogout() : setShowLoginModal(true)}
           disabled={isLoggingOut}
           className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-4"
         >
           <LogOut size={18} color="#EF4444" />
           <Text className="text-base font-bold text-red-500">
-            {isLoggingOut ? '...' : t('profile.logoutButton')}
+            {isLoggingOut ? '...' : (isAuthenticated ? t('profile.logoutButton') : t('common.login'))}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -1258,6 +1324,32 @@ export default function ProfileScreen() {
                   </Text>
                 )}
               </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Login Modal for Guest */}
+      <Modal visible={showLoginModal} animationType="slide" transparent={true}>
+        <View className="flex-1 bg-black/50 items-center justify-center p-6">
+          <View className="w-full max-w-md bg-white rounded-2xl p-6 shadow-xl">
+            <Text className="text-xl font-bold text-text-main text-center mb-2">
+              {t('tabs.guestModeTitle')}
+            </Text>
+            <Text className="text-sm text-text-muted text-center mb-6 px-4">
+              {t('tabs.guestModeMessage')}
+            </Text>
+            <View className="space-y-3">
+              <Button
+                title={t('tabs.guestLoginButton')}
+                onPress={handleLoginPress}
+                variant="primary"
+              />
+              <Button
+                title={t('common.cancel')}
+                onPress={() => setShowLoginModal(false)}
+                variant="outline"
+              />
             </View>
           </View>
         </View>
