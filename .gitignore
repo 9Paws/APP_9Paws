@@ -58,13 +58,19 @@ __pycache__/
 # ─────────────────────────────────────────────
 
 # Antigravity / generic agent skills and plugins
-.agents/
+# (tracked on GitHub, excluded from APK via .easignore)
+!.agents/
 .agent/
 _agents/
 _agent/
 
 # Claude Code — full config directory
-.claude/
+# (tracked on GitHub, excluded from APK via .easignore; local session state stays ignored)
+!.claude/
+.claude/settings.local.json
+.claude/statsig/
+.claude/todos/
+.claude/history/
 
 # Cursor AI rules
 .cursor/

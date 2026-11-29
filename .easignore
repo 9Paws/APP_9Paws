@@ -1,0 +1,9 @@
+# AI agent config — dev tooling only, never ship in APK/AAB
+.agents/
+.claude/
+
+# VCS & docs not needed at build time
+.git/
+.github/
+*.md
+!README.md
