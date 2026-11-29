@@ -127,6 +127,7 @@ export default function RegisterScreen() {
   const onSubmit = async (data: RegisterFormData) => {
     setIsLoading(true);
     try {
+      // Step 1: Register the account
       await authService.register({
         fullName: data.fullName,
         email: data.email,
@@ -138,7 +139,15 @@ export default function RegisterScreen() {
         title: t('common.notice'),
         message: t('auth.register.registerSuccess'),
       });
-      router.push({ pathname: '/(auth)/otp' as any, params: { email: data.email, redirect: getRedirectPath() } });
+
+      // Step 2: Auto-login with the same credentials (skip OTP screen)
+      const loginRes = await authService.login({
+        email: data.email,
+        password: data.password,
+      });
+      await setAuth(loginRes.data);
+      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
+      router.replace(getRedirectPath() as any);
     } catch (err) {
       const error = err as AxiosError<{ message?: string }>;
       showToast({
