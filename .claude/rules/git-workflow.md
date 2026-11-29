@@ -42,6 +42,10 @@ Format: `<type>(<scope>): <description>`
 - `chore(deps): align expo sdk 58 compatible modules`
 - `ci(cd): fix yaml indentation in staging pipeline`
 
+### Message Rules:
+- **One line only** — subject line carries the whole message; no body unless a change genuinely needs explanation.
+- **No AI attribution trailers** — never append `Co-Authored-By`, "Generated with", or any tool branding. Commits use only the repo's configured git user identity.
+
 ---
 
 ## 4. Three-Branch CI/CD Pipeline (GitHub Actions)
