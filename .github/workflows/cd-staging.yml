@@ -36,10 +36,10 @@ jobs:
               uses: actions/setup-node@v4
               with:
                   node-version: 22
-                  cache: "npm"
+                  cache: "pnpm"
 
             - name: Install Dependencies
-              run: npm ci
+              run: pnpm install --frozen-lockfile
 
             - name: Verify Code Quality (Lint & Typecheck)
               run: |
