@@ -25,6 +25,7 @@ expo-env.d.ts
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+pnpm-debug.*
 
 # macOS
 .DS_Store
@@ -95,3 +96,6 @@ skills-lock.json
 # Graphify knowledge graph output (generated, not source)
 graphify-out/
 GRAPH_REPORT.md
+
+# Local AI plans (not for repo)
+.claude/plans/

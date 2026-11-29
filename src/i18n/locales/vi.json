@@ -12,6 +12,7 @@
     "loading": "Đang tải...",
     "biometricPrompt": "Xác thực sinh trắc học để mở 9Paws",
     "biometricFallback": "Sử dụng mật khẩu",
+    "save": "Lưu",
     "permissionPhotoLibrary": "Vui lòng cấp quyền truy cập thư viện ảnh để thay đổi hình đại diện.",
     "errorOpenPhotoLibrary": "Không thể mở thư viện ảnh.",
     "passwordStrength": "Độ mạnh mật khẩu",
@@ -285,7 +286,14 @@
     "splitTitle": "Chia tiền nhóm",
     "splitDesc": "Tự động hoá quyết toán hoá đơn nhóm & chia tiền cùng 9Paws.",
     "addTitle": "Thêm giao dịch mới",
-    "addDesc": "Ghi chép chi tiêu nhanh hoặc quét hóa đơn thông minh."
+    "addDesc": "Ghi chép chi tiêu nhanh hoặc quét hóa đơn thông minh.",
+    "loginToSaveTitle": "Đăng nhập để lưu giao dịch",
+    "loginToSaveMessage": "Bạn cần đăng nhập để lưu thu nhập/chi tiêu. Dữ liệu khách sẽ không được lưu trữ.",
+    "loginButton": "Đăng nhập ngay",
+    "continueAsGuest": "Tiếp tục xem",
+    "guestModeTitle": "Chế độ khách",
+    "guestModeMessage": "Đăng nhập để đồng bộ dữ liệu, bật khóa sinh trắc học, thêm nguồn tiền và dùng đầy đủ tính năng.",
+    "guestLoginButton": "Đăng nhập / Đăng ký"
   },
   "splash": {
     "badgeText": "Đồng hành cùng Miu Miu",

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +37,7 @@ type PasswordStrength = 'weak' | 'medium' | 'strong';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { t } = useTranslation();
   const showToast = useToastStore((state) => state.showToast);
 
@@ -45,6 +46,13 @@ export default function ForgotPasswordScreen() {
   const [otp, setOtp] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const getRedirectPath = () => {
+    if (redirect && redirect.startsWith('/')) {
+      return redirect;
+    }
+    return '/(auth)/login';
+  };
 
   // Countdown timer for OTP step (105 seconds)
   const { seconds, isExpired, restart: resetCountdown } = useCountdown(105);
@@ -180,7 +188,7 @@ export default function ForgotPasswordScreen() {
         message: t('auth.forgotPassword.resetSuccess'),
       });
 
-      router.replace('/(auth)/login' as any);
+      router.replace(getRedirectPath() as any);
     } catch (err: unknown) {
       const axiosErr = err as AxiosError<{ message?: string }>;
       showToast({

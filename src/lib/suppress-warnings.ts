@@ -21,6 +21,7 @@ console.warn = (...args: unknown[]) => {
 
   if (
     message.includes('ImageBackground is deprecated') ||
+    message.includes('ImageBackground') && message.includes('deprecated') ||
     message.includes('[expo-notifications]') ||
     message.includes('expo-notifications') ||
     message.includes('NO_I18NEXT_INSTANCE')

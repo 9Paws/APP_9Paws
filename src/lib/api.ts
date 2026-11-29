@@ -10,6 +10,8 @@ declare module 'axios' {
         /** @deprecated Bỏ qua overlay loading toàn cục nếu còn dùng */
         skipGlobalLoading?: boolean;
         _globalLoadingTracked?: boolean;
+        /** Skip auth handling for guest requests */
+        skipAuth?: boolean;
     }
 }
 
@@ -26,6 +28,10 @@ export const api = create({
 // =============================================================================
 api.interceptors.request.use(
     async (config: InternalAxiosRequestConfig) => {
+        // Skip auth for guest requests (no token to attach)
+        if (config.skipAuth) {
+            return config;
+        }
         const accessToken = await getItem(STORAGE_KEYS.ACCESS_TOKEN);
         if (accessToken && config.headers) {
             config.headers.Authorization = `Bearer ${accessToken}`;
@@ -72,12 +78,20 @@ api.interceptors.response.use(
         }
 
         // Chỉ kích hoạt khi bị 401 và không phải là request refresh hay login
+        // Skip refresh for guest requests (skipAuth flag or no refresh token)
         if (
             error.response?.status === 401 &&
             !originalRequest._retry &&
             !originalRequest.url?.includes('/auth/refresh-token') &&
-            !originalRequest.url?.includes('/auth/login')
+            !originalRequest.url?.includes('/auth/login') &&
+            !originalRequest.skipAuth
         ) {
+            const refreshToken = await getItem(STORAGE_KEYS.REFRESH_TOKEN);
+            if (!refreshToken) {
+                // No refresh token = guest mode, don't try to refresh
+                return Promise.reject(error);
+            }
+
             if (isRefreshing) {
                 return new Promise((resolve, reject) => {
                     failedQueue.push({ resolve, reject });
@@ -93,11 +107,6 @@ api.interceptors.response.use(
             isRefreshing = true;
 
             try {
-                const refreshToken = await getItem(STORAGE_KEYS.REFRESH_TOKEN);
-                if (!refreshToken) {
-                    throw new Error('No refresh token available');
-                }
-
                 // Gọi API refresh bằng axios gốc (độc lập, không đi qua interceptor này nữa)
                 const response = await axios.post<SingleResponse<AuthResponse>>(
                     `${BASE_URL}/auth/refresh-token`,

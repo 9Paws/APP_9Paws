@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -30,6 +30,7 @@ const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { t } = useTranslation();
   const setAuth = useAuthStore((state) => state.setAuth);
   const showToast = useToastStore((state) => state.showToast);
@@ -51,6 +52,13 @@ export default function LoginScreen() {
     },
   });
 
+  const getRedirectPath = () => {
+    if (redirect && redirect.startsWith('/')) {
+      return redirect;
+    }
+    return '/(tabs)';
+  };
+
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -59,7 +67,7 @@ export default function LoginScreen() {
       await setItem(STORAGE_KEYS.SAVED_EMAIL, data.email);
       await setAuth(res.data);
       showToast({ type: 'success', message: t('auth.login.loginSuccess') });
-      router.replace('/(tabs)' as any);
+      router.replace(getRedirectPath() as any);
     } catch (err: any) {
       const serverMessage =
         err?.response?.data?.message ||
@@ -80,7 +88,7 @@ export default function LoginScreen() {
       const res = await authService.googleLogin({ idToken });
       await setAuth(res.data);
       showToast({ type: 'success', message: t('auth.login.loginSuccess') });
-      router.replace('/(tabs)' as any);
+      router.replace(getRedirectPath() as any);
     } catch (err: any) {
       if (err?.message?.includes('GOOGLE_NATIVE_UNAVAILABLE')) {
         showToast({

@@ -27,8 +27,9 @@ const MIU_MIU_IMAGE = require('@/assets/images/icon.png');
 export default function OtpScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const params = useLocalSearchParams<{ email?: string }>();
+  const params = useLocalSearchParams<{ email?: string; redirect?: string }>();
   const email = params.email || 'mai.nguyen@example.com';
+  const redirect = params.redirect;
 
   const { setAuth } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
@@ -37,6 +38,13 @@ export default function OtpScreen() {
   const [isResending, setIsResending] = useState(false);
 
   const { formatted, isExpired, restart } = useCountdown(APP_CONFIG.OTP_COUNTDOWN_SECONDS);
+
+  const getRedirectPath = () => {
+    if (redirect && redirect.startsWith('/')) {
+      return redirect;
+    }
+    return '/(tabs)';
+  };
 
   const handleVerify = async () => {
     if (otp.length < APP_CONFIG.OTP_LENGTH) {
@@ -62,7 +70,7 @@ export default function OtpScreen() {
           title: t('common.success'),
           message: t('auth.otp.verifySuccess'),
         });
-        router.replace('/(tabs)' as any);
+        router.replace(getRedirectPath() as any);
       }
     } catch (err) {
       const error = err as AxiosError<{ message?: string }>;
