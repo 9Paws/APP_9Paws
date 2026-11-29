@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Heart, HelpCircle, LogOut, MessageSquare, Pencil } from 'lucide-react-native';
+import { ChevronRight, Heart, HelpCircle, LogOut, MessageSquare } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore } from '@/stores/settings.store';
@@ -155,7 +155,6 @@ export default function ProfileScreen() {
       });
   }, [updateUser, user, isSettingsLoaded, loadSettings]);
 
-  
   const handleLogout = () => {
     setIsLogoutModalVisible(true);
   };
@@ -193,75 +192,89 @@ export default function ProfileScreen() {
         className="px-5 pt-3 pb-12"
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#F15C22" colors={["#F15C22"]} />}
       >
-        {/* Top bar */}
-        <View className="flex-row items-center justify-between mb-5">
+        {/* Top bar - Greeting */}
+        <View className="flex-row items-center justify-between mb-6">
           <View>
             {isAuthenticated ? (
               <>
-                <Text className="text-lg font-extrabold text-text-main">
+                <Text className="text-xl font-extrabold text-text-main">
                   {t('profile.greeting', { name: firstName })}
                 </Text>
-                <Text className="mt-0.5 text-xs text-text-muted font-medium">
+                <Text className="mt-1 text-sm text-text-muted font-medium">
                   {t('profile.subtitle')}
                 </Text>
               </>
             ) : (
-              <Text className="text-lg font-extrabold text-text-main">
+              <Text className="text-xl font-extrabold text-text-main">
                 {t('tabs.guestModeTitle')}
               </Text>
             )}
           </View>
 
-          <View className="h-10 w-10 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
+          {/* Avatar in top bar */}
+          <View className="h-12 w-12 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
             {isImageUri(user?.avatarUrl) ? (
-              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 40, height: 40, borderRadius: 20 }} resizeMode="cover" />
+              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 48, height: 48, borderRadius: 24 }} resizeMode="cover" />
             ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
-              <Text className="text-xl">{user.avatarUrl}</Text>
+              <Text className="text-2xl">{user.avatarUrl}</Text>
             ) : (
-              <Image source={MIU_MIU_IMAGE} style={{ width: 32, height: 32 }} resizeMode="contain" />
+              <Image source={MIU_MIU_IMAGE} style={{ width: 40, height: 40 }} resizeMode="contain" />
             )}
           </View>
         </View>
 
-        {/* Profile Card */}
-        <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm flex-row items-center mb-6">
-          <View className="h-16 w-16 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-3.5">
-            {isAuthenticated ? (
-              isImageUri(user?.avatarUrl) ? (
-                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 64, height: 64, borderRadius: 32 }} resizeMode="cover" />
+        {/* Profile Card - Only for authenticated */}
+        {isAuthenticated && (
+          <View className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm flex-row items-center mb-6">
+            <View className="h-20 w-20 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-4">
+              {isImageUri(user?.avatarUrl) ? (
+                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 80, height: 80, borderRadius: 40 }} resizeMode="cover" />
               ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
-                <Text className="text-3xl">{user.avatarUrl}</Text>
+                <Text className="text-4xl">{user.avatarUrl}</Text>
               ) : (
-                <Image source={MIU_MIU_IMAGE} style={{ width: 50, height: 50 }} resizeMode="contain" />
-              )
-            ) : (
-              <Image source={MIU_MIU_IMAGE} style={{ width: 50, height: 50 }} resizeMode="contain" />
-            )}
-          </View>
+                <Image source={MIU_MIU_IMAGE} style={{ width: 60, height: 60 }} resizeMode="contain" />
+              )}
+            </View>
 
-          <View className="flex-1">
-            {isAuthenticated ? (
-              <>
-                <Text className="text-base font-bold text-text-main">{fullName}</Text>
-                <Text className="text-xs text-text-muted mt-0.5 font-sans">{email}</Text>
-              </>
-            ) : (
-              <Text className="text-base font-bold text-text-main">{t('tabs.guestModeTitle')}</Text>
-            )}
-          </View>
+            <View className="flex-1">
+              <Text className="text-lg font-bold text-text-main">{fullName}</Text>
+              <Text className="text-sm text-text-muted mt-1 font-sans">{email}</Text>
+              <Text className="mt-2 text-xs text-text-muted font-sans">
+                {t('profile.companionWithMiuMiu', { days: user?.companionDays || 142 })}
+              </Text>
+            </View>
 
-          {isAuthenticated && (
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => router.push('/edit-profile' as any)}
-              className="h-9 w-9 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
+              className="h-10 w-10 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
             >
-              <Pencil size={16} color="#6B7280" />
+              <ChevronRight size={20} color="#6B7280" />
             </TouchableOpacity>
-          )}
-        </View>
+          </View>
+        )}
 
-        {/* Section: Hỗ trợ & Thông tin */}
+        {!isAuthenticated && (
+          <View className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm items-center mb-6">
+            <View className="h-24 w-24 rounded-full bg-amber-100 items-center justify-center border-2 border-amber-200 mb-4">
+              <Image source={MIU_MIU_IMAGE} style={{ width: 80, height: 80 }} resizeMode="contain" />
+            </View>
+            <Text className="text-lg font-bold text-text-main text-center mb-2">
+              {t('tabs.guestModeTitle')}
+            </Text>
+            <Text className="text-sm text-text-muted text-center mb-4 px-4">
+              {t('tabs.guestModeMessage')}
+            </Text>
+            <Button
+              title={t('tabs.guestLoginButton')}
+              onPress={handleLoginPress}
+              variant="primary"
+              className="w-auto min-w-[200px]"
+            />
+          </View>
+        )}
+
+        {/* Support Section */}
         <View className="mb-6">
           <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
             <HelpCircle size={16} color="#F15C22" />
@@ -290,30 +303,23 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Authenticated: Đăng xuất button | Guest: Đăng nhập button */}
-        {isAuthenticated ? (
+        {/* Authenticated: Logout button | Guest: Login button already shown above */}
+        {isAuthenticated && (
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={handleLogout}
             disabled={isLoggingOut}
-            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-4"
+            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm"
           >
             <LogOut size={18} color="#EF4444" />
             <Text className="text-base font-bold text-red-500">
               {isLoggingOut ? '...' : t('profile.logoutButton')}
             </Text>
           </TouchableOpacity>
-        ) : (
-          <Button
-            title={t('tabs.guestLoginButton')}
-            onPress={handleLoginPress}
-            variant="primary"
-            className="mb-4"
-          />
         )}
       </ScrollView>
 
-      {/* Modal Xác nhận Đăng xuất */}
+      {/* Logout Confirmation Modal */}
       <Modal
         visible={isLogoutModalVisible}
         transparent
