@@ -53,13 +53,39 @@ __pycache__/
 *.pyo
 .idea/
 
-# Claude Code (local state and personal overrides)
-.claude/settings.local.json
-.claude/state.json
-.claude.json
-CLAUDE.local.md
-*.local.md
-.claude/cache/
-.claude/logs/
-.claude/history/
-.claude/transcripts/
+# ─────────────────────────────────────────────
+# AI Coding Agents (not part of the app bundle)
+# ─────────────────────────────────────────────
+
+# Antigravity / generic agent skills and plugins
+.agents/
+.agent/
+_agents/
+_agent/
+
+# Claude Code — full config directory
+.claude/
+
+# Cursor AI rules
+.cursor/
+.cursorignore
+
+# Codex / OpenAI Codex
+.codex/
+.codex-plugin/
+
+# Windsurf
+.windsurf/
+
+# Cline
+.clinerules
+
+# Devin
+.devin-plugin/
+
+# Skills package manager lock file (agent tooling, not app code)
+skills-lock.json
+
+# Graphify knowledge graph output (generated, not source)
+graphify-out/
+GRAPH_REPORT.md
