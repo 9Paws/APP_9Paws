@@ -41,7 +41,7 @@
       "expo-status-bar",
       "expo-web-browser",
       "./plugins/withAndroidOptimizations.js",
-      "./plugins/expo-banking-apps-detector"
+      "./plugins/expo-banking-apps-detector/src/index.ts"
     ],
     "experiments": {
       "typedRoutes": true,
