@@ -695,7 +695,8 @@ export default function ProfileScreen() {
         animationType="slide"
         onRequestClose={() => setIsAddWalletModalVisible(false)}
       >
-        <View className="flex-1 bg-black/50 justify-end">
+        <TouchableOpacity onPress={() => setIsAddWalletModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 justify-end">
           <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl">
             <View className="mb-5 items-center">
               <View className="h-1 w-12 rounded-full bg-gray-200" />
@@ -742,6 +743,7 @@ export default function ProfileScreen() {
             <Button title={t('profile.confirmAddSource')} onPress={handleCreateWallet} variant="primary" />
           </View>
         </View>
+        </TouchableOpacity>
       </Modal>
 
       {/* Reminder Time Modal */}

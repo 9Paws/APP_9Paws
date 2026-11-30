@@ -1,6 +1,6 @@
 {
   "name": "app.9paws-fe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
@@ -53,6 +53,7 @@
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
     "eslint-import-resolver-typescript": "^4.4.5",
+    "sharp": "^0.35.6",
     "tailwindcss": "^3.4.19",
     "typescript": "~6.0.3"
   },
