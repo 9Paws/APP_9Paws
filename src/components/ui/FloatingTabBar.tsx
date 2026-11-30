@@ -91,7 +91,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
     }
 
     const pillStyle = isFocused ? {
-      backgroundColor: activeColor + '1A', // 10% opacity
+      backgroundColor: activeColor,
     } : {};
 
     return (
@@ -112,7 +112,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
             <Text
               style={[
                 styles.tabLabel,
-                isFocused && { color: activeColor },
+                isFocused && { color: '#FFFFFF' },
               ]}
             >
               {label}
