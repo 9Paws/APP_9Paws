@@ -47,6 +47,8 @@ import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
+import { getInstalledBankingApps, isAvailable as isBankingAppsDetectorAvailable, type BankingAppInfo } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
+import * as Linking from 'expo-linking';
 
 const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
 
@@ -199,29 +201,29 @@ const VNLOGOS = {
   ),
 } as const;
 
-// Placeholder for installed bank apps - will be replaced by native module
-// Using vnlogos-style icons for better visual consistency
-const INSTALLED_BANK_APPS = [
-  { package: 'com.mservice.momo', name: 'MoMo', icon: VNLOGOS.momo, key: 'momo' },
-  { package: 'com.vng.zalopay', name: 'ZaloPay', icon: VNLOGOS.zalopay, key: 'zalopay' },
-  { package: 'vn.vnpay', name: 'VNPay', icon: VNLOGOS.vnpay, key: 'vnpay' },
-  { package: 'com.tpbank', name: 'TPBank', icon: VNLOGOS.tpbank, key: 'tpbank' },
-  { package: 'com.vietcombank', name: 'Vietcombank', icon: VNLOGOS.vietcombank, key: 'vietcombank' },
-  { package: 'com.techcombank', name: 'Techcombank', icon: VNLOGOS.techcombank, key: 'techcombank' },
-  { package: 'com.bidv', name: 'BIDV', icon: VNLOGOS.bidv, key: 'bidv' },
-  { package: 'com.mbbank', name: 'MBBank', icon: VNLOGOS.mbbank, key: 'mbbank' },
-  { package: 'com.viettelpay', name: 'ViettelPay', icon: VNLOGOS.viettelpay, key: 'viettelpay' },
-  { package: 'com.shb', name: 'SHB', icon: VNLOGOS.shb, key: 'shb' },
-  { package: 'com.acb', name: 'ACB', icon: VNLOGOS.acb, key: 'acb' },
-  { package: 'com.vpbank', name: 'VPBank', icon: VNLOGOS.vpbank, key: 'vpbank' },
-  { package: 'com.sacombank', name: 'Sacombank', icon: VNLOGOS.sacombank, key: 'sacombank' },
-  { package: 'com.hdbank', name: 'HDBank', icon: VNLOGOS.hdbank, key: 'hdbank' },
-  { package: 'com.agribank', name: 'Agribank', icon: VNLOGOS.agribank, key: 'agribank' },
-  { package: 'com.scb', name: 'SCB', icon: VNLOGOS.scb, key: 'scb' },
-  { package: 'com.seabank', name: 'SeaBank', icon: VNLOGOS.sea_bank, key: 'sea_bank' },
-  { package: 'com.cimb', name: 'CIMB', icon: VNLOGOS.cimo, key: 'cimb' },
-  { package: 'com.origo', name: 'Origo', icon: VNLOGOS.origo, key: 'origo' },
-] as const;
+// VNLOGOS icons for fallback when native module doesn't provide icons
+// This will be used as fallback icons for detected apps
+const VNLOGOS_FALLBACK: Record<string, React.ReactNode> = {
+  momo: VNLOGOS.momo,
+  zalopay: VNLOGOS.zalopay,
+  vnpay: VNLOGOS.vnpay,
+  tpbank: VNLOGOS.tpbank,
+  vietcombank: VNLOGOS.vietcombank,
+  techcombank: VNLOGOS.techcombank,
+  bidv: VNLOGOS.bidv,
+  mbbank: VNLOGOS.mbbank,
+  viettelpay: VNLOGOS.viettelpay,
+  shb: VNLOGOS.shb,
+  acb: VNLOGOS.acb,
+  vpbank: VNLOGOS.vpbank,
+  sacombank: VNLOGOS.sacombank,
+  hdbank: VNLOGOS.hdbank,
+  agribank: VNLOGOS.agribank,
+  scb: VNLOGOS.scb,
+  sea_bank: VNLOGOS.sea_bank,
+  cimb: VNLOGOS.cimo,
+  origo: VNLOGOS.origo,
+} as const;
 
 const isImageUri = (uri?: string | null) => {
   if (!uri) return false;
@@ -317,6 +319,8 @@ export default function ProfileScreen() {
   const [selectedColor, setSelectedColor] = useState<string>('#F15C22');
   const [selectedIcon, setSelectedIcon] = useState<string>('💵');
   const [isDefaultSource, setIsDefaultSource] = useState(false);
+  const [installedBankApps, setInstalledBankApps] = useState<BankingAppInfo[]>([]);
+  const [isLoadingBankApps, setIsLoadingBankApps] = useState(false);
 
   const [isCurrencyModalVisible, setIsCurrencyModalVisible] = useState(false);
   const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
@@ -409,14 +413,94 @@ export default function ProfileScreen() {
     setIsAddWalletModalVisible(false);
   };
 
-  const handleSelectInstalledApp = (app: { package: string; name: string; icon: React.ReactNode; key: string }) => {
+  const handleSelectInstalledApp = (app: BankingAppInfo) => {
     setNewWalletName(app.name);
     setNewWalletType('bank');
-    setSyncApp(app.package);
+    setSyncApp(app.packageName);
     setSelectedColor('#F15C22');
-    setSelectedIcon(String(app.key)); // Use key for icon storage
+    setSelectedIcon(app.key);
     setAddSourceTab('manual');
   };
+
+  const probeInstalledBankingApps = React.useCallback(async (): Promise<BankingAppInfo[]> => {
+    const knownApps: { scheme: string; name: string; key: string }[] = [
+      { scheme: 'momo', name: 'MoMo', key: 'momo' },
+      { scheme: 'zalopay', name: 'ZaloPay', key: 'zalopay' },
+      { scheme: 'vnpay', name: 'VNPay', key: 'vnpay' },
+      { scheme: 'tpbank', name: 'TPBank', key: 'tpbank' },
+      { scheme: 'vietcombank', name: 'Vietcombank', key: 'vietcombank' },
+      { scheme: 'techcombank', name: 'Techcombank', key: 'techcombank' },
+      { scheme: 'bidv', name: 'BIDV', key: 'bidv' },
+      { scheme: 'mbbank', name: 'MBBank', key: 'mbbank' },
+      { scheme: 'viettelpay', name: 'ViettelPay', key: 'viettelpay' },
+      { scheme: 'shb', name: 'SHB', key: 'shb' },
+      { scheme: 'acb', name: 'ACB', key: 'acb' },
+      { scheme: 'vpbank', name: 'VPBank', key: 'vpbank' },
+      { scheme: 'sacombank', name: 'Sacombank', key: 'sacombank' },
+      { scheme: 'hdbank', name: 'HDBank', key: 'hdbank' },
+      { scheme: 'agribank', name: 'Agribank', key: 'agribank' },
+      { scheme: 'scb', name: 'SCB', key: 'scb' },
+      { scheme: 'seabank', name: 'SeaBank', key: 'sea_bank' },
+      { scheme: 'cimb', name: 'CIMB', key: 'cimb' },
+      { scheme: 'origo', name: 'Origo', key: 'origo' },
+    ];
+
+    const installed: BankingAppInfo[] = [];
+
+    for (const app of knownApps) {
+      try {
+        const url = `${app.scheme}://`;
+        const canOpen = await Linking.canOpenURL(url);
+        if (canOpen) {
+          installed.push({
+            packageName: app.scheme,
+            name: app.name,
+            key: app.key,
+          });
+        }
+      } catch {
+        // Ignore errors for individual apps
+      }
+    }
+
+    return installed;
+  }, []);
+
+  const loadInstalledBankApps = React.useCallback(async () => {
+    setIsLoadingBankApps(true);
+    try {
+      let apps: BankingAppInfo[] = [];
+
+      // Try native module first (for production builds)
+      if (isBankingAppsDetectorAvailable()) {
+        apps = await getInstalledBankingApps();
+      }
+
+      // Fallback: Probe canOpenURL for Expo Go / development
+      if (apps.length === 0) {
+        apps = await probeInstalledBankingApps();
+      }
+
+      setInstalledBankApps(apps);
+    } catch (error) {
+      console.error('[Profile] Failed to load installed banking apps:', error);
+    } finally {
+      setIsLoadingBankApps(false);
+    }
+  }, [probeInstalledBankingApps]);
+
+  // Load installed banking apps when Add Source modal opens
+  React.useEffect(() => {
+    if (isAddWalletModalVisible) {
+      const timer = setTimeout(() => {
+        setAddSourceTab('installed');
+        if (addSourceTab === 'installed') {
+          loadInstalledBankApps();
+        }
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [isAddWalletModalVisible, addSourceTab, loadInstalledBankApps]);
 
   const formatBalance = (amount: number) => {
     const curr = CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0];
@@ -916,24 +1000,43 @@ export default function ProfileScreen() {
             {addSourceTab === 'installed' && (
               <View>
                 <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.installedAppsLabel')}</Text>
-                <View className="flex-row flex-wrap gap-2.5 mb-4">
-                  {INSTALLED_BANK_APPS.map((app) => (
-                    <TouchableOpacity
-                      key={app.package}
-                      activeOpacity={0.7}
-                      onPress={() => handleSelectInstalledApp(app)}
-                      className="flex-1 basis-1/3 items-center"
-                    >
-                      <View className="h-16 w-16 rounded-xl bg-gray-50 items-center justify-center mb-2">
-                        {app.icon}
-                      </View>
-                      <Text className="text-xs font-bold text-text-main text-center">{app.name}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <Text className="text-xs text-text-muted text-center">
-                  {t('profile.installedAppsNote')}
-                </Text>
+                {isLoadingBankApps ? (
+                  <View className="items-center justify-center py-8">
+                    <ActivityIndicator color="#F15C22" size="large" />
+                    <Text className="text-xs text-text-muted mt-2">{t('profile.loadingInstalledApps')}</Text>
+                  </View>
+                ) : installedBankApps.length > 0 ? (
+                  <View className="flex-row flex-wrap gap-2.5 mb-4">
+                    {installedBankApps.map((app) => (
+                      <TouchableOpacity
+                        key={app.packageName}
+                        activeOpacity={0.7}
+                        onPress={() => handleSelectInstalledApp(app)}
+                        className="flex-1 basis-1/3 items-center"
+                      >
+                        <View className="h-16 w-16 rounded-xl bg-gray-50 items-center justify-center mb-2">
+                          {app.iconBase64 ? (
+                            <Image source={{ uri: `data:image/png;base64,${app.iconBase64}` }} style={{ width: 48, height: 48 }} resizeMode="contain" />
+                          ) : VNLOGOS_FALLBACK[app.key] || (
+                            <View className="h-12 w-12 rounded-xl bg-gray-200 items-center justify-center">
+                              <Text className="text-xl">🏦</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text className="text-xs font-bold text-text-main text-center">{app.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : (
+                  <View className="items-center justify-center py-8">
+                    <Text className="text-sm text-text-muted text-center mb-2">
+                      {t('profile.noInstalledBankingAppsFound')}
+                    </Text>
+                    <Text className="text-xs text-text-muted text-center px-4">
+                      {t('profile.installedAppsNote')}
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
 

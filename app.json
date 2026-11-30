@@ -40,7 +40,8 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
-      "./plugins/withAndroidOptimizations.js"
+      "./plugins/withAndroidOptimizations.js",
+      "./plugins/expo-banking-apps-detector"
     ],
     "experiments": {
       "typedRoutes": true,

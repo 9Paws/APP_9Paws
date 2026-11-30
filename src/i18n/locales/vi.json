@@ -124,6 +124,8 @@
     "addSourceModalTab2": "Thêm thủ công",
     "installedAppsLabel": "Chọn ngân hàng / ví điện tử",
     "installedAppsNote": "Chạm vào ứng dụng để tự động điền thông tin",
+    "loadingInstalledApps": "Đang tải danh sách ứng dụng...",
+    "noInstalledBankingAppsFound": "Không tìm thấy ngân hàng / ví điện tử nào trên thiết bị",
     "syncAppLabel": "Ứng dụng theo dõi biến động số dư",
     "syncAppNone": "Không liên kết (Tiền mặt / Thẻ nước ngoài)",
     "colorLabel": "Màu sắc",

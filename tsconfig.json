@@ -8,14 +8,20 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "@/plugins/*": [
+        "./plugins/*"
       ]
     }
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
     "nativewind-env.d.ts"
+  ],
+  "exclude": [
+    "plugins/**/*"
   ]
 }

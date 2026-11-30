@@ -121,6 +121,8 @@
     "addSourceModalTab2": "Add Manually",
     "installedAppsLabel": "Select Bank / E-Wallet",
     "installedAppsNote": "Tap an app to auto-fill details",
+    "loadingInstalledApps": "Loading installed apps...",
+    "noInstalledBankingAppsFound": "No banks / e-wallets found on device",
     "syncAppLabel": "Balance Sync App",
     "syncAppNone": "Not linked (Cash / Foreign cards)",
     "colorLabel": "Color",
