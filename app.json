@@ -2,7 +2,7 @@
   "expo": {
     "name": "9Paws",
     "slug": "9Paws",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "app9pawsfe",
@@ -10,7 +10,8 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.ninepaws.app",
-      "infoPlist": {}
+      "infoPlist": {},
+      "buildNumber": "3"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +19,8 @@
         "foregroundImage": "./assets/images/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.ninepaws.app"
+      "package": "com.ninepaws.app",
+      "versionCode": 3
     },
     "web": {
       "output": "server",
@@ -46,9 +48,7 @@
     },
     "extra": {
       "router": {
-        "asyncRoutes": {
-          "web": true
-        }
+        "asyncRoutes": true
       },
       "eas": {
         "projectId": "81e5011f-e89f-45ed-bda0-5ee29a7f7876"

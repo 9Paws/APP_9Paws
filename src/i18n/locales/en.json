@@ -37,7 +37,8 @@
       "loginSuccess": "Signed in successfully! Welcome back",
       "loginFailed": "Invalid email or password. Please try again!",
       "loginNetworkFailed": "Login failed. Please check your connection!",
-      "googleDevBuildReady": "Google Sign-In is ready for Development Build on real devices."
+      "googleDevBuildReady": "Google Sign-In is ready for Development Build on real devices.",
+      "continueAsGuest": "Continue as Guest"
     },
     "register": {
       "title": "Create Account",
@@ -140,6 +141,9 @@
     "reminderTimeSetSuccess": "Expense reminder set for {{time}} daily.",
     "currency": "Currency",
     "currencySub": "Display format",
+    "language": "Language",
+    "languageVi": "Tiếng Việt",
+    "languageEn": "English",
     "currencyValue": "Vietnamese Dong (VND - ₫)",
     "currencyVnd": "Vietnamese Dong",
     "currencyUsd": "US Dollar",

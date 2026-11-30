@@ -37,7 +37,8 @@
       "loginSuccess": "Đăng nhập thành công! Chào mừng bạn trở lại",
       "loginFailed": "Email hoặc mật khẩu không chính xác. Vui lòng thử lại!",
       "loginNetworkFailed": "Đăng nhập thất bại. Vui lòng kiểm tra lại kết nối!",
-      "googleDevBuildReady": "Google Sign-In đã sẵn sàng cho bản Development Build thiết bị thật."
+      "googleDevBuildReady": "Google Sign-In đã sẵn sàng cho bản Development Build thiết bị thật.",
+      "continueAsGuest": "Tiếp tục với tư cách khách"
     },
     "register": {
       "title": "Tạo tài khoản 9Paws",
@@ -143,6 +144,9 @@
     "reminderTimeSetSuccess": "Đã đặt nhắc nhở ghi chép vào {{time}} hàng ngày.",
     "currency": "Đơn vị tiền tệ",
     "currencySub": "Đơn vị hiển thị",
+    "language": "Ngôn ngữ",
+    "languageVi": "Tiếng Việt",
+    "languageEn": "English",
     "currencyValue": "Việt Nam Đồng (VND - đ)",
     "currencyVnd": "Việt Nam Đồng",
     "currencyUsd": "US Dollar",

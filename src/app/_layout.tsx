@@ -34,7 +34,7 @@ setupNotificationHandler();
 
 export default function RootLayout() {
   const router = useRouter();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { isAuthenticated, isGuestMode, isLoading, initializeAuth } = useAuthStore();
   const [isI18nReady, setIsI18nReady] = useState(false);
   const [isBiometricVerified, setIsBiometricVerified] = useState(false);
@@ -124,7 +124,7 @@ export default function RootLayout() {
         router.replace('/(auth)/login' as any);
       }
     }
-  }, [isLoading, fontsLoaded, isI18nReady, isAuthenticated, isGuestMode, isBiometricVerified, router, t, i18n.language]);
+  }, [isLoading, fontsLoaded, isI18nReady, isAuthenticated, isGuestMode, isBiometricVerified, router, t]);
 
   const isAppReady = fontsLoaded && isI18nReady && !isLoading && minSplashTimePassed;
 

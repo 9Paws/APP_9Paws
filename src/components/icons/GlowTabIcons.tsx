@@ -12,311 +12,131 @@ import Svg, {
   Ellipse,
 } from 'react-native-svg';
 
+// size prop giữ trong interface để tương thích với FloatingTabBar, glyph dùng viewBox cố định 32
+
 export interface GlowIconProps {
   focused?: boolean;
   size?: number;
 }
 
 // =============================================================================
-// BẢNG MÀU SIGNATURE — Duotone Vibrant (không phổ biến, rực rỡ)
-// Home    → Neon Coral #FF6B6B → Deep Rose #C2185B
-// History → Electric Cyan #00E5FF → Ocean Teal #0097A7
-// Split   → Vivid Violet #9C27B0 → Electric Indigo #3F51B5
-// Profile → Lime Zest #76FF03 → Forest #2E7D32
-// Center  → Molten Gold #FFD600 → Hot Orange #FF6D00  (nút đặc biệt)
+// BẢNG MÀU SIGNATURE — Duotone Vibrant (giữ nguyên nhận diện thương hiệu)
+// Overview → Coral #FF4081/#C2185B | History → Cyan #00BCD4/#006064
+// Split    → Violet #9C27B0/#3F51B5 | Profile → Lime #00E676/#00897B
+// Phong cách mới: glyph stroke bo tròn đồng nhất + pill gradient khi active
 // =============================================================================
 
-// =============================================================================
-// 1. TỔNG QUAN — Crystal Compass Rose
-//    Màu Neon Coral #FF6B6B → Deep Rose #C2185B  (rực rỡ, không phổ biến)
-// =============================================================================
-export function GlowOverviewIcon({ focused, size = 28 }: GlowIconProps) {
-  const s = size;
+const INACTIVE = '#9CA3AF';
+
+function TabGlyph({
+  focused,
+  activeId,
+  children,
+  pillStyle,
+}: {
+  focused?: boolean;
+  activeId: string;
+  children: React.ReactNode;
+  pillStyle: object;
+}) {
   return (
-    <View style={[styles.iconWrapper, focused && styles.activePillCoral]}>
-      <Svg width={s} height={s} viewBox="0 0 32 32">
+    <View style={[styles.iconWrapper, focused && pillStyle]}>
+      <Svg width={28} height={28} viewBox="0 0 32 32">
         <Defs>
-          <LinearGradient id="ovActA" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#FF8A80" />
-            <Stop offset="50%" stopColor="#FF4081" />
-            <Stop offset="100%" stopColor="#C2185B" />
-          </LinearGradient>
-          <LinearGradient id="ovActB" x1="0" y1="1" x2="1" y2="0">
-            <Stop offset="0%" stopColor="#FF1744" />
-            <Stop offset="100%" stopColor="#FF6E40" />
-          </LinearGradient>
-          <LinearGradient id="ovShine" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.55" />
-            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-          </LinearGradient>
-          <RadialGradient id="ovGlow" cx="50%" cy="40%" r="50%">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.3" />
-            <Stop offset="100%" stopColor="#FF4081" stopOpacity="0" />
-          </RadialGradient>
-          <LinearGradient id="ovIn" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#D1D5DB" />
-            <Stop offset="100%" stopColor="#6B7280" />
+          <LinearGradient id={activeId} x1="0" y1="0" x2="1" y2="1">
+            {focused
+              ? [
+                  <Stop key="a" offset="0%" stopColor={GRADIENTS[activeId]?.[0] ?? '#FF4081'} />,
+                  <Stop key="b" offset="100%" stopColor={GRADIENTS[activeId]?.[1] ?? '#C2185B'} />,
+                ]
+              : [
+                  <Stop key="c" offset="0%" stopColor={INACTIVE} />,
+                  <Stop key="d" offset="100%" stopColor="#6B7280" />,
+                ]}
           </LinearGradient>
         </Defs>
-
-        {focused ? (
-          <G>
-            {/* Hexagonal home base */}
-            <Path
-              d="M16 2L28.7 9.5V24.5L16 32L3.3 24.5V9.5Z"
-              fill="url(#ovActA)"
-            />
-            {/* Glossy top shine */}
-            <Path
-              d="M16 2L28.7 9.5V16C22 12 10 12 3.3 16V9.5Z"
-              fill="url(#ovShine)"
-            />
-            {/* Inner white card */}
-            <Rect x="10" y="13" width="12" height="11" rx="2.5" fill="#FFFFFF" opacity="0.9" />
-            {/* Chart bars inside */}
-            <Rect x="12" y="19" width="2.2" height="4" rx="1" fill="url(#ovActB)" />
-            <Rect x="14.9" y="16.5" width="2.2" height="6.5" rx="1" fill="url(#ovActA)" />
-            <Rect x="17.8" y="18" width="2.2" height="5" rx="1" fill="url(#ovActB)" />
-            {/* Sparkle top */}
-            <Circle cx="16" cy="8" r="1.8" fill="#FFFFFF" opacity="0.9" />
-            <Path d="M16 5.5L16.4 7L17.9 7.4L16.4 7.8L16 9.3L15.6 7.8L14.1 7.4L15.6 7Z" fill="#FFD600" />
-          </G>
-        ) : (
-          <G>
-            <Path
-              d="M16 3L27.9 10V26L16 33L4.1 26V10Z"
-              fill="url(#ovIn)"
-              opacity="0.9"
-            />
-            <Rect x="11" y="14" width="10" height="9" rx="2" fill="#FFFFFF" opacity="0.5" />
-            <Rect x="13" y="19.5" width="1.8" height="3" rx="0.9" fill="#FFFFFF" opacity="0.8" />
-            <Rect x="15.5" y="17.5" width="1.8" height="5" rx="0.9" fill="#FFFFFF" opacity="0.8" />
-            <Rect x="18" y="18.5" width="1.8" height="4" rx="0.9" fill="#FFFFFF" opacity="0.8" />
-          </G>
-        )}
+        {children}
       </Svg>
     </View>
   );
 }
 
-// =============================================================================
-// 2. LỊCH SỬ — Lightning Scroll
-//    Màu Electric Cyan #00E5FF → Ocean Teal #0097A7  (ít phổ biến, siêu rực)
-// =============================================================================
-export function GlowExpenseIcon({ focused, size = 28 }: GlowIconProps) {
-  const s = size;
-  return (
-    <View style={[styles.iconWrapper, focused && styles.activePillCyan]}>
-      <Svg width={s} height={s} viewBox="0 0 32 32">
-        <Defs>
-          <LinearGradient id="hiActA" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#18FFFF" />
-            <Stop offset="50%" stopColor="#00BCD4" />
-            <Stop offset="100%" stopColor="#006064" />
-          </LinearGradient>
-          <LinearGradient id="hiActB" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#E0F7FA" />
-            <Stop offset="100%" stopColor="#B2EBF2" />
-          </LinearGradient>
-          <LinearGradient id="hiLightning" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#FFD600" />
-            <Stop offset="100%" stopColor="#FF6D00" />
-          </LinearGradient>
-          <LinearGradient id="hiShine" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.5" />
-            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-          </LinearGradient>
-          <LinearGradient id="hiIn" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#D1D5DB" />
-            <Stop offset="100%" stopColor="#6B7280" />
-          </LinearGradient>
-        </Defs>
+const GRADIENTS: Record<string, [string, string]> = {
+  ov: ['#FF6B6B', '#C2185B'],
+  hi: ['#00E5FF', '#0097A7'],
+  sp: ['#CE93D8', '#3F51B5'],
+  pr: ['#76FF03', '#2E7D32'],
+};
 
-        {focused ? (
-          <G>
-            {/* Scroll/document base */}
-            <Rect x="4" y="5" width="20" height="24" rx="4" fill="url(#hiActA)" />
-            {/* Curled top-right corner */}
-            <Path d="M24 5L28 9L24 9Z" fill="url(#hiActB)" opacity="0.9" />
-            <Path d="M24 5L28 9L24 9Z" fill="#00BCD4" opacity="0.3" />
-            {/* Shine on scroll */}
-            <Rect x="4" y="5" width="20" height="12" rx="4" fill="url(#hiShine)" />
-            {/* Text lines */}
-            <Rect x="8" y="12" width="11" height="1.8" rx="0.9" fill="#FFFFFF" opacity="0.9" />
-            <Rect x="8" y="15.5" width="8" height="1.8" rx="0.9" fill="#FFFFFF" opacity="0.7" />
-            <Rect x="8" y="19" width="10" height="1.8" rx="0.9" fill="#FFFFFF" opacity="0.5" />
-            {/* Lightning bolt badge */}
-            <Circle cx="23" cy="23" r="6.5" fill="url(#hiLightning)" />
-            <Path
-              d="M23 17.5L19.5 23.5H23L21.5 28.5L27 22H23Z"
-              fill="#FFFFFF"
-            />
-          </G>
-        ) : (
-          <G>
-            <Rect x="5" y="6" width="19" height="22" rx="3.5" fill="url(#hiIn)" opacity="0.85" />
-            <Path d="M24 6L27.5 9.5L24 9.5Z" fill="#FFFFFF" opacity="0.4" />
-            <Rect x="8.5" y="12" width="10" height="1.5" rx="0.75" fill="#FFFFFF" opacity="0.6" />
-            <Rect x="8.5" y="15" width="7.5" height="1.5" rx="0.75" fill="#FFFFFF" opacity="0.5" />
-            <Rect x="8.5" y="18" width="9" height="1.5" rx="0.75" fill="#FFFFFF" opacity="0.4" />
-          </G>
-        )}
-      </Svg>
-    </View>
+// 1. TỔNG QUAN — Wallet glyph bo tròn + sparkline
+export function GlowOverviewIcon({ focused }: GlowIconProps) {
+  return (
+    <TabGlyph focused={focused} activeId="ov" pillStyle={styles.activePillCoral}>
+      <G stroke={`url(#ov)`} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Rect x="4" y="8" width="24" height="18" rx="5" fill={focused ? 'url(#ov)' : 'none'} stroke="url(#ov)" />
+        {focused && <Rect x="4" y="8" width="24" height="18" rx="5" fill="#FFFFFF" opacity="0.18" />}
+        <Path d="M4 13.5H28" strokeWidth={focused ? 0 : 2.4} />
+        <Path d="M9 20.5L13 17L16.5 20L23 14.5" />
+        <Circle cx="23" cy="14.5" r="1.6" fill={`url(#ov)`} stroke="none" />
+      </G>
+    </TabGlyph>
   );
 }
 
-// =============================================================================
-// 3. CHIA BILL — Prismatic Link
-//    Màu Vivid Violet #9C27B0 → Electric Indigo #3F51B5  (đẹp, hiếm gặp)
-// =============================================================================
-export function GlowSplitIcon({ focused, size = 28 }: GlowIconProps) {
-  const s = size;
+// 2. LỊCH SỬ — Clock glyph bo tròn
+export function GlowExpenseIcon({ focused }: GlowIconProps) {
   return (
-    <View style={[styles.iconWrapper, focused && styles.activePillViolet]}>
-      <Svg width={s} height={s} viewBox="0 0 32 32">
-        <Defs>
-          <LinearGradient id="spActLeft" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#CE93D8" />
-            <Stop offset="50%" stopColor="#9C27B0" />
-            <Stop offset="100%" stopColor="#6A1B9A" />
-          </LinearGradient>
-          <LinearGradient id="spActRight" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#9FA8DA" />
-            <Stop offset="50%" stopColor="#3F51B5" />
-            <Stop offset="100%" stopColor="#1A237E" />
-          </LinearGradient>
-          <LinearGradient id="spBadge" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#E040FB" />
-            <Stop offset="100%" stopColor="#7C4DFF" />
-          </LinearGradient>
-          <LinearGradient id="spIn" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#D1D5DB" />
-            <Stop offset="100%" stopColor="#6B7280" />
-          </LinearGradient>
-        </Defs>
-
-        {focused ? (
-          <G>
-            {/* Left avatar — violet */}
-            <Circle cx="9.5" cy="9" r="5.2" fill="url(#spActLeft)" />
-            <Circle cx="8" cy="7.5" r="1.6" fill="#FFFFFF" opacity="0.5" />
-            {/* Left body */}
-            <Path
-              d="M2 27C2 21.5 5.5 18.5 10 18.5C12 18.5 13.8 19.2 15.2 20.4C13.6 22 12.5 24.2 12.5 27H2Z"
-              fill="url(#spActLeft)"
-            />
-
-            {/* Right avatar — indigo */}
-            <Circle cx="22.5" cy="9" r="5.2" fill="url(#spActRight)" />
-            <Circle cx="21" cy="7.5" r="1.6" fill="#FFFFFF" opacity="0.5" />
-            {/* Right body */}
-            <Path
-              d="M30 27C30 21.5 26.5 18.5 22 18.5C20 18.5 18.2 19.2 16.8 20.4C18.4 22 19.5 24.2 19.5 27H30Z"
-              fill="url(#spActRight)"
-            />
-
-            {/* Central prism badge */}
-            <Circle cx="16" cy="23.5" r="5.5" fill="url(#spBadge)" />
-            <Circle cx="16" cy="23.5" r="4.5" stroke="#FFFFFF" strokeWidth="0.6" fill="none" opacity="0.3" />
-            {/* ÷ symbol */}
-            <Circle cx="16" cy="21.4" r="0.8" fill="#FFFFFF" />
-            <Rect x="13.5" y="23" width="5" height="1" rx="0.5" fill="#FFFFFF" />
-            <Circle cx="16" cy="25.6" r="0.8" fill="#FFFFFF" />
-          </G>
-        ) : (
-          <G fill="url(#spIn)">
-            <Circle cx="9.5" cy="9.5" r="4.8" opacity="0.85" />
-            <Path d="M2.5 27C2.5 22 5.8 18.8 10 18.8C12 18.8 13.8 19.6 15 20.8C13.5 22.3 12.5 24.4 12.5 27H2.5Z" opacity="0.85" />
-            <Circle cx="22.5" cy="9.5" r="4.8" opacity="0.7" />
-            <Path d="M29.5 27C29.5 22 26.2 18.8 22 18.8C20 18.8 18.2 19.6 17 20.8C18.5 22.3 19.5 24.4 19.5 27H29.5Z" opacity="0.7" />
-            <Circle cx="16" cy="23.5" r="4" opacity="0.6" />
-          </G>
-        )}
-      </Svg>
-    </View>
+    <TabGlyph focused={focused} activeId="hi" pillStyle={styles.activePillCyan}>
+      <G stroke={`url(#hi)`} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <Circle cx="16" cy="16" r="12" fill={focused ? 'url(#hi)' : 'none'} />
+        {focused && <Circle cx="16" cy="16" r="12" fill="#FFFFFF" opacity="0.18" />}
+        <Path d="M16 9.5V16L21 19" />
+      </G>
+    </TabGlyph>
   );
 }
 
-// =============================================================================
-// 4. TÔI — Neon Cat Silhouette
-//    Màu Lime Zest #76FF03 → Forest Green #2E7D32  (siêu độc, không ai dùng)
-// =============================================================================
-export function GlowProfileIcon({ focused, size = 28 }: GlowIconProps) {
-  const s = size;
+// 3. CHIA BILL — Hai node liên kết bằng dấu chia
+export function GlowSplitIcon({ focused }: GlowIconProps) {
   return (
-    <View style={[styles.iconWrapper, focused && styles.activePillLime]}>
-      <Svg width={s} height={s} viewBox="0 0 32 32">
-        <Defs>
-          <LinearGradient id="prActA" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#B9F6CA" />
-            <Stop offset="50%" stopColor="#00E676" />
-            <Stop offset="100%" stopColor="#00897B" />
-          </LinearGradient>
-          <LinearGradient id="prActB" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#CCFF90" />
-            <Stop offset="100%" stopColor="#76FF03" />
-          </LinearGradient>
-          <LinearGradient id="prShine" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.5" />
-            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-          </LinearGradient>
-          <LinearGradient id="prIn" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#D1D5DB" />
-            <Stop offset="100%" stopColor="#6B7280" />
-          </LinearGradient>
-        </Defs>
-
-        {focused ? (
-          <G>
-            {/* Cat ears */}
-            <Path d="M8 12L7 3.5L14.5 8Z" fill="url(#prActA)" />
-            <Path d="M24 12L25 3.5L17.5 8Z" fill="url(#prActA)" />
-            {/* Inner ear */}
-            <Path d="M9 10.5L8.5 5.5L13 7.5Z" fill="#FFFFFF" opacity="0.5" />
-            <Path d="M23 10.5L23.5 5.5L19 7.5Z" fill="#FFFFFF" opacity="0.5" />
-
-            {/* Face */}
-            <Circle cx="16" cy="15" r="9.5" fill="url(#prActA)" />
-            {/* Shine */}
-            <Ellipse cx="13" cy="11.5" rx="4" ry="2.5" fill="url(#prShine)" />
-
-            {/* Eyes — bright with shine */}
-            <Circle cx="12.5" cy="14.5" r="1.8" fill="#003300" />
-            <Circle cx="19.5" cy="14.5" r="1.8" fill="#003300" />
-            <Circle cx="12" cy="13.9" r="0.7" fill="#FFFFFF" />
-            <Circle cx="19" cy="13.9" r="0.7" fill="#FFFFFF" />
-
-            {/* Nose */}
-            <Path d="M15.3 16.3H16.7L16 17.2Z" fill="#005005" />
-
-            {/* Whiskers */}
-            <Path d="M6 16H11" stroke="#CCFF90" strokeWidth="0.9" strokeLinecap="round" opacity="0.8" />
-            <Path d="M6 17.5H11" stroke="#CCFF90" strokeWidth="0.9" strokeLinecap="round" opacity="0.6" />
-            <Path d="M21 16H26" stroke="#CCFF90" strokeWidth="0.9" strokeLinecap="round" opacity="0.8" />
-            <Path d="M21 17.5H26" stroke="#CCFF90" strokeWidth="0.9" strokeLinecap="round" opacity="0.6" />
-
-            {/* Body */}
-            <Path
-              d="M6.5 29.5C6.5 23.5 10.5 21 16 21C21.5 21 25.5 23.5 25.5 29.5H6.5Z"
-              fill="url(#prActA)"
-            />
-            {/* Collar with bell */}
-            <Rect x="10" y="22" width="12" height="3" rx="1.5" fill="url(#prActB)" />
-            <Circle cx="16" cy="23.5" r="1.8" fill="#FFD600" />
-            <Circle cx="15.4" cy="22.9" r="0.6" fill="#FFFFFF" />
-          </G>
-        ) : (
-          <G fill="url(#prIn)">
-            <Path d="M8.5 11.5L7.5 4L14.5 8Z" opacity="0.8" />
-            <Path d="M23.5 11.5L24.5 4L17.5 8Z" opacity="0.8" />
-            <Circle cx="16" cy="15" r="9" opacity="0.9" />
-            <Path d="M7 29.5C7 24 10.5 21.5 16 21.5C21.5 21.5 25 24 25 29.5H7Z" opacity="0.85" />
-            <Circle cx="16" cy="23.5" r="2" fill="#FFFFFF" opacity="0.7" />
-          </G>
+    <TabGlyph focused={focused} activeId="sp" pillStyle={styles.activePillViolet}>
+      <G stroke={`url(#sp)`} strokeWidth={2.4} strokeLinecap="round" fill="none">
+        <Circle cx="9" cy="10" r="4.2" fill={focused ? 'url(#sp)' : 'none'} />
+        <Circle cx="23" cy="10" r="4.2" fill={focused ? 'url(#sp)' : 'none'} />
+        {focused && (
+          <>
+            <Circle cx="9" cy="10" r="4.2" fill="#FFFFFF" opacity="0.2" />
+            <Circle cx="23" cy="10" r="4.2" fill="#FFFFFF" opacity="0.2" />
+          </>
         )}
-      </Svg>
-    </View>
+        <Path d="M9 14.5V20C9 23 12 24.5 16 24.5C20 24.5 23 23 23 20V14.5" />
+        <Path d="M13.5 20.5H18.5" />
+        <Circle cx="16" cy="17.8" r="0.9" fill={`url(#sp)`} stroke="none" />
+        <Circle cx="16" cy="23.2" r="0.9" fill={`url(#sp)`} stroke="none" />
+      </G>
+    </TabGlyph>
+  );
+}
+
+// 4. TÔI — Paw print (móng 9Paws) bo tròn
+export function GlowProfileIcon({ focused }: GlowIconProps) {
+  const fill = 'url(#pr)';
+  return (
+    <TabGlyph focused={focused} activeId="pr" pillStyle={styles.activePillLime}>
+      <G fill={fill}>
+        <Ellipse cx="16" cy="20.5" rx="6.2" ry="5" opacity={focused ? 1 : 0.9} />
+        <Circle cx="8.8" cy="14" r="2.6" />
+        <Circle cx="13" cy="10.5" r="2.6" />
+        <Circle cx="19" cy="10.5" r="2.6" />
+        <Circle cx="23.2" cy="14" r="2.6" />
+        {focused && (
+          <>
+            <Ellipse cx="14" cy="18.5" rx="2.2" ry="1.4" fill="#FFFFFF" opacity="0.35" />
+            <Circle cx="12.2" cy="9.6" r="0.8" fill="#FFFFFF" opacity="0.5" />
+          </>
+        )}
+      </G>
+    </TabGlyph>
   );
 }
 
@@ -409,14 +229,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 230, 118, 0.1)',
   },
 
-  // Center add button
+  // Center add button — hạ thấp hơn một chút so với trước
   addOrbOuter: {
     width: 68,
     height: 68,
     alignItems: 'center',
     justifyContent: 'center',
-    // Nổi lên trên navbar
-    marginBottom: 36,
+    // Nổi lên trên navbar nhưng thấp hơn (trước: 36)
+    marginBottom: 22,
     position: 'relative',
   },
   addPulseRing: {
