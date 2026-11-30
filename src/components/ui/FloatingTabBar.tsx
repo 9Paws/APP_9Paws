@@ -90,12 +90,16 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
       );
     }
 
+    const pillStyle = isFocused ? {
+      backgroundColor: activeColor + '1A', // 10% opacity
+    } : {};
+
     return (
       <TouchableOpacity
         key={routeName}
         activeOpacity={0.7}
         onPress={pressHandler}
-        style={styles.tabWrapper}
+        style={[styles.tabWrapper, pillStyle]}
         accessibilityRole="tab"
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={label}
@@ -174,6 +178,9 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: 2,
     paddingBottom: 2,
+    borderRadius: 22,
+    paddingHorizontal: 8,
+    paddingTop: 4,
   },
   iconWrapper: {
     alignItems: 'center',
