@@ -224,7 +224,7 @@ public class BankingAppsDetectorPackage implements ReactPackage {
       const mainApplicationPath = resolve(projectRoot, 'android/app/src/main/java/com/ninepaws/app/MainApplication.java');
 
       if (existsSync(mainApplicationPath)) {
-        let content = modResults.contents;
+        let content = (modResults as { contents: string }).contents;
 
         // Add import
         if (!content.includes('com.ninepaws.bankingappsdetector.BankingAppsDetectorPackage')) {
@@ -242,7 +242,7 @@ public class BankingAppsDetectorPackage implements ReactPackage {
           );
         }
 
-        modResults.contents = content;
+        (modResults as { contents: string }).contents = content;
       }
 
       return config;
@@ -368,13 +368,13 @@ end
       // Update Podfile to include the local pod
       const podfilePath = resolve(projectRoot, 'ios/Podfile');
       if (existsSync(podfilePath)) {
-        let podfileContent = modResults.contents;
+        let podfileContent = (modResults as { contents: string }).contents;
         if (!podfileContent.includes('BankingAppsDetector')) {
           podfileContent = podfileContent.replace(
-            'target \'' + config.modResults.name + '\' do',
-            'target \'' + config.modResults.name + '\' do\n  pod \'BankingAppsDetector\', :path => \'../plugins/expo-banking-apps-detector/ios/BankingAppsDetector\''
+            'target \'' + (config.modResults as { name: string }).name + '\' do',
+            'target \'' + (config.modResults as { name: string }).name + '\' do\n  pod \'BankingAppsDetector\', :path => \'../plugins/expo-banking-apps-detector/ios/BankingAppsDetector\''
           );
-          modResults.contents = podfileContent;
+          (modResults as { contents: string }).contents = podfileContent;
         }
       }
 
@@ -392,4 +392,4 @@ const withBankingAppsDetector: ConfigPlugin<BankingAppsDetectorProps> = (config,
 };
 
 export default withBankingAppsDetector;
-export { BankingAppsDetectorProps, BankingAppInfo };
+export { BankingAppsDetectorProps };
