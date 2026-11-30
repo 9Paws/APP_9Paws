@@ -44,17 +44,15 @@ function TabGlyph({
       <Svg width={28} height={28} viewBox="0 0 32 32">
         <Defs>
           <LinearGradient id={activeId} x1="0" y1="0" x2="1" y2="1">
-            {focused ? (
-              <>
-                <Stop offset="0%" stopColor={GRADIENTS[activeId]?.[0] ?? '#FF4081'} />
-                <Stop offset="100%" stopColor={GRADIENTS[activeId]?.[1] ?? '#C2185B'} />
-              </>
-            ) : (
-              <>
-                <Stop offset="0%" stopColor={INACTIVE} />
-                <Stop offset="100%" stopColor="#6B7280" />
-              </>
-            )}
+            {focused
+              ? [
+                  <Stop key="a" offset="0%" stopColor={GRADIENTS[activeId]?.[0] ?? '#FF4081'} />,
+                  <Stop key="b" offset="100%" stopColor={GRADIENTS[activeId]?.[1] ?? '#C2185B'} />,
+                ]
+              : [
+                  <Stop key="c" offset="0%" stopColor={INACTIVE} />,
+                  <Stop key="d" offset="100%" stopColor="#6B7280" />,
+                ]}
           </LinearGradient>
         </Defs>
         {children}
