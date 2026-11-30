@@ -31,7 +31,6 @@ import {
 
 import { useAuthStore } from '@/stores/auth.store';
 import { useSettingsStore, type WalletItem } from '@/stores/settings.store';
-import { useToastStore } from '@/stores/toast.store';
 import { authService } from '@/services/auth.service';
 import { userService } from '@/services/user.service';
 import { googleAuthService } from '@/services/google-auth.service';
@@ -127,7 +126,6 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { user, logout, updateUser, isAuthenticated } = useAuthStore();
-  const showToast = useToastStore((state) => state.showToast);
 
   const [isProfileLoading, setIsProfileLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -173,15 +171,12 @@ export default function ProfileScreen() {
     if (value && !pushNotificationEnabled) {
       const granted = await requestPushPermissions();
       if (!granted) {
-        showToast({ type: 'info', title: t('common.notice'), message: t('profile.pushNotificationDisabledNotice') });
         return;
       }
       await setPushNotificationEnabled(true);
-      showToast({ type: 'success', title: t('common.success'), message: t('profile.pushNotificationEnabledSuccess') });
       return;
     }
     await setPushNotificationEnabled(false);
-    showToast({ type: 'info', title: t('common.notice'), message: t('profile.pushNotificationOffNotice') });
   };
 
   const handleToggleBiometric = async (value: boolean) => {
@@ -192,39 +187,29 @@ export default function ProfileScreen() {
       });
       if (!res.success) return;
       await setFaceIdEnabled(true);
-      showToast({ type: 'success', title: t('common.success'), message: t('profile.biometricEnabledSuccess') });
       return;
     }
     await setFaceIdEnabled(false);
-    showToast({ type: 'info', title: t('common.notice'), message: t('profile.biometricDisabledNotice') });
   };
 
   const handleToggleReminder = async (value: boolean) => {
     if (value && !pushNotificationEnabled) {
-      showToast({ type: 'info', title: t('common.notice'), message: t('profile.reminderNeedsPushNotice') });
       return;
     }
     await setReminder(value);
     if (value) {
       setIsReminderModalVisible(true);
-    } else {
-      showToast({ type: 'info', title: t('common.notice'), message: t('profile.reminderDisabledNotice') });
     }
   };
 
   const handleSelectReminderTime = async (time: string) => {
     await setReminder(true, time);
     setIsReminderModalVisible(false);
-    showToast({ type: 'success', title: t('common.success'), message: t('profile.reminderTimeSetSuccess', { time }) });
   };
 
   const handleSelectCurrency = async (code: string) => {
-    const curr = CURRENCIES.find((c) => c.code === code);
     await setCurrentCurrency(code);
     setIsCurrencyModalVisible(false);
-    if (curr) {
-      showToast({ type: 'success', title: t('profile.currencyChangedTitle'), message: t('profile.currencyChangedMessage', { name: t(curr.name) }) });
-    }
   };
 
   const handleSelectLanguage = async (lang: SupportedLanguage) => {
@@ -239,9 +224,8 @@ export default function ProfileScreen() {
       const res = await userService.linkGoogle({ idToken });
       updateUser({ isGoogleLinked: res.data.isGoogleLinked });
       setIsGoogleLinkModalVisible(false);
-      showToast({ type: 'success', title: t('common.success'), message: t('profile.googleLinkSuccess') });
     } catch {
-      showToast({ type: 'error', title: t('common.error'), message: t('profile.googleLinkFailed') });
+      // silently fail
     } finally {
       setIsUpdatingGoogleLink(false);
     }
@@ -254,7 +238,6 @@ export default function ProfileScreen() {
       return;
     }
     if (!newWalletName.trim()) {
-      showToast({ type: 'info', title: t('common.notice'), message: t('profile.enterSourceNameNotice') });
       return;
     }
     const balanceNum = parseFloat(newWalletBalance.replace(/[^0-9]/g, '')) || 0;
@@ -269,7 +252,6 @@ export default function ProfileScreen() {
     setNewWalletBalance('');
     setNewWalletType('bank');
     setIsAddWalletModalVisible(false);
-    showToast({ type: 'success', title: t('common.success'), message: t('profile.addSourceSuccess') });
   };
 
   const formatBalance = (amount: number) => {
@@ -636,7 +618,7 @@ export default function ProfileScreen() {
             activeOpacity={0.8}
             onPress={handleLogout}
             disabled={isLoggingOut}
-            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm"
+            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-24"
           >
             <LogOut size={18} color="#EF4444" />
             <Text className="text-base font-bold text-red-500">
@@ -769,8 +751,9 @@ export default function ProfileScreen() {
         animationType="fade"
         onRequestClose={() => setIsReminderModalVisible(false)}
       >
-        <View className="flex-1 bg-black/50 items-center justify-center px-6">
-          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
+        <TouchableOpacity onPress={() => setIsReminderModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
             <Text className="text-lg font-bold text-text-main text-center mb-1.5">
               {t('profile.reminderModalTitle')}
             </Text>
@@ -794,6 +777,7 @@ export default function ProfileScreen() {
             ))}
           </View>
         </View>
+        </TouchableOpacity>
       </Modal>
 
       {/* Currency Modal */}
@@ -803,8 +787,9 @@ export default function ProfileScreen() {
         animationType="fade"
         onRequestClose={() => setIsCurrencyModalVisible(false)}
       >
-        <View className="flex-1 bg-black/50 items-center justify-center px-6">
-          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
+        <TouchableOpacity onPress={() => setIsCurrencyModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
             <Text className="text-lg font-bold text-text-main text-center mb-5">
               {t('profile.currencyModalTitle')}
             </Text>
@@ -833,6 +818,7 @@ export default function ProfileScreen() {
             ))}
           </View>
         </View>
+        </TouchableOpacity>
       </Modal>
 
       {/* Language Modal */}
@@ -842,8 +828,9 @@ export default function ProfileScreen() {
         animationType="fade"
         onRequestClose={() => setIsLanguageModalVisible(false)}
       >
-        <View className="flex-1 bg-black/50 items-center justify-center px-6">
-          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
+        <TouchableOpacity onPress={() => setIsLanguageModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
             <Text className="text-lg font-bold text-text-main text-center mb-5">
               {t('profile.language')}
             </Text>
@@ -864,6 +851,7 @@ export default function ProfileScreen() {
             ))}
           </View>
         </View>
+        </TouchableOpacity>
       </Modal>
 
       {/* Google Link Modal */}
@@ -873,8 +861,9 @@ export default function ProfileScreen() {
         animationType="fade"
         onRequestClose={() => setIsGoogleLinkModalVisible(false)}
       >
-        <View className="flex-1 bg-black/50 items-center justify-center px-6">
-          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
+        <TouchableOpacity onPress={() => setIsGoogleLinkModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
             <Text className="text-lg font-bold text-text-main text-center mb-2">
               {t('profile.googleLinkModalTitle')}
             </Text>
@@ -896,6 +885,7 @@ export default function ProfileScreen() {
             </View>
           </View>
         </View>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );
