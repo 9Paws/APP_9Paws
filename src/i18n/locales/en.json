@@ -319,8 +319,42 @@
       "freelance": "Freelance",
       "investment": "Investment",
       "gift": "Gift",
-      "other_income": "Other"
-    }
+      "other_income": "Other",
+      "nameLabel": "Category Name",
+      "namePlaceholder": "e.g., Food, Salary, Shopping...",
+      "typeLabel": "Category Type",
+      "typeExpense": "Expense",
+      "typeIncome": "Income",
+      "iconLabel": "Icon",
+      "colorLabel": "Color",
+      "addTitle": "Add New Category",
+      "editTitle": "Edit Category"
+    },
+    "recurringTransactions": {
+      "title": "Recurring Transactions",
+      "subtitle": "Manage auto income/expense",
+      "empty": "No recurring transactions yet. Tap \"Add\" to create one.",
+      "addTitle": "Add Recurring Transaction",
+      "editTitle": "Edit Recurring Transaction",
+      "nameLabel": "Transaction Name",
+      "namePlaceholder": "e.g., Rent, Electricity, Salary...",
+      "typeExpense": "Expense",
+      "typeIncome": "Income",
+      "amountLabel": "Amount (₫)",
+      "amountPlaceholder": "0",
+      "frequencyLabel": "Repeat Frequency",
+      "frequency": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly"
+      },
+      "categoryLabel": "Category",
+      "startDateLabel": "Start Date",
+      "enabledLabel": "Enabled",
+      "frequency.daily": "Daily",
+      "frequency.weekly": "Weekly",
+      "frequency.monthly": "Monthly"
+    },
   },
   "tabs": {
     "overview": "Overview",

@@ -326,8 +326,42 @@
       "freelance": "Freelance",
       "investment": "Đầu tư",
       "gift": "Quà tặng",
-      "other_income": "Khác"
-    }
+      "other_income": "Khác",
+      "nameLabel": "Tên danh mục",
+      "namePlaceholder": "Ví dụ: Ăn uống, Lương, Mua sắm...",
+      "typeLabel": "Loại danh mục",
+      "typeExpense": "Chi tiêu",
+      "typeIncome": "Thu nhập",
+      "iconLabel": "Biểu tượng",
+      "colorLabel": "Màu sắc",
+      "addTitle": "Thêm danh mục mới",
+      "editTitle": "Chỉnh sửa danh mục"
+    },
+    "recurringTransactions": {
+      "title": "Giao dịch định kỳ",
+      "subtitle": "Quản lý thu chi tự động",
+      "empty": "Chưa có giao dịch định kỳ nào. Nhấn \"Thêm mới\" để tạo.",
+      "addTitle": "Thêm giao dịch định kỳ",
+      "editTitle": "Chỉnh sửa giao dịch định kỳ",
+      "nameLabel": "Tên giao dịch",
+      "namePlaceholder": "Ví dụ: Tiền nhà, Điện, Lương...",
+      "typeExpense": "Chi tiêu",
+      "typeIncome": "Thu nhập",
+      "amountLabel": "Số tiền (₫)",
+      "amountPlaceholder": "0",
+      "frequencyLabel": "Tần suất lặp lại",
+      "frequency": {
+        "daily": "Hàng ngày",
+        "weekly": "Hàng tuần",
+        "monthly": "Hàng tháng"
+      },
+      "categoryLabel": "Danh mục",
+      "startDateLabel": "Ngày bắt đầu",
+      "enabledLabel": "Kích hoạt",
+      "frequency.daily": "Hàng ngày",
+      "frequency.weekly": "Hàng tuần",
+      "frequency.monthly": "Hàng tháng"
+    },
   },
   "tabs": {
     "overview": "Tổng quan",
