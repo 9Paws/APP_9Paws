@@ -57,13 +57,35 @@ const CURRENCIES = [
   { code: 'CNY', name: 'profile.currencyCny', symbol: '¥', flag: '🇨🇳', locale: 'zh-CN' },
 ] as const;
 
-const REMINDER_TIMES = ['20:00', '20:30', '21:00', '21:30', '22:00', '22:30'] as const;
-
 const WALLET_TYPE_ICON = {
   bank: <CreditCard size={18} color="#F15C22" />,
   wallet: <Wallet size={18} color="#F15C22" />,
   cash: <Text className="text-base">💵</Text>,
+  payment_account: <CreditCard size={18} color="#F15C22" />,
 } as const;
+
+// Placeholder for installed bank apps - will be replaced by native module
+const INSTALLED_BANK_APPS = [
+  { package: 'com.mservice.momo', name: 'MoMo', icon: '💜' },
+  { package: 'com.vng.zalopay', name: 'ZaloPay', icon: '💙' },
+  { package: 'vn.vnpay', name: 'VNPay', icon: '❤️' },
+  { package: 'com.tpbank', name: 'TPBank', icon: '🏦' },
+  { package: 'com.vietcombank', name: 'Vietcombank', icon: '🏦' },
+  { package: 'com.techcombank', name: 'Techcombank', icon: '🏦' },
+  { package: 'com.bidv', name: 'BIDV', icon: '🏦' },
+  { package: 'com.mbbank', name: 'MBBank', icon: '🏦' },
+] as const;
+
+const PRESET_COLORS = [
+  '#F15C22', '#FF4081', '#00BCD4', '#9C27B0', '#00E676',
+  '#FFD600', '#FF6D00', '#E91E63', '#3F51B5', '#009688',
+  '#4CAF50', '#8BC34A', '#CDDC39', '#FFC107', '#FF9800',
+] as const;
+
+const PRESET_ICONS = [
+  '💵', '🏦', '💳', '💰', '🪙', '💎', '🎒', '🛒', '🏠', '🚗',
+  '✈️', '🍔', '☕', '🎮', '📚', '💊', '🐾', '🌸', '⭐', '🎁',
+] as const;
 
 const isImageUri = (uri?: string | null) => {
   if (!uri) return false;
@@ -140,9 +162,6 @@ export default function ProfileScreen() {
     setFaceIdEnabled,
     pushNotificationEnabled,
     setPushNotificationEnabled,
-    reminderEnabled,
-    reminderTime,
-    setReminder,
     currentCurrency,
     setCurrentCurrency,
   } = useSettingsStore();
@@ -154,9 +173,15 @@ export default function ProfileScreen() {
   const [isAddWalletModalVisible, setIsAddWalletModalVisible] = useState(false);
   const [newWalletName, setNewWalletName] = useState('');
   const [newWalletBalance, setNewWalletBalance] = useState('');
-  const [newWalletType, setNewWalletType] = useState<'bank' | 'wallet' | 'cash'>('bank');
+  const [newWalletType, setNewWalletType] = useState<'bank' | 'wallet' | 'cash' | 'payment_account'>('bank');
 
-  const [isReminderModalVisible, setIsReminderModalVisible] = useState(false);
+  // Add Source Modal 2-Tab state
+  const [addSourceTab, setAddSourceTab] = useState<'installed' | 'manual'>('installed');
+  const [syncApp, setSyncApp] = useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string>('#F15C22');
+  const [selectedIcon, setSelectedIcon] = useState<string>('💵');
+  const [isDefaultSource, setIsDefaultSource] = useState(false);
+
   const [isCurrencyModalVisible, setIsCurrencyModalVisible] = useState(false);
   const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
   const [isGoogleLinkModalVisible, setIsGoogleLinkModalVisible] = useState(false);
@@ -190,21 +215,6 @@ export default function ProfileScreen() {
       return;
     }
     await setFaceIdEnabled(false);
-  };
-
-  const handleToggleReminder = async (value: boolean) => {
-    if (value && !pushNotificationEnabled) {
-      return;
-    }
-    await setReminder(value);
-    if (value) {
-      setIsReminderModalVisible(true);
-    }
-  };
-
-  const handleSelectReminderTime = async (time: string) => {
-    await setReminder(true, time);
-    setIsReminderModalVisible(false);
   };
 
   const handleSelectCurrency = async (code: string) => {
@@ -246,12 +256,30 @@ export default function ProfileScreen() {
       name: newWalletName.trim(),
       type: newWalletType,
       balance: balanceNum,
+      color: selectedColor,
+      icon: selectedIcon,
+      isDefault: isDefaultSource,
+      linkedAppPackage: syncApp || undefined,
     };
     await addWallet(newSource);
     setNewWalletName('');
     setNewWalletBalance('');
     setNewWalletType('bank');
+    setAddSourceTab('installed');
+    setSyncApp(null);
+    setSelectedColor('#F15C22');
+    setSelectedIcon('💵');
+    setIsDefaultSource(false);
     setIsAddWalletModalVisible(false);
+  };
+
+  const handleSelectInstalledApp = (app: { package: string; name: string; icon: string }) => {
+    setNewWalletName(app.name);
+    setNewWalletType('bank');
+    setSyncApp(app.package);
+    setSelectedColor('#F15C22');
+    setSelectedIcon(app.icon);
+    setAddSourceTab('manual');
   };
 
   const formatBalance = (amount: number) => {
@@ -466,28 +494,80 @@ export default function ProfileScreen() {
                   </Text>
                 </TouchableOpacity>
               ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {wallets.map((wallet) => (
-                    <View
+                <View>
+                  {wallets.map((wallet, index) => (
+                    <TouchableOpacity
                       key={wallet.id}
-                      className="w-40 bg-gray-50 rounded-2xl p-4 border border-gray-100 mr-3"
+                      activeOpacity={0.7}
+                      className={`flex-row items-center p-3 ${index < wallets.length - 1 ? 'border-b border-gray-100' : ''}`}
                     >
-                      <View className="h-9 w-9 rounded-xl bg-orange-100 items-center justify-center mb-2.5">
+                      <View className="h-12 w-12 rounded-xl bg-orange-100 items-center justify-center mr-3.5">
                         {WALLET_TYPE_ICON[wallet.type]}
                       </View>
-                      <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
-                        {wallet.name}
-                      </Text>
-                      <Text className="text-xs text-text-muted font-sans mt-0.5">
-                        {t(wallet.type === 'bank' ? 'profile.typeBank' : wallet.type === 'wallet' ? 'profile.typeWallet' : 'profile.typeCash')}
-                      </Text>
-                      <Text className="text-sm font-extrabold text-brand mt-1.5" numberOfLines={1}>
+                      <View className="flex-1 min-w-0">
+                        <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
+                          {wallet.name}
+                        </Text>
+                        <Text className="text-xs text-text-muted font-sans mt-0.5">
+                          {t(wallet.type === 'bank' ? 'profile.typeBank' : wallet.type === 'wallet' ? 'profile.typeWallet' : wallet.type === 'cash' ? 'profile.typeCash' : 'profile.typePaymentAccount')}
+                        </Text>
+                      </View>
+                      {wallet.isDefault && (
+                        <View className="mr-3">
+                          <Text className="text-xs font-bold text-brand bg-brand/10 px-2 py-0.5 rounded-full">
+                            {t('profile.mainBadge')}
+                          </Text>
+                        </View>
+                      )}
+                      <Text className="text-sm font-extrabold text-brand" numberOfLines={1}>
                         {formatBalance(wallet.balance)}
                       </Text>
-                    </View>
+                    </TouchableOpacity>
                   ))}
-                </ScrollView>
+                </View>
               )}
+            </View>
+          </View>
+        )}
+
+        {/* Common Section - Financial Tools */}
+        {isAuthenticated && (
+          <View className="mb-6">
+            <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
+              <View className="h-6 w-6 items-center justify-center rounded-md bg-blue-100">
+                <Plus size={14} color="#3B82F6" />
+              </View>
+              <Text className="text-sm font-bold text-text-main">
+                {t('profile.commonSection')}
+              </Text>
+            </View>
+
+            <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
+              <SettingRow
+                icon={<Wallet size={20} color="#F15C22" />}
+                iconBgColor="bg-orange-50"
+                title={t('profile.addWallet')}
+                subtitle={t('profile.addSourceSub')}
+                onPress={() => setIsAddWalletModalVisible(true)}
+              />
+              <View className="h-px bg-gray-100 my-1" />
+
+              <SettingRow
+                icon={<Clock size={20} color="#0EA5E9" />}
+                iconBgColor="bg-sky-50"
+                title={t('profile.recurringTransactions')}
+                subtitle={t('profile.recurringTransactionsSub')}
+                onPress={() => router.push('/recurring-transactions' as any)}
+              />
+              <View className="h-px bg-gray-100 my-1" />
+
+              <SettingRow
+                icon={<CreditCard size={20} color="#9C27B0" />}
+                iconBgColor="bg-purple-50"
+                title={t('profile.categories')}
+                subtitle={t('profile.categoriesSub')}
+                onPress={() => router.push('/categories' as any)}
+              />
             </View>
           </View>
         )}
@@ -536,22 +616,6 @@ export default function ProfileScreen() {
                   }
                 />
               </View>
-              <View className="h-px bg-gray-100 my-1" />
-
-              <SettingRow
-                icon={<Clock size={20} color="#0EA5E9" />}
-                iconBgColor="bg-sky-50"
-                title={t('profile.reminder')}
-                subtitle={t('profile.reminderSub', { time: reminderTime })}
-                rightElement={
-                  <AnimatedSwitch
-                    value={reminderEnabled}
-                    onValueChange={handleToggleReminder}
-                    trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                    thumbColor="#FFFFFF"
-                  />
-                }
-              />
               <View className="h-px bg-gray-100 my-1" />
 
               <SettingRow
@@ -688,7 +752,7 @@ export default function ProfileScreen() {
         message={t('tabs.guestModeMessage')}
       />
 
-      {/* Add Wallet / Source Modal */}
+      {/* Add Source Modal - 2 Tabs */}
       <Modal
         visible={isAddWalletModalVisible}
         transparent
@@ -705,78 +769,151 @@ export default function ProfileScreen() {
               {t('profile.modalAddSourceTitle')}
             </Text>
 
-            <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.sourceTypeLabel')}</Text>
-            <View className="flex-row gap-2 mb-4">
-              {(['bank', 'wallet', 'cash'] as const).map((type) => (
+            {/* Tab Bar */}
+            <View className="flex-row mb-4">
+              {(['installed', 'manual'] as const).map((tab) => (
                 <TouchableOpacity
-                  key={type}
+                  key={tab}
                   activeOpacity={0.7}
-                  onPress={() => setNewWalletType(type)}
-                  className={`flex-1 flex-row items-center justify-center gap-x-1.5 py-3 rounded-2xl border ${
-                    newWalletType === type ? 'bg-orange-50 border-brand' : 'bg-gray-50 border-gray-200'
+                  onPress={() => setAddSourceTab(tab)}
+                  className={`flex-1 py-2.5 items-center border-b-2 ${
+                    addSourceTab === tab ? 'border-brand text-brand' : 'border-transparent text-text-muted'
                   }`}
                 >
-                  {WALLET_TYPE_ICON[type]}
-                  <Text className={`text-xs font-bold ${newWalletType === type ? 'text-brand' : 'text-text-muted'}`}>
-                    {t(type === 'bank' ? 'profile.typeBank' : type === 'wallet' ? 'profile.typeWallet' : 'profile.typeCash')}
-                  </Text>
+                  <Text className="text-sm font-bold">{t(tab === 'installed' ? 'profile.addSourceModalTab1' : 'profile.addSourceModalTab2')}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Input
-              label={t('profile.sourceNameLabel')}
-              placeholder={t('profile.sourceNamePlaceholder')}
-              value={newWalletName}
-              onChangeText={setNewWalletName}
-              className="mb-4"
-            />
-            <Input
-              label={t('profile.initialBalanceLabel')}
-              placeholder={t('profile.initialBalancePlaceholder')}
-              keyboardType="numeric"
-              value={newWalletBalance}
-              onChangeText={setNewWalletBalance}
-              className="mb-6"
-            />
-
-            <Button title={t('profile.confirmAddSource')} onPress={handleCreateWallet} variant="primary" />
-          </View>
-        </View>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Reminder Time Modal */}
-      <Modal
-        visible={isReminderModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsReminderModalVisible(false)}
-      >
-        <TouchableOpacity onPress={() => setIsReminderModalVisible(false)} className="flex-1">
-          <View className="flex-1 bg-black/50 items-center justify-center px-6">
-            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
-            <Text className="text-lg font-bold text-text-main text-center mb-1.5">
-              {t('profile.reminderModalTitle')}
-            </Text>
-            <Text className="text-xs text-text-muted text-center font-sans mb-5">
-              {t('profile.reminderModalDesc')}
-            </Text>
-            {REMINDER_TIMES.map((time) => (
-              <TouchableOpacity
-                key={time}
-                activeOpacity={0.7}
-                onPress={() => handleSelectReminderTime(time)}
-                className={`flex-row items-center justify-between py-3.5 border-b border-gray-50 ${
-                  reminderTime === time ? 'bg-orange-50/50 rounded-xl px-3' : 'px-3'
-                }`}
-              >
-                <Text className={`text-sm font-bold ${reminderTime === time ? 'text-brand' : 'text-text-main'}`}>
-                  {time}
+            {/* Tab 1: Installed Apps */}
+            {addSourceTab === 'installed' && (
+              <View>
+                <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.installedAppsLabel')}</Text>
+                <View className="flex-row flex-wrap gap-3 mb-4">
+                  {INSTALLED_BANK_APPS.map((app) => (
+                    <TouchableOpacity
+                      key={app.package}
+                      activeOpacity={0.7}
+                      onPress={() => handleSelectInstalledApp(app)}
+                      className="flex-1 basis-1/3 items-center"
+                    >
+                      <View className="h-16 w-16 rounded-xl bg-gray-50 items-center justify-center mb-2">
+                        <Text className="text-3xl">{app.icon}</Text>
+                      </View>
+                      <Text className="text-xs font-bold text-text-main text-center">{app.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text className="text-xs text-text-muted text-center">
+                  {t('profile.installedAppsNote')}
                 </Text>
-                {reminderTime === time && <Check size={18} color="#F15C22" strokeWidth={2.5} />}
-              </TouchableOpacity>
-            ))}
+              </View>
+            )}
+
+            {/* Tab 2: Manual */}
+            {addSourceTab === 'manual' && (
+              <View>
+                <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.sourceTypeLabel')}</Text>
+                <View className="flex-row gap-2 mb-4">
+                  {(['cash', 'payment_account'] as const).map((type) => (
+                    <TouchableOpacity
+                      key={type}
+                      activeOpacity={0.7}
+                      onPress={() => setNewWalletType(type)}
+                      className={`flex-1 flex-row items-center justify-center gap-x-1.5 py-3 rounded-2xl border ${
+                        newWalletType === type ? 'bg-orange-50 border-brand' : 'bg-gray-50 border-gray-200'
+                      }`}
+                    >
+                      {WALLET_TYPE_ICON[type]}
+                      <Text className={`text-xs font-bold ${newWalletType === type ? 'text-brand' : 'text-text-muted'}`}>
+                        {t(type === 'cash' ? 'profile.sourceTypeCash' : 'profile.sourceTypePaymentAccount')}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Input
+                  label={t('profile.sourceNameLabel')}
+                  placeholder={t('profile.sourceNamePlaceholder')}
+                  value={newWalletName}
+                  onChangeText={setNewWalletName}
+                  className="mb-4"
+                />
+                <Input
+                  label={t('profile.initialBalanceLabel')}
+                  placeholder={t('profile.initialBalancePlaceholder')}
+                  keyboardType="numeric"
+                  value={newWalletBalance}
+                  onChangeText={setNewWalletBalance}
+                  className="mb-4"
+                />
+
+                {/* Sync App Display */}
+                <View className="mb-4">
+                  <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.syncAppLabel')}</Text>
+                  <View className="flex-row items-center justify-between h-12 px-4 border border-gray-200 rounded-2xl bg-white">
+                    <Text className={syncApp ? 'text-sm font-bold text-text-main' : 'text-sm text-text-muted'}>
+                      {syncApp || t('profile.syncAppNone')}
+                    </Text>
+                    {syncApp && (
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => setSyncApp(null)}
+                        className="text-xs text-brand"
+                      >
+                        {t('common.cancel')}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+
+                {/* Color Picker */}
+                <View className="mb-4">
+                  <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.colorLabel')}</Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {PRESET_COLORS.map((color) => (
+                      <TouchableOpacity
+                        key={color}
+                        activeOpacity={0.7}
+                        onPress={() => setSelectedColor(color)}
+                        className={`h-10 w-10 rounded-xl border-2 ${selectedColor === color ? 'border-brand' : 'border-transparent'}`}
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {/* Icon Picker */}
+                <View className="mb-4">
+                  <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.iconLabel')}</Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {PRESET_ICONS.map((icon) => (
+                      <TouchableOpacity
+                        key={icon}
+                        activeOpacity={0.7}
+                        onPress={() => setSelectedIcon(icon)}
+                        className={`h-10 w-10 rounded-xl border-2 items-center justify-center ${selectedIcon === icon ? 'border-brand bg-brand/10' : 'border-gray-200'}`}
+                      >
+                        <Text className="text-xl">{icon}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                {/* Default Toggle */}
+                <View className="flex-row items-center justify-between mb-6">
+                  <Text className="text-sm font-bold text-text-main">{t('profile.setAsDefault')}</Text>
+                  <AnimatedSwitch
+                    value={isDefaultSource}
+                    onValueChange={setIsDefaultSource}
+                    trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                <Button title={t('profile.confirmAddSource')} onPress={handleCreateWallet} variant="primary" />
+              </View>
+            )}
           </View>
         </View>
         </TouchableOpacity>
@@ -856,39 +993,41 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Google Link Modal */}
-      <Modal
-        visible={isGoogleLinkModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsGoogleLinkModalVisible(false)}
-      >
-        <TouchableOpacity onPress={() => setIsGoogleLinkModalVisible(false)} className="flex-1">
-          <View className="flex-1 bg-black/50 items-center justify-center px-6">
-            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
-            <Text className="text-lg font-bold text-text-main text-center mb-2">
-              {t('profile.googleLinkModalTitle')}
-            </Text>
-            <Text className="text-sm text-text-muted text-center font-sans mb-6">
-              {t('profile.googleLinkModalDesc', { email: user?.email || t('profile.emailNotSet') })}
-            </Text>
-            <View className="w-full gap-y-3">
-              <Button
-                title={t('profile.googleLinkConfirm')}
-                onPress={handleConfirmLinkGoogle}
-                isLoading={isUpdatingGoogleLink}
-                variant="primary"
-              />
-              <Button
-                title={t('common.cancel')}
-                onPress={() => setIsGoogleLinkModalVisible(false)}
-                variant="outline"
-              />
+      {/* Google Link Modal - only render when not linked */}
+      {!user?.isGoogleLinked && (
+        <Modal
+          visible={isGoogleLinkModalVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsGoogleLinkModalVisible(false)}
+        >
+          <TouchableOpacity onPress={() => setIsGoogleLinkModalVisible(false)} className="flex-1">
+            <View className="flex-1 bg-black/50 items-center justify-center px-6">
+              <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
+              <Text className="text-lg font-bold text-text-main text-center mb-2">
+                {t('profile.googleLinkModalTitle')}
+              </Text>
+              <Text className="text-sm text-text-muted text-center font-sans mb-6">
+                {t('profile.googleLinkModalDesc', { email: user?.email || t('profile.emailNotSet') })}
+              </Text>
+              <View className="w-full gap-y-3">
+                <Button
+                  title={t('profile.googleLinkConfirm')}
+                  onPress={handleConfirmLinkGoogle}
+                  isLoading={isUpdatingGoogleLink}
+                  variant="primary"
+                />
+                <Button
+                  title={t('common.cancel')}
+                  onPress={() => setIsGoogleLinkModalVisible(false)}
+                  variant="outline"
+                />
+              </View>
             </View>
           </View>
-        </View>
-        </TouchableOpacity>
-      </Modal>
+          </TouchableOpacity>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
