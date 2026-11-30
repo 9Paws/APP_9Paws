@@ -8,7 +8,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Dimensions,
 } from 'react-native';
+import Svg, { Path, Circle, Text as SvgText, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -64,17 +66,6 @@ const WALLET_TYPE_ICON = {
   payment_account: <CreditCard size={18} color="#F15C22" />,
 } as const;
 
-// Placeholder for installed bank apps - will be replaced by native module
-const INSTALLED_BANK_APPS = [
-  { package: 'com.mservice.momo', name: 'MoMo', icon: '💜' },
-  { package: 'com.vng.zalopay', name: 'ZaloPay', icon: '💙' },
-  { package: 'vn.vnpay', name: 'VNPay', icon: '❤️' },
-  { package: 'com.tpbank', name: 'TPBank', icon: '🏦' },
-  { package: 'com.vietcombank', name: 'Vietcombank', icon: '🏦' },
-  { package: 'com.techcombank', name: 'Techcombank', icon: '🏦' },
-  { package: 'com.bidv', name: 'BIDV', icon: '🏦' },
-  { package: 'com.mbbank', name: 'MBBank', icon: '🏦' },
-] as const;
 
 const PRESET_COLORS = [
   '#F15C22', '#FF4081', '#00BCD4', '#9C27B0', '#00E676',
@@ -85,6 +76,151 @@ const PRESET_COLORS = [
 const PRESET_ICONS = [
   '💵', '🏦', '💳', '💰', '🪙', '💎', '🎒', '🛒', '🏠', '🚗',
   '✈️', '🍔', '☕', '🎮', '📚', '💊', '🐾', '🌸', '⭐', '🎁',
+] as const;
+
+// vnlogos - Vietnamese bank/e-wallet icons (SVG components)
+// Using inline SVG components to avoid extra dependency
+const VNLOGOS = {
+  momo: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#6B46C1"/>
+      <Path d="M16 8C11.5817 8 8 11.5817 8 16C8 20.4183 11.5817 24 16 24C20.4183 24 24 20.4183 24 16C24 11.5817 20.4183 8 16 8Z" fill="white"/>
+      <Path d="M16 11C13.2386 11 11 13.2386 11 16C11 18.7614 13.2386 21 16 21C18.7614 21 21 18.7614 21 16C21 13.2386 18.7614 11 16 11Z" fill="#6B46C1"/>
+      <Circle cx="16" cy="16" r="3" fill="white"/>
+    </Svg>
+  ),
+  zalopay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Rect width="32" height="32" rx="8" fill="#0068FF"/>
+      <Path d="M10 16L14 20L22 12" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+    </Svg>
+  ),
+  vnpay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#E53E3E"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="16" fontWeight="bold" fill="white" textAnchor="middle">VN</SvgText>
+    </Svg>
+  ),
+  tpbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0033A0"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="11" fontWeight="bold" fill="white" textAnchor="middle">TPBank</SvgText>
+    </Svg>
+  ),
+  vietcombank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#C41E3A"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">VCB</SvgText>
+    </Svg>
+  ),
+  techcombank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0056A3"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">TCB</SvgText>
+    </Svg>
+  ),
+  bidv: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#003087"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">BIDV</SvgText>
+    </Svg>
+  ),
+  mbbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#D52B1E"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="11" fontWeight="bold" fill="white" textAnchor="middle">MB</SvgText>
+    </Svg>
+  ),
+  viettelpay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#E60012"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">VTPay</SvgText>
+    </Svg>
+  ),
+  shb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#006DBA"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">SHB</SvgText>
+    </Svg>
+  ),
+  acb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#E81E25"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">ACB</SvgText>
+    </Svg>
+  ),
+  vpbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#00A651"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">VPBank</SvgText>
+    </Svg>
+  ),
+  sacombank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#004B87"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">Sacombank</SvgText>
+    </Svg>
+  ),
+  hdbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#FF6B00"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">HDBank</SvgText>
+    </Svg>
+  ),
+  agribank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#007A33"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">Agribank</SvgText>
+    </Svg>
+  ),
+  scb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#003399"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">SCB</SvgText>
+    </Svg>
+  ),
+  sea_bank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#007BFF"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">SeaBank</SvgText>
+    </Svg>
+  ),
+  cimo: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#FF6600"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">CIMB</SvgText>
+    </Svg>
+  ),
+  origo: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#00B8D4"/>
+      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="11" fontWeight="bold" fill="white" textAnchor="middle">Origo</SvgText>
+    </Svg>
+  ),
+} as const;
+
+// Placeholder for installed bank apps - will be replaced by native module
+// Using vnlogos-style icons for better visual consistency
+const INSTALLED_BANK_APPS = [
+  { package: 'com.mservice.momo', name: 'MoMo', icon: VNLOGOS.momo, key: 'momo' },
+  { package: 'com.vng.zalopay', name: 'ZaloPay', icon: VNLOGOS.zalopay, key: 'zalopay' },
+  { package: 'vn.vnpay', name: 'VNPay', icon: VNLOGOS.vnpay, key: 'vnpay' },
+  { package: 'com.tpbank', name: 'TPBank', icon: VNLOGOS.tpbank, key: 'tpbank' },
+  { package: 'com.vietcombank', name: 'Vietcombank', icon: VNLOGOS.vietcombank, key: 'vietcombank' },
+  { package: 'com.techcombank', name: 'Techcombank', icon: VNLOGOS.techcombank, key: 'techcombank' },
+  { package: 'com.bidv', name: 'BIDV', icon: VNLOGOS.bidv, key: 'bidv' },
+  { package: 'com.mbbank', name: 'MBBank', icon: VNLOGOS.mbbank, key: 'mbbank' },
+  { package: 'com.viettelpay', name: 'ViettelPay', icon: VNLOGOS.viettelpay, key: 'viettelpay' },
+  { package: 'com.shb', name: 'SHB', icon: VNLOGOS.shb, key: 'shb' },
+  { package: 'com.acb', name: 'ACB', icon: VNLOGOS.acb, key: 'acb' },
+  { package: 'com.vpbank', name: 'VPBank', icon: VNLOGOS.vpbank, key: 'vpbank' },
+  { package: 'com.sacombank', name: 'Sacombank', icon: VNLOGOS.sacombank, key: 'sacombank' },
+  { package: 'com.hdbank', name: 'HDBank', icon: VNLOGOS.hdbank, key: 'hdbank' },
+  { package: 'com.agribank', name: 'Agribank', icon: VNLOGOS.agribank, key: 'agribank' },
+  { package: 'com.scb', name: 'SCB', icon: VNLOGOS.scb, key: 'scb' },
+  { package: 'com.seabank', name: 'SeaBank', icon: VNLOGOS.sea_bank, key: 'sea_bank' },
+  { package: 'com.cimb', name: 'CIMB', icon: VNLOGOS.cimo, key: 'cimb' },
+  { package: 'com.origo', name: 'Origo', icon: VNLOGOS.origo, key: 'origo' },
 ] as const;
 
 const isImageUri = (uri?: string | null) => {
@@ -273,12 +409,12 @@ export default function ProfileScreen() {
     setIsAddWalletModalVisible(false);
   };
 
-  const handleSelectInstalledApp = (app: { package: string; name: string; icon: string }) => {
+  const handleSelectInstalledApp = (app: { package: string; name: string; icon: React.ReactNode; key: string }) => {
     setNewWalletName(app.name);
     setNewWalletType('bank');
     setSyncApp(app.package);
     setSelectedColor('#F15C22');
-    setSelectedIcon(app.icon);
+    setSelectedIcon(String(app.key)); // Use key for icon storage
     setAddSourceTab('manual');
   };
 
@@ -544,15 +680,6 @@ export default function ProfileScreen() {
 
             <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
               <SettingRow
-                icon={<Wallet size={20} color="#F15C22" />}
-                iconBgColor="bg-orange-50"
-                title={t('profile.addWallet')}
-                subtitle={t('profile.addSourceSub')}
-                onPress={() => setIsAddWalletModalVisible(true)}
-              />
-              <View className="h-px bg-gray-100 my-1" />
-
-              <SettingRow
                 icon={<Clock size={20} color="#0EA5E9" />}
                 iconBgColor="bg-sky-50"
                 title={t('profile.recurringTransactions')}
@@ -682,7 +809,7 @@ export default function ProfileScreen() {
             activeOpacity={0.8}
             onPress={handleLogout}
             disabled={isLoggingOut}
-            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-24"
+            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-16"
           >
             <LogOut size={18} color="#EF4444" />
             <Text className="text-base font-bold text-red-500">
@@ -761,7 +888,7 @@ export default function ProfileScreen() {
       >
         <TouchableOpacity onPress={() => setIsAddWalletModalVisible(false)} className="flex-1">
           <View className="flex-1 bg-black/50 justify-end">
-          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl">
+          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl" style={{ maxHeight: Dimensions.get('window').height * 0.75 }}>
             <View className="mb-5 items-center">
               <View className="h-1 w-12 rounded-full bg-gray-200" />
             </View>
@@ -789,7 +916,7 @@ export default function ProfileScreen() {
             {addSourceTab === 'installed' && (
               <View>
                 <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.installedAppsLabel')}</Text>
-                <View className="flex-row flex-wrap gap-3 mb-4">
+                <View className="flex-row flex-wrap gap-2.5 mb-4">
                   {INSTALLED_BANK_APPS.map((app) => (
                     <TouchableOpacity
                       key={app.package}
@@ -797,8 +924,8 @@ export default function ProfileScreen() {
                       onPress={() => handleSelectInstalledApp(app)}
                       className="flex-1 basis-1/3 items-center"
                     >
-                      <View className="h-16 w-16 rounded-xl bg-gray-50 items-center justify-center mb-2">
-                        <Text className="text-3xl">{app.icon}</Text>
+                      <View className="h-14 w-14 rounded-xl bg-gray-50 items-center justify-center mb-2">
+                        {app.icon}
                       </View>
                       <Text className="text-xs font-bold text-text-main text-center">{app.name}</Text>
                     </TouchableOpacity>
