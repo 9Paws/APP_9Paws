@@ -393,4 +393,3 @@ const withBankingAppsDetector: ConfigPlugin<BankingAppsDetectorProps> = (config,
 
 export default withBankingAppsDetector;
 export { BankingAppsDetectorProps, BankingAppInfo };
-export { isAvailable, getInstalledBankingApps } from './BankingAppsDetector';
