@@ -12,7 +12,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Lock, Mail, X } from 'lucide-react-native';
+import { AlertCircle, Lock, Mail, X, UserPlus } from 'lucide-react-native';
 
 import { loginSchema, type LoginFormData } from '@/lib/validators';
 import { useAuthStore } from '@/stores/auth.store';
@@ -256,6 +256,18 @@ export default function LoginScreen() {
             isLoading={isGoogleLoading}
             onPress={handleGoogleLogin}
           />
+
+          {/* Continue as Guest button */}
+          <TouchableOpacity
+            className="mt-4 w-full flex-row items-center justify-center gap-x-2 rounded-2xl bg-gray-50 border border-gray-200 py-3.5"
+            onPress={() => router.replace(getRedirectPath() as any)}
+            accessibilityLabel={t('auth.login.continueAsGuest')}
+          >
+            <UserPlus size={18} color="#6B7280" />
+            <Text className="text-sm font-semibold text-text-muted">
+              {t('auth.login.continueAsGuest')}
+            </Text>
+          </TouchableOpacity>
 
           {/* Footer */}
           <View className="mt-8 sm:mt-10 flex-row items-center justify-center pb-2">
