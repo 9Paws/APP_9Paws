@@ -197,8 +197,8 @@ const styles = StyleSheet.create({
   centerButtonWrapper: {
     flex: 1,
     alignItems: 'center',
-    // Cho nút nhô lên — paddingBottom đẩy nút cao lên khỏi bar
+    // Cho nút nhô lên nhẹ — giảm paddingBottom để hạ nút xuống
     justifyContent: 'flex-end',
-    paddingBottom: 4,
+    paddingBottom: 0,
   },
 });
