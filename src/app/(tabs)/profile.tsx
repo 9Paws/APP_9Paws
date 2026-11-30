@@ -79,7 +79,7 @@ const PRESET_ICONS = [
 ] as const;
 
 // vnlogos - Vietnamese bank/e-wallet icons (SVG components)
-// Using inline SVG components to avoid extra dependency
+// Using inline SVG components with proper paths for better rendering
 const VNLOGOS = {
   momo: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
@@ -98,103 +98,103 @@ const VNLOGOS = {
   vnpay: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#E53E3E"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="16" fontWeight="bold" fill="white" textAnchor="middle">VN</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={14} fontWeight="bold" fill="white" textAnchor="middle">VN</SvgText>
     </Svg>
   ),
   tpbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#0033A0"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="11" fontWeight="bold" fill="white" textAnchor="middle">TPBank</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">TPB</SvgText>
     </Svg>
   ),
   vietcombank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#C41E3A"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">VCB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">VCB</SvgText>
     </Svg>
   ),
   techcombank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#0056A3"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">TCB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">TCB</SvgText>
     </Svg>
   ),
   bidv: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#003087"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">BIDV</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">BIDV</SvgText>
     </Svg>
   ),
   mbbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#D52B1E"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="11" fontWeight="bold" fill="white" textAnchor="middle">MB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">MB</SvgText>
     </Svg>
   ),
   viettelpay: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#E60012"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">VTPay</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">VTP</SvgText>
     </Svg>
   ),
   shb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#006DBA"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">SHB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">SHB</SvgText>
     </Svg>
   ),
   acb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#E81E25"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">ACB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">ACB</SvgText>
     </Svg>
   ),
   vpbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#00A651"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">VPBank</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">VPB</SvgText>
     </Svg>
   ),
   sacombank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#004B87"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">Sacombank</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={7} fontWeight="bold" fill="white" textAnchor="middle">SCBK</SvgText>
     </Svg>
   ),
   hdbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#FF6B00"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">HDBank</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">HDB</SvgText>
     </Svg>
   ),
   agribank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#007A33"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">Agribank</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={7} fontWeight="bold" fill="white" textAnchor="middle">AGRI</SvgText>
     </Svg>
   ),
   scb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#003399"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="12" fontWeight="bold" fill="white" textAnchor="middle">SCB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">SCB</SvgText>
     </Svg>
   ),
   sea_bank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#007BFF"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle">SeaBank</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={7} fontWeight="bold" fill="white" textAnchor="middle">Sea</SvgText>
     </Svg>
   ),
   cimo: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#FF6600"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle">CIMB</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">CIMB</SvgText>
     </Svg>
   ),
   origo: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#00B8D4"/>
-      <SvgText x="16" y="22" fontFamily="Arial, sans-serif" fontSize="11" fontWeight="bold" fill="white" textAnchor="middle">Origo</SvgText>
+      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">ORG</SvgText>
     </Svg>
   ),
 } as const;
@@ -924,7 +924,7 @@ export default function ProfileScreen() {
                       onPress={() => handleSelectInstalledApp(app)}
                       className="flex-1 basis-1/3 items-center"
                     >
-                      <View className="h-14 w-14 rounded-xl bg-gray-50 items-center justify-center mb-2">
+                      <View className="h-16 w-16 rounded-xl bg-gray-50 items-center justify-center mb-2">
                         {app.icon}
                       </View>
                       <Text className="text-xs font-bold text-text-main text-center">{app.name}</Text>
