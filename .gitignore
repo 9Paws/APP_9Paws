@@ -54,6 +54,10 @@ __pycache__/
 *.pyo
 .idea/
 
+# Plugin build output
+plugins/*/build/
+plugins/*/package-lock.json
+
 # ─────────────────────────────────────────────
 # AI Coding Agents (not part of the app bundle)
 # ─────────────────────────────────────────────

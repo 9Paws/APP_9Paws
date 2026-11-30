@@ -90,21 +90,23 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
       );
     }
 
-    const pillStyle = isFocused ? {
-      backgroundColor: activeColor + '1A', // 10% opacity
-    } : {};
-
     return (
       <TouchableOpacity
         key={routeName}
         activeOpacity={0.7}
         onPress={pressHandler}
-        style={[styles.tabWrapper, pillStyle]}
+        style={[
+          styles.tabWrapper,
+          isFocused && styles.activeTabWrapper,
+        ]}
         accessibilityRole="tab"
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={label}
       >
-        <View style={styles.iconWrapper}>
+        <View style={[
+          styles.iconWrapper,
+          isFocused && { backgroundColor: activeColor, borderRadius: 22 },
+        ]}>
           <IconComponent focused={isFocused} size={28} />
         </View>
         {label && (
@@ -112,7 +114,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
             <Text
               style={[
                 styles.tabLabel,
-                isFocused && { color: activeColor },
+                isFocused && styles.activeTabLabel,
               ]}
             >
               {label}
@@ -144,7 +146,6 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 100,
     paddingHorizontal: 16,
-    // Đủ cao để orb nhô lên không bị clip
     height: 120,
     justifyContent: 'flex-end',
   },
@@ -159,16 +160,14 @@ const styles = StyleSheet.create({
     elevation: 20,
     borderWidth: 1,
     borderColor: '#F0F0F5',
-    // KHÔNG có overflow: 'hidden' — để orb nhô ra ngoài bar
   },
   tabsContainer: {
     flexDirection: 'row',
-    alignItems: 'flex-end',   // Căn bottom để orb nhô lên trên
+    alignItems: 'flex-end',
     justifyContent: 'space-around',
     paddingHorizontal: 8,
     paddingBottom: 8,
     paddingTop: 10,
-    // Đủ cao để icon + label vừa
     height: 68,
   },
   tabWrapper: {
@@ -181,6 +180,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     paddingHorizontal: 8,
     paddingTop: 4,
+  },
+  activeTabWrapper: {
+    // extra styles for active tab wrapper if needed
   },
   iconWrapper: {
     alignItems: 'center',
@@ -201,10 +203,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: 0.1,
   },
+  activeTabLabel: {
+    color: '#FFFFFF',
+  },
   centerButtonWrapper: {
     flex: 1,
     alignItems: 'center',
-    // Cho nút nhô lên nhẹ — giảm paddingBottom để hạ nút xuống
     justifyContent: 'flex-end',
     paddingBottom: 0,
   },

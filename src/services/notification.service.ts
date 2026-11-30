@@ -1,9 +1,10 @@
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as Notifications from 'expo-notifications';
 
 export const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-let expoNotificationsModule: typeof import('expo-notifications') | null = null;
+let expoNotificationsModule: typeof Notifications | null = null;
 
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -56,5 +57,30 @@ export const getPushPermissions = async (): Promise<boolean> => {
     return status === 'granted';
   } catch {
     return false;
+  }
+};
+
+export const scheduleFixedReminders = async (): Promise<void> => {
+  if (Platform.OS === 'web' || !expoNotificationsModule) return;
+
+  try {
+    // Cancel existing fixed reminders first
+    await expoNotificationsModule.cancelAllScheduledNotificationsAsync();
+
+    // Schedule daily 20:30 reminder using DAILY trigger
+    await expoNotificationsModule.scheduleNotificationAsync({
+      content: {
+        title: 'Nhắc nhở ghi chép',
+        body: 'Đã đến giờ ghi chép chi tiêu hôm nay! 🐾',
+        sound: true,
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: 20,
+        minute: 30,
+      },
+    });
+  } catch {
+    // Silently fail - notifications are best effort
   }
 };

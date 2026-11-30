@@ -3,14 +3,18 @@ import { Platform } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { getItem, setItem } from '@/lib/secure-storage';
-import { getPushPermissions } from '@/services/notification.service';
+import { getPushPermissions, scheduleFixedReminders } from '@/services/notification.service';
 
 export interface WalletItem {
   id: string;
   name: string;
-  type: 'bank' | 'wallet' | 'cash';
+  type: 'bank' | 'wallet' | 'cash' | 'payment_account';
   balance: number;
   badge?: string;
+  color?: string;
+  icon?: string;
+  isDefault?: boolean;
+  linkedAppPackage?: string;
 }
 
 interface SettingsState {
@@ -18,15 +22,12 @@ interface SettingsState {
   faceIdEnabled: boolean;
   isBiometricSupported: boolean;
   pushNotificationEnabled: boolean;
-  reminderEnabled: boolean;
-  reminderTime: string;
   currentCurrency: string;
   wallets: WalletItem[];
 
   loadSettings: () => Promise<void>;
   setFaceIdEnabled: (enabled: boolean) => Promise<void>;
   setPushNotificationEnabled: (enabled: boolean) => Promise<void>;
-  setReminder: (enabled: boolean, time?: string) => Promise<void>;
   setCurrentCurrency: (currency: string) => Promise<void>;
   setWallets: (wallets: WalletItem[]) => Promise<void>;
   addWallet: (wallet: WalletItem) => Promise<void>;
@@ -37,8 +38,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   faceIdEnabled: false,
   isBiometricSupported: true,
   pushNotificationEnabled: false,
-  reminderEnabled: false,
-  reminderTime: '21:00',
   currentCurrency: 'VND',
   wallets: [],
 
@@ -49,8 +48,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         isEnrolled,
         bioVal,
         pushGranted,
-        reminderVal,
-        reminderTimeVal,
         currencyVal,
         walletsVal,
       ] = await Promise.all([
@@ -60,8 +57,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         Platform.OS === 'web'
           ? getItem(STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED).then((v) => v === 'true')
           : getPushPermissions().catch(() => false),
-        getItem(STORAGE_KEYS.REMINDER_ENABLED),
-        getItem(STORAGE_KEYS.REMINDER_TIME),
         getItem(STORAGE_KEYS.CURRENCY),
         getItem(STORAGE_KEYS.WALLETS),
       ]);
@@ -70,9 +65,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const faceIdEnabled = isBiometricSupported && bioVal === 'true';
 
       const pushNotificationEnabled = Boolean(pushGranted);
-      // Reminder requires push notifications to be active
-      const reminderEnabled = Boolean(pushGranted) && reminderVal === 'true';
-      const reminderTime = reminderTimeVal || '21:00';
       const currentCurrency = currencyVal || 'VND';
 
       let wallets: WalletItem[] = [];
@@ -92,11 +84,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         faceIdEnabled,
         isBiometricSupported,
         pushNotificationEnabled,
-        reminderEnabled,
-        reminderTime,
         currentCurrency,
         wallets,
       });
+
+      // Schedule fixed 20:30 reminder if push notifications enabled
+      if (pushNotificationEnabled) {
+        scheduleFixedReminders();
+      }
     } catch {
       set({ isLoaded: true });
     }
@@ -108,21 +103,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   setPushNotificationEnabled: async (enabled) => {
-    const reminderEnabled = enabled ? get().reminderEnabled : false;
-    set({ pushNotificationEnabled: enabled, reminderEnabled });
-    await Promise.all([
-      setItem(STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED, enabled ? 'true' : 'false'),
-      setItem(STORAGE_KEYS.REMINDER_ENABLED, reminderEnabled ? 'true' : 'false'),
-    ]);
-  },
-
-  setReminder: async (enabled, time) => {
-    const finalTime = time || get().reminderTime;
-    set({ reminderEnabled: enabled, reminderTime: finalTime });
-    await Promise.all([
-      setItem(STORAGE_KEYS.REMINDER_ENABLED, enabled ? 'true' : 'false'),
-      setItem(STORAGE_KEYS.REMINDER_TIME, finalTime),
-    ]);
+    set({ pushNotificationEnabled: enabled });
+    await setItem(STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED, enabled ? 'true' : 'false');
+    if (enabled) {
+      scheduleFixedReminders();
+    }
   },
 
   setCurrentCurrency: async (currency) => {
