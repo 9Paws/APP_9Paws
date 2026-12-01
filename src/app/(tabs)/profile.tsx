@@ -1080,22 +1080,6 @@ export default function ProfileScreen() {
                 onPress={() => setIsGoogleLinkModalVisible(true)}
               />
             )}
-            {user?.isGoogleLinked && (
-              <View className="flex-row items-center justify-between px-4 py-3">
-                <View className="flex-row items-center gap-x-3">
-                  <View className="h-10 w-10 rounded-xl bg-orange-50 items-center justify-center">
-                    <Globe size={20} color="#EA580C" />
-                  </View>
-                  <View>
-                    <Text className="text-base font-bold text-text-main">{t('profile.googleAccount')}</Text>
-                    <Text className="text-xs text-text-muted font-sans mt-0.5">{t('profile.googleAccountLinked')}</Text>
-                  </View>
-                </View>
-                <View className="bg-green-100 px-3 py-1 rounded-full">
-                  <Text className="text-xs font-bold text-green-600">{t('profile.googleLinkedBadge')}</Text>
-                </View>
-              </View>
-            )}
             </View>
           </View>
         )}
