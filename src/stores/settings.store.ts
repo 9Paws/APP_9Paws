@@ -13,9 +13,21 @@ export interface WalletItem {
   badge?: string;
   color?: string;
   icon?: string;
+  iconBase64?: string;
   isDefault?: boolean;
   linkedAppPackage?: string;
   accountNumber?: string;
+}
+
+function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
+  if (list.length === 0) return [];
+  const primaryIdx = list.findIndex((item) => item.isDefault);
+  const resolvedPrimaryIdx = primaryIdx >= 0 ? primaryIdx : 0;
+  const primaryItem = { ...list[resolvedPrimaryIdx], isDefault: true };
+  const others = list
+    .filter((_, idx) => idx !== resolvedPrimaryIdx)
+    .map((item) => ({ ...item, isDefault: false }));
+  return [primaryItem, ...others];
 }
 
 interface SettingsState {
@@ -32,6 +44,9 @@ interface SettingsState {
   setCurrentCurrency: (currency: string) => Promise<void>;
   setWallets: (wallets: WalletItem[]) => Promise<void>;
   addWallet: (wallet: WalletItem) => Promise<void>;
+  updateWallet: (id: string, updates: Partial<WalletItem>) => Promise<void>;
+  deleteWallet: (id: string) => Promise<void>;
+  reorderWallets: (fromIndex: number, toIndex: number) => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -73,7 +88,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         try {
           const parsed = JSON.parse(walletsVal);
           if (Array.isArray(parsed)) {
-            wallets = parsed;
+            wallets = normalizeWalletOrder(parsed);
           }
         } catch {
           // ignore parse error
@@ -89,7 +104,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         wallets,
       });
 
-      // Schedule fixed 20:30 reminder if push notifications enabled
       if (pushNotificationEnabled) {
         scheduleFixedReminders();
       }
@@ -117,13 +131,62 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   setWallets: async (wallets) => {
-    set({ wallets });
-    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(wallets));
+    const normalized = normalizeWalletOrder(wallets);
+    set({ wallets: normalized });
+    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(normalized));
   },
 
   addWallet: async (wallet) => {
-    const nextWallets = [...get().wallets, wallet];
+    const existing = wallet.isDefault
+      ? get().wallets.map((item) => ({ ...item, isDefault: false }))
+      : get().wallets;
+    const nextWallets = normalizeWalletOrder([...existing, wallet]);
     set({ wallets: nextWallets });
     await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(nextWallets));
+  },
+
+  updateWallet: async (id, updates) => {
+    const mapped = get().wallets.map((item) => {
+      if (item.id === id) {
+        return { ...item, ...updates };
+      }
+      if (updates.isDefault) {
+        return { ...item, isDefault: false };
+      }
+      return item;
+    });
+    const nextWallets = normalizeWalletOrder(mapped);
+    set({ wallets: nextWallets });
+    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(nextWallets));
+  },
+
+  deleteWallet: async (id) => {
+    const remaining = get().wallets.filter((item) => item.id !== id);
+    const nextWallets = normalizeWalletOrder(remaining);
+    set({ wallets: nextWallets });
+    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(nextWallets));
+  },
+
+  reorderWallets: async (fromIndex, toIndex) => {
+    const current = [...get().wallets];
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= current.length ||
+      toIndex >= current.length ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+    const [moved] = current.splice(fromIndex, 1);
+    current.splice(toIndex, 0, moved);
+
+    // Index 0 is always the primary (default) payment source
+    const normalized = current.map((item, idx) => ({
+      ...item,
+      isDefault: idx === 0,
+    }));
+    set({ wallets: normalized });
+    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(normalized));
   },
 }));

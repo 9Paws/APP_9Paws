@@ -1,4 +1,4 @@
-const { withGradleProperties, withAppBuildGradle } = require('@expo/config-plugins');
+const { withGradleProperties, withAppBuildGradle } = require('expo/config-plugins');
 
 /**
  * Expo Config Plugin tối ưu hóa kích thước APK và đảm bảo tương thích 100% thiết bị Android

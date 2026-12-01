@@ -1,20 +1,24 @@
-import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
+import React, { useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import Animated, {
-  useSharedValue,
-  withTiming,
   useAnimatedStyle,
+  useSharedValue,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
-import { ChevronDown, Check } from 'lucide-react-native';
-
-const GOLDEN = 1.27;
+import { Check, ChevronDown } from 'lucide-react-native';
 
 export interface DropdownOption {
   value: string;
   label: string;
+  subtitle?: string;
   icon?: React.ReactNode;
-  badge?: string;
 }
 
 interface DropdownProps {
@@ -29,6 +33,9 @@ interface DropdownProps {
   error?: string;
 }
 
+const ITEM_HEIGHT = 60;
+const MAX_MENU_HEIGHT = 240;
+
 export const Dropdown: React.FC<DropdownProps> = ({
   label,
   placeholder,
@@ -40,205 +47,305 @@ export const Dropdown: React.FC<DropdownProps> = ({
   required = false,
   error,
 }) => {
-  const [isOpen, setIsOpen] = React.useState(false);
+  const [isOpen, setIsOpen] = useState(false);
 
-  const height = useSharedValue(0);
-  const opacity = useSharedValue(0);
+  const menuHeight = useSharedValue(0);
+  const menuOpacity = useSharedValue(0);
   const chevronRotation = useSharedValue(0);
 
-  const containerRef = useRef<any>(null);
-  const dropdownRef = useRef<any>(null);
-
-  const MAX_DROPDOWN_HEIGHT = Math.round(Dimensions.get('window').height * 0.35);
-  const ITEM_HEIGHT = Math.round(48 * GOLDEN);
-
-  const toggleDropdown = () => {
-    if (disabled) return;
-    const nextOpen = !isOpen;
+  const setOpenState = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
 
     if (nextOpen) {
-      const contentHeight = Math.min(options.length * ITEM_HEIGHT, MAX_DROPDOWN_HEIGHT);
-      height.value = withTiming(contentHeight, { duration: 200 });
-      opacity.value = withTiming(1, { duration: 150 });
-      chevronRotation.value = withSpring(180, { damping: 15, stiffness: 200 });
+      const targetHeight = Math.min(options.length * ITEM_HEIGHT, MAX_MENU_HEIGHT);
+      menuHeight.set(withTiming(targetHeight, { duration: 200 }));
+      menuOpacity.set(withTiming(1, { duration: 160 }));
+      chevronRotation.set(withSpring(180, { damping: 16, stiffness: 220 }));
     } else {
-      height.value = withTiming(0, { duration: 150 });
-      opacity.value = withTiming(0, { duration: 100 });
-      chevronRotation.value = withSpring(0, { damping: 15, stiffness: 200 });
+      menuHeight.set(withTiming(0, { duration: 150 }));
+      menuOpacity.set(withTiming(0, { duration: 110 }));
+      chevronRotation.set(withSpring(0, { damping: 16, stiffness: 220 }));
     }
+  };
+
+  const toggleDropdown = () => {
+    if (disabled) return;
+    setOpenState(!isOpen);
   };
 
   const handleSelect = (optionValue: string) => {
     onChange(optionValue);
-    toggleDropdown();
+    setOpenState(false);
   };
 
   const selectedOption = options.find((opt) => opt.value === value);
 
-  const animatedDropdownStyle = useAnimatedStyle(() => ({
-    height: height.value,
-    opacity: opacity.value,
+  const animatedMenuStyle = useAnimatedStyle(() => ({
+    height: menuHeight.value,
+    opacity: menuOpacity.value,
   }));
 
   const animatedChevronStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${chevronRotation.value}deg` }],
   }));
 
-  const borderClassName = error
-    ? 'border-red-400'
-    : isOpen
-      ? 'border-brand'
-      : 'border-gray-200';
-
-  const handleBlur = () => {
-    if (!isOpen) return;
-    setTimeout(() => {
-      if (isOpen) toggleDropdown();
-    }, 100);
-  };
+  const borderColor = error ? '#F87171' : isOpen ? '#F15C22' : '#E5E7EB';
 
   return (
-    <View className={`w-full ${className}`} ref={containerRef} onFocus={handleBlur} onBlur={handleBlur}>
-      {label && (
-        <View className="flex-row items-center mb-2">
-          <Text className="text-sm font-semibold text-text-main">
+    <View className={className} style={styles.wrapper}>
+      {label ? (
+        <View style={styles.labelRow}>
+          <Text style={styles.labelText}>
             {label}
-            {required && <Text className="text-red-500 ml-1">*</Text>}
+            {required ? <Text style={styles.requiredAsterisk}> *</Text> : null}
           </Text>
         </View>
-      )}
+      ) : null}
 
       <TouchableOpacity
-        activeOpacity={0.8}
+        activeOpacity={0.75}
         onPress={toggleDropdown}
         disabled={disabled}
-        className={`h-14 w-full flex-row items-center justify-between rounded-2xl border bg-white px-4 shadow-sm ${borderClassName}`}
+        style={[
+          styles.trigger,
+          { borderColor, opacity: disabled ? 0.6 : 1 },
+        ]}
         accessibilityRole="combobox"
-        accessibilityState={{ expanded: isOpen }}
+        accessibilityState={{ expanded: isOpen, disabled }}
       >
-        <View className="flex-row items-center gap-x-3 flex-1">
-          {selectedOption?.icon && (
-            <View className="h-10 w-10 rounded-xl bg-gray-50 items-center justify-center">
-              {selectedOption.icon}
-            </View>
-          )}
-          <Text className={value ? 'text-sm font-bold text-text-main' : 'text-sm text-text-muted'}>
-            {value ? selectedOption?.label || value : placeholder}
-          </Text>
+        <View style={styles.triggerLeft}>
+          {selectedOption?.icon ? (
+            <View style={styles.iconBox}>{selectedOption.icon}</View>
+          ) : null}
+          <View style={styles.triggerTextGroup}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.triggerLabel,
+                selectedOption ? styles.triggerLabelSelected : styles.triggerPlaceholder,
+              ]}
+            >
+              {selectedOption ? selectedOption.label : placeholder}
+            </Text>
+            {selectedOption?.subtitle ? (
+              <Text numberOfLines={1} style={styles.triggerSubtitle}>
+                {selectedOption.subtitle}
+              </Text>
+            ) : null}
+          </View>
         </View>
 
         <Animated.View style={animatedChevronStyle}>
-          <ChevronDown size={20} color="#9CA3AF" />
+          <ChevronDown size={20} color={isOpen ? '#F15C22' : '#9CA3AF'} />
         </Animated.View>
       </TouchableOpacity>
 
       <Animated.View
-        ref={dropdownRef}
         style={[
-          styles.dropdownContainer,
-          animatedDropdownStyle,
+          styles.menuContainer,
+          isOpen ? styles.menuContainerOpen : styles.menuContainerClosed,
+          animatedMenuStyle,
         ]}
         pointerEvents={isOpen ? 'auto' : 'none'}
       >
-        <View style={styles.dropdownContent}>
-          {options.map((option, index) => (
-            <View
-              key={option.value}
-              accessibilityRole="option"
-              accessibilityState={{ selected: value === option.value }}
-            >
+        <ScrollView
+          nestedScrollEnabled
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          style={styles.menuScroll}
+        >
+          {options.map((option, index) => {
+            const isSelected = value === option.value;
+            const isLast = index === options.length - 1;
+
+            return (
               <TouchableOpacity
+                key={option.value}
                 activeOpacity={0.7}
                 onPress={() => handleSelect(option.value)}
+                accessibilityRole="menuitem"
+                accessibilityState={{ selected: isSelected }}
                 style={[
-                  styles.dropdownItem,
-                  value === option.value && styles.dropdownItemSelected,
+                  styles.menuItem,
+                  isLast && styles.menuItemLast,
+                  isSelected && styles.menuItemSelected,
                 ]}
               >
-              <View style={styles.dropdownItemContent}>
-                {option.icon && (
-                  <View style={styles.dropdownItemIcon}>
-                    {React.isValidElement(option.icon) ? React.cloneElement(option.icon as React.ReactElement<any>, { width: '100%', height: '100%' }) : option.icon}
+                <View style={styles.menuItemLeft}>
+                  {option.icon ? (
+                    <View style={styles.iconBox}>{option.icon}</View>
+                  ) : null}
+                  <View style={styles.menuTextGroup}>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.menuItemLabel,
+                        isSelected && styles.menuItemLabelSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                    {option.subtitle ? (
+                      <Text numberOfLines={1} style={styles.menuItemSubtitle}>
+                        {option.subtitle}
+                      </Text>
+                    ) : null}
                   </View>
-                )}
-                <Text style={[
-                  styles.dropdownItemLabel,
-                  value === option.value && styles.dropdownItemLabelSelected,
-                ]}>
-                  {option.label}
-                </Text>
-              </View>
-              {value === option.value && (
-                <Check size={20} color="#F15C22" strokeWidth={2.5} />
-              )}
+                </View>
+
+                {isSelected ? (
+                  <Check size={18} color="#F15C22" strokeWidth={2.5} />
+                ) : null}
               </TouchableOpacity>
-            </View>
-          ))}
-        </View>
+            );
+          })}
+        </ScrollView>
       </Animated.View>
 
-      {error && (
-        <Text className="mt-1.5 text-xs font-medium text-red-500">
-          {error}
-        </Text>
-      )}
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  dropdownContainer: {
-    position: 'absolute',
-    top: Math.round(56 * GOLDEN),
-    left: 0,
-    right: 0,
-    zIndex: 100,
-    overflow: 'hidden',
-    borderRadius: Math.round(16 * GOLDEN),
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: Math.round(8 * GOLDEN) },
-    shadowOpacity: 0.1,
-    shadowRadius: Math.round(16 * GOLDEN),
-    elevation: 8,
+  wrapper: {
+    width: '100%',
   },
-  dropdownContent: {
-    maxHeight: Math.round(Dimensions.get('window').height * 0.35),
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
   },
-  dropdownItem: {
+  labelText: {
+    fontSize: 14,
+    fontFamily: 'BeVietnamPro_600SemiBold',
+    color: '#1F2937',
+  },
+  requiredAsterisk: {
+    color: '#EF4444',
+  },
+  trigger: {
+    height: 58,
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Math.round(16 * GOLDEN),
-    paddingVertical: Math.round(12 * GOLDEN),
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    shadowColor: '#1F2937',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
-  dropdownItemSelected: {
-    backgroundColor: '#FFF7ED',
-  },
-  dropdownItemContent: {
+  triggerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Math.round(12 * GOLDEN),
+    gap: 12,
     flex: 1,
+    minWidth: 0,
+    marginRight: 8,
   },
-  dropdownItemIcon: {
-    width: Math.round(40 * GOLDEN),
-    height: Math.round(40 * GOLDEN),
-    borderRadius: Math.round(12 * GOLDEN),
-    backgroundColor: '#F3F4F6',
+  triggerTextGroup: {
+    flex: 1,
+    minWidth: 0,
+  },
+  triggerLabel: {
+    fontSize: 14,
+    fontFamily: 'BeVietnamPro_600SemiBold',
+  },
+  triggerLabelSelected: {
+    color: '#1F2937',
+  },
+  triggerPlaceholder: {
+    color: '#6B7280',
+    fontFamily: 'BeVietnamPro_400Regular',
+  },
+  triggerSubtitle: {
+    fontSize: 11,
+    color: '#6B7280',
+    fontFamily: 'BeVietnamPro_400Regular',
+    marginTop: 1,
+  },
+  iconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    flexShrink: 0,
   },
-  dropdownItemLabel: {
-    fontSize: Math.round(14 * GOLDEN),
-    fontWeight: '600',
-    color: '#111827',
+  menuContainer: {
+    overflow: 'hidden',
+    borderRadius: 16,
+    borderColor: '#F1EAE2',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#1F2937',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 4,
   },
-  dropdownItemLabelSelected: {
+  menuContainerOpen: {
+    marginTop: 8,
+    borderWidth: 1,
+  },
+  menuContainerClosed: {
+    marginTop: 0,
+    borderWidth: 0,
+  },
+  menuScroll: {
+    maxHeight: MAX_MENU_HEIGHT,
+  },
+  menuItem: {
+    height: ITEM_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  menuItemLast: {
+    borderBottomWidth: 0,
+  },
+  menuItemSelected: {
+    backgroundColor: '#FFF7F2',
+  },
+  menuItemLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
+  },
+  menuTextGroup: {
+    flex: 1,
+    minWidth: 0,
+  },
+  menuItemLabel: {
+    fontSize: 14,
+    fontFamily: 'BeVietnamPro_600SemiBold',
+    color: '#1F2937',
+  },
+  menuItemLabelSelected: {
     color: '#F15C22',
+  },
+  menuItemSubtitle: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_400Regular',
+    color: '#6B7280',
+    marginTop: 1,
+  },
+  errorText: {
+    marginTop: 6,
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#EF4444',
   },
 });

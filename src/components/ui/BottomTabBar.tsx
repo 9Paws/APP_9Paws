@@ -1,52 +1,98 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Platform, Text } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  LinearGradient,
+  Path,
+  Stop,
+} from 'react-native-svg';
 import Animated, {
+  useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
-  useAnimatedStyle,
 } from 'react-native-reanimated';
-import Svg, { Path, Circle, Ellipse } from 'react-native-svg';
+
+export interface BottomTabBarProps {
+  state: {
+    index: number;
+    routes: readonly { key: string; name: string }[];
+  };
+  emitter: {
+    emit: (event: {
+      type: 'tabPress';
+      target: string;
+      canPreventDefault: true;
+    }) => { defaultPrevented: boolean };
+  };
+  navigateToTab: (routeKey: string) => void;
+}
 
 const COLORS = {
-  primary: '#F15C22',
-  secondary: '#6B21A8',
-  secondarySoft: '#F3E8FF',
+  brand: '#F15C22',
+  fabHalo: '#FFE2D5',
   surface: '#FFFFFF',
-  inactive: '#9CA3AF',
-  border: '#F3F4F6',
-  shadow: '#111827',
-};
+  border: '#F1EAE2',
+  inactive: '#64748B',
+  shadow: '#1F2937',
+} as const;
 
-const GOLDEN = 1.27;
-const ICON_SIZE = Math.round(22 * GOLDEN);
-const ICON_STROKE = Math.round(2 * GOLDEN);
+const SPRING_CONFIG = {
+  damping: 18,
+  stiffness: 260,
+  mass: 0.9,
+} as const;
 
-const TabIcon = ({
+type VisibleTabName = 'index' | 'history' | 'add' | 'split' | 'profile';
+
+interface TabDefinition {
+  name: VisibleTabName;
+  labelKey: string;
+  activeColor: string;
+  activeBg: string;
+}
+
+const VISIBLE_TABS: readonly TabDefinition[] = [
+  { name: 'index', labelKey: 'tabs.overview', activeColor: '#F15C22', activeBg: '#FFF0EA' },
+  { name: 'history', labelKey: 'tabs.history', activeColor: '#0284C7', activeBg: '#E0F2FE' },
+  { name: 'add', labelKey: 'tabs.addTransaction', activeColor: '#F15C22', activeBg: '#FFF0EA' },
+  { name: 'split', labelKey: 'tabs.split', activeColor: '#7C3AED', activeBg: '#F3E8FF' },
+  { name: 'profile', labelKey: 'tabs.profile', activeColor: '#059669', activeBg: '#ECFDF5' },
+] as const;
+
+function DuotoneTabIcon({
   name,
   color,
-  size = ICON_SIZE,
-  strokeWidth = ICON_STROKE,
+  isFocused,
 }: {
-  name: string;
+  name: VisibleTabName;
   color: string;
-  size?: number;
-  strokeWidth?: number;
-}) => {
+  isFocused: boolean;
+}) {
+  const strokeWidth = isFocused ? 2.2 : 1.9;
+  const fillOpacity = isFocused ? 0.2 : 0;
+
   switch (name) {
-    case 'overview':
+    case 'index':
       return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
           <Path
-            d="M21.21 15.89A10 10 0 1 1 8 2.83"
+            d="M21 12A9 9 0 1 1 12 3v9z"
+            fill={color}
+            fillOpacity={fillOpacity}
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <Path
-            d="M22 12A10 10 0 0 0 12 2v10z"
+            d="M21.6 9.5A9 9 0 0 0 14.5 2.4V9.5z"
+            fill={isFocused ? color : 'none'}
+            fillOpacity={isFocused ? 0.85 : 0}
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
@@ -56,10 +102,18 @@ const TabIcon = ({
       );
     case 'history':
       return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={strokeWidth} />
+        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+          <Circle
+            cx={12}
+            cy={12}
+            r={9}
+            fill={color}
+            fillOpacity={fillOpacity}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
           <Path
-            d="M12 7v5l3 2"
+            d="M12 7.5v4.8l3.2 1.9"
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
@@ -69,17 +123,35 @@ const TabIcon = ({
       );
     case 'split':
       return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Circle cx={9} cy={8.5} r={3.2} stroke={color} strokeWidth={strokeWidth} />
+        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+          <Circle
+            cx={9.2}
+            cy={8.5}
+            r={3.2}
+            fill={color}
+            fillOpacity={fillOpacity}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
           <Path
-            d="M3.5 19c0-2.8 2.3-4.8 5.5-4.8s5.5 2 5.5 4.8"
+            d="M3.5 19c0-2.8 2.4-4.8 5.7-4.8s5.7 2 5.7 4.8"
+            fill={color}
+            fillOpacity={fillOpacity}
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
           />
-          <Circle cx={17} cy={9.5} r={2.3} stroke={color} strokeWidth={strokeWidth} />
+          <Circle
+            cx={16.8}
+            cy={9.5}
+            r={2.4}
+            fill={color}
+            fillOpacity={isFocused ? 0.35 : 0}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
           <Path
-            d="M17 14.8c2 0 3.5 1.2 3.5 3.2"
+            d="M16.5 14.5c2.1 0 3.8 1.2 4 3.4"
             stroke={color}
             strokeWidth={strokeWidth}
             strokeLinecap="round"
@@ -88,196 +160,271 @@ const TabIcon = ({
       );
     case 'profile':
       return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Ellipse cx={12} cy={16.5} rx={4.5} ry={3.2} stroke={color} strokeWidth={strokeWidth} />
-          <Circle cx={7.2} cy={12} r={1.5} stroke={color} strokeWidth={strokeWidth} />
-          <Circle cx={10.3} cy={9.3} r={1.5} stroke={color} strokeWidth={strokeWidth} />
-          <Circle cx={13.7} cy={9.3} r={1.5} stroke={color} strokeWidth={strokeWidth} />
-          <Circle cx={16.8} cy={12} r={1.5} stroke={color} strokeWidth={strokeWidth} />
+        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+          <Ellipse
+            cx={12}
+            cy={16}
+            rx={4.5}
+            ry={3.4}
+            fill={color}
+            fillOpacity={isFocused ? 0.28 : 0}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
+          <Circle
+            cx={6.8}
+            cy={11.5}
+            r={1.65}
+            fill={color}
+            fillOpacity={isFocused ? 0.35 : 0}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
+          <Circle
+            cx={10.1}
+            cy={8.4}
+            r={1.65}
+            fill={color}
+            fillOpacity={isFocused ? 0.35 : 0}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
+          <Circle
+            cx={13.9}
+            cy={8.4}
+            r={1.65}
+            fill={color}
+            fillOpacity={isFocused ? 0.35 : 0}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
+          <Circle
+            cx={17.2}
+            cy={11.5}
+            r={1.65}
+            fill={color}
+            fillOpacity={isFocused ? 0.35 : 0}
+            stroke={color}
+            strokeWidth={strokeWidth}
+          />
         </Svg>
       );
     case 'add':
       return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+        <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
           <Path
             d="M12 5v14M5 12h14"
-            stroke={color}
-            strokeWidth={2.4}
+            stroke="#FFFFFF"
+            strokeWidth={2.75}
             strokeLinecap="round"
           />
         </Svg>
       );
-    default:
-      return null;
   }
-};
-
-interface Route {
-  key: string;
-  name: string;
 }
-
-interface BottomTabBarProps {
-  state: {
-    routes: Route[];
-    index: number;
-  };
-  emitter: {
-    emit: (event: any) => any;
-  };
-  descriptors: Record<string, { options: any }>;
-  navigateToTab: (routeKey: string) => void;
-}
-
-const TABS = [
-  { name: 'index', iconName: 'overview', label: 'tabs.overview' },
-  { name: 'history', iconName: 'history', label: 'tabs.history' },
-  { name: 'add', iconName: 'add', label: '' },
-  { name: 'split', iconName: 'split', label: 'tabs.split' },
-  { name: 'profile', iconName: 'profile', label: 'tabs.profile' },
-];
 
 interface TabItemProps {
-  routeName: string;
+  name: VisibleTabName;
+  label: string;
+  activeColor: string;
+  activeBg: string;
   isFocused: boolean;
-  t: (key: string) => string;
   onPress: () => void;
 }
 
-function TabItem({ routeName, isFocused, t, onPress }: TabItemProps) {
-  const tabConfig = TABS.find((item) => item.name === routeName);
-  const { iconName, label: labelKey } = tabConfig!;
-  const label = labelKey ? t(labelKey) : '';
-
-  const pillScale = useSharedValue(isFocused ? 1 : 0.96);
-  const pillOpacity = useSharedValue(isFocused ? 1 : 0);
+function TabItem({
+  name,
+  label,
+  activeColor,
+  activeBg,
+  isFocused,
+  onPress,
+}: TabItemProps) {
+  const activeProgress = useSharedValue(isFocused ? 1 : 0);
+  const focusProgress = useSharedValue(isFocused ? 1 : 0);
+  const pressScale = useSharedValue(1);
 
   useEffect(() => {
-    pillScale.value = withSpring(isFocused ? 1 : 0.96, { damping: 16, stiffness: 200 });
-    pillOpacity.value = withTiming(isFocused ? 1 : 0, { duration: 180 });
-  }, [isFocused, pillScale, pillOpacity]);
+    activeProgress.set(withTiming(isFocused ? 1 : 0, { duration: 180 }));
+    focusProgress.set(withSpring(isFocused ? 1 : 0, SPRING_CONFIG));
+  }, [isFocused, activeProgress, focusProgress]);
 
-  const animatedPillStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pillScale.value }],
+  const pillAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: activeProgress.value,
+    transform: [{ scale: 0.9 + activeProgress.value * 0.1 }],
   }));
 
-  const animatedBgStyle = useAnimatedStyle(() => ({
-    opacity: pillOpacity.value,
+  const iconAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -1.5 * focusProgress.value },
+      { scale: (1 + 0.06 * focusProgress.value) * pressScale.value },
+    ],
   }));
 
-  if (!tabConfig) return null;
+  const color = isFocused ? activeColor : COLORS.inactive;
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.75}
+    <Pressable
       onPress={onPress}
-      style={styles.tabButton}
+      onPressIn={() => {
+        pressScale.set(withSpring(0.93, SPRING_CONFIG));
+      }}
+      onPressOut={() => {
+        pressScale.set(withSpring(1, SPRING_CONFIG));
+      }}
+      style={styles.tabSlot}
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       accessibilityLabel={label}
     >
-      <Animated.View style={[styles.tabPill, animatedPillStyle]}>
-        <Animated.View style={[styles.activePillBg, animatedBgStyle]} />
-        <TabIcon
-          name={iconName}
-          color={isFocused ? COLORS.secondary : COLORS.inactive}
+      <View style={styles.tabInner}>
+        <Animated.View
+          style={[
+            styles.activePill,
+            { backgroundColor: activeBg },
+            pillAnimatedStyle,
+          ]}
         />
-        {label ? (
-          <Text
-            style={[
-              styles.tabLabel,
-              {
-                color: isFocused ? COLORS.secondary : COLORS.inactive,
-                fontWeight: isFocused ? '700' : '500',
-              },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.8}
-          >
-            {label}
-          </Text>
-        ) : null}
-      </Animated.View>
-    </TouchableOpacity>
+        <Animated.View style={iconAnimatedStyle}>
+          <DuotoneTabIcon name={name} color={color} isFocused={isFocused} />
+        </Animated.View>
+        <Text
+          style={[
+            styles.tabLabel,
+            {
+              color,
+              fontFamily: isFocused ? 'BeVietnamPro_600SemiBold' : 'BeVietnamPro_500Medium',
+            },
+          ]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
+          {label}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+interface CenterFabProps {
+  label: string;
+  isFocused: boolean;
+  onPress: () => void;
+}
+
+function CenterFab({ label, isFocused, onPress }: CenterFabProps) {
+  const pressScale = useSharedValue(1);
+  const rotation = useSharedValue(isFocused ? 45 : 0);
+
+  useEffect(() => {
+    rotation.set(withSpring(isFocused ? 45 : 0, SPRING_CONFIG));
+  }, [isFocused, rotation]);
+
+  const fabAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
+  }));
+
+  const iconAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }],
+  }));
+
+  return (
+    <View style={styles.fabSlot}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => {
+          pressScale.set(withSpring(0.9, SPRING_CONFIG));
+        }}
+        onPressOut={() => {
+          pressScale.set(withSpring(1, SPRING_CONFIG));
+        }}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isFocused }}
+        accessibilityLabel={label}
+      >
+        <Animated.View style={[styles.fabButton, fabAnimatedStyle]}>
+          <Svg width={48} height={48} viewBox="0 0 48 48" style={StyleSheet.absoluteFill}>
+            <Defs>
+              <LinearGradient id="fabOrb" x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop offset="0%" stopColor="#FF8A4C" />
+                <Stop offset="55%" stopColor="#F15C22" />
+                <Stop offset="100%" stopColor="#DC2626" />
+              </LinearGradient>
+            </Defs>
+            <Circle cx={24} cy={24} r={24} fill="url(#fabOrb)" />
+            <Path
+              d="M7 20C10 11 17 6 24 6C31 6 38 11 41 20C34 14 29 12 24 12C19 12 14 14 7 20Z"
+              fill="#FFFFFF"
+              opacity={0.2}
+            />
+          </Svg>
+          <Animated.View style={iconAnimatedStyle}>
+            <DuotoneTabIcon name="add" color="#FFFFFF" isFocused />
+          </Animated.View>
+        </Animated.View>
+      </Pressable>
+    </View>
   );
 }
 
 export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { t } = useTranslation();
-  const currentIndex = state.index;
-  const addScale = useSharedValue(1);
+  const insets = useSafeAreaInsets();
+  const activeRouteName = state.routes[state.index]?.name;
 
-  const getRouteKey = (routeName: string) => {
-    const route = state.routes.find((r) => r.name === routeName);
-    return route?.key || routeName;
-  };
+  const handleTabPress = (tabName: VisibleTabName, isFocused: boolean) => {
+    const targetRoute = state.routes.find((route) => route.name === tabName);
+    if (!targetRoute) return;
 
-  const addAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: addScale.value }],
-  }));
+    const event = emitter.emit({
+      type: 'tabPress',
+      target: targetRoute.key,
+      canPreventDefault: true,
+    });
 
-  const renderTab = (routeName: string, index: number) => {
-    const isFocused = currentIndex === index;
-    const isCenter = routeName === 'add';
-    const tabConfig = TABS.find((item) => item.name === routeName);
-
-    if (!tabConfig) return null;
-
-    const routeKey = getRouteKey(routeName);
-
-    const pressHandler = () => {
-      const event = emitter.emit({
-        type: 'tabPress',
-        target: routeName,
-        canPreventDefault: true,
-      });
-
-      if (!event.defaultPrevented) {
-        navigateToTab(routeKey);
-      }
-    };
-
-    if (isCenter) {
-      return (
-        <TouchableOpacity
-          key={routeName}
-          activeOpacity={0.9}
-          onPress={pressHandler}
-          onPressIn={() => {
-            addScale.value = withSpring(0.92, { damping: 15, stiffness: 220 });
-          }}
-          onPressOut={() => {
-            addScale.value = withSpring(1, { damping: 15, stiffness: 220 });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t('tabs.addTransaction')}
-          style={styles.centerSpacer}
-        >
-          <Animated.View style={[styles.fabButton, addAnimatedStyle]}>
-            <TabIcon name="add" color={COLORS.surface} size={Math.round(24 * GOLDEN)} />
-          </Animated.View>
-        </TouchableOpacity>
-      );
+    if (!isFocused && !event.defaultPrevented) {
+      navigateToTab(targetRoute.key);
     }
-
-    return (
-      <TabItem
-        key={routeName}
-        routeName={routeName}
-        isFocused={isFocused}
-        t={t}
-        onPress={pressHandler}
-      />
-    );
   };
 
   return (
-    <View style={styles.wrapper} pointerEvents="box-none">
-      <View style={styles.barContainer}>
-        <View style={styles.tabsContainer}>
-          {TABS.map((tab, index) => renderTab(tab.name, index))}
-        </View>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.wrapper,
+        { paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 12) },
+      ]}
+    >
+      <View style={styles.dock}>
+        {VISIBLE_TABS.map((tab) => {
+          const isFocused = activeRouteName === tab.name;
+          const label = t(tab.labelKey);
+
+          if (tab.name === 'add') {
+            return (
+              <CenterFab
+                key={tab.name}
+                label={label}
+                isFocused={isFocused}
+                onPress={() => handleTabPress(tab.name, isFocused)}
+              />
+            );
+          }
+
+          return (
+            <TabItem
+              key={tab.name}
+              name={tab.name}
+              label={label}
+              activeColor={tab.activeColor}
+              activeBg={tab.activeBg}
+              isFocused={isFocused}
+              onPress={() => handleTabPress(tab.name, isFocused)}
+            />
+          );
+        })}
       </View>
     </View>
   );
@@ -290,76 +437,77 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 100,
-    paddingHorizontal: Math.round(16 * GOLDEN),
-    paddingBottom: Platform.OS === 'ios' ? Math.round(24 * GOLDEN) : Math.round(14 * GOLDEN),
+    paddingHorizontal: 16,
     alignItems: 'center',
   },
-  barContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    height: Math.round(66 * GOLDEN),
-    width: '100%',
-    maxWidth: Math.round(460 * GOLDEN),
-    borderRadius: Math.round(33 * GOLDEN),
-    paddingHorizontal: Math.round(8 * GOLDEN),
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.shadow,
-    shadowOffset: { width: 0, height: Math.round(8 * GOLDEN) },
-    shadowOpacity: 0.08,
-    shadowRadius: Math.round(16 * GOLDEN),
-    elevation: 8,
-  },
-  tabsContainer: {
+  dock: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    backgroundColor: COLORS.surface,
+    height: 64,
+    width: '100%',
+    maxWidth: 460,
+    borderRadius: 28,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    shadowColor: COLORS.shadow,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  tabSlot: {
+    flex: 1,
+    minHeight: 48,
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabInner: {
     width: '100%',
     height: '100%',
-  },
-  tabButton: {
-    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    height: '100%',
-  },
-  tabPill: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Math.round(6 * GOLDEN),
-    paddingHorizontal: Math.round(8 * GOLDEN),
-    borderRadius: Math.round(20 * GOLDEN),
-    width: '92%',
-    gap: Math.round(3 * GOLDEN),
+    gap: 3,
     position: 'relative',
   },
-  activePillBg: {
-    backgroundColor: COLORS.secondarySoft,
-    borderRadius: Math.round(20 * GOLDEN),
+  activePill: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    left: 4,
+    right: 4,
+    borderRadius: 20,
   },
   tabLabel: {
-    fontSize: Math.round(11 * GOLDEN),
-    lineHeight: Math.round(14 * GOLDEN),
+    fontSize: 11,
+    lineHeight: 14,
     textAlign: 'center',
     letterSpacing: -0.1,
+    paddingHorizontal: 2,
   },
-  centerSpacer: {
-    width: Math.round(62 * GOLDEN),
+  fabSlot: {
+    width: 68,
     alignItems: 'center',
     justifyContent: 'center',
   },
   fabButton: {
-    width: Math.round(50 * GOLDEN),
-    height: Math.round(50 * GOLDEN),
-    borderRadius: Math.round(25 * GOLDEN),
-    backgroundColor: COLORS.secondary,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    marginTop: -24,
+    backgroundColor: COLORS.brand,
+    borderWidth: 4,
+    borderColor: COLORS.fabHalo,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: COLORS.secondary,
-    shadowOffset: { width: 0, height: Math.round(4 * GOLDEN) },
-    shadowOpacity: 0.3,
-    shadowRadius: Math.round(8 * GOLDEN),
-    elevation: 6,
+    overflow: 'hidden',
+    shadowColor: COLORS.brand,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.34,
+    shadowRadius: 12,
+    elevation: 8,
   },
 });

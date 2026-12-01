@@ -21,7 +21,7 @@ export default function TabsLayout() {
             maxWidth: isWide ? maxContentWidth : undefined,
             width: '100%',
             alignSelf: 'center',
-            paddingBottom: 84, // Space for floating tab bar
+            paddingBottom: 96, // Space for floating tab bar + elevated FAB
           },
           tabBarStyle: {
             backgroundColor: 'transparent',
