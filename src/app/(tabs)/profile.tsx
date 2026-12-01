@@ -556,6 +556,13 @@ export default function ProfileScreen() {
     await setFaceIdEnabled(false);
   };
 
+  const openModal = (setter: (v: boolean) => void) => {
+    setIsCurrencyModalVisible(false);
+    setIsLanguageModalVisible(false);
+    setIsGoogleLinkModalVisible(false);
+    setter(true);
+  };
+
   const handleSelectCurrency = async (code: string) => {
     await setCurrentCurrency(code);
     setIsCurrencyModalVisible(false);
@@ -1058,7 +1065,7 @@ export default function ProfileScreen() {
                 iconBgColor="bg-emerald-50"
                 title={t('profile.currency')}
                 subtitle={`${t((CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0]).name)} (${currentCurrency})`}
-                onPress={() => setIsCurrencyModalVisible(true)}
+                onPress={() => openModal(setIsCurrencyModalVisible)}
               />
               <View className="h-px bg-gray-100 my-1" />
 
@@ -1067,7 +1074,7 @@ export default function ProfileScreen() {
                 iconBgColor="bg-indigo-50"
                 title={t('profile.language')}
                 subtitle={i18n.language === 'vi' ? t('profile.languageVi') : t('profile.languageEn')}
-                onPress={() => setIsLanguageModalVisible(true)}
+                onPress={() => openModal(setIsLanguageModalVisible)}
               />
               <View className="h-px bg-gray-100 my-1" />
 
@@ -1077,7 +1084,7 @@ export default function ProfileScreen() {
                 iconBgColor="bg-orange-50"
                 title={t('profile.googleAccount')}
                 subtitle={t('profile.googleAccountUnlinked')}
-                onPress={() => setIsGoogleLinkModalVisible(true)}
+                onPress={() => openModal(setIsGoogleLinkModalVisible)}
               />
             )}
             </View>
