@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Platform, Text, Animated, Pressable } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Platform, Text, Animated } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSharedValue, withSpring, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Path, Circle } from 'react-native-svg';
@@ -197,7 +197,7 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
   useEffect(() => {
     const tabPosition = NON_CENTER_INDICES.indexOf(currentIndex);
     if (tabPosition !== -1) {
-      indicatorX.value = withSpring(tabPosition * 56 - 84, { damping: 18, stiffness: 200 });
+      indicatorX.value = withSpring(tabPosition * 54 - 81, { damping: 18, stiffness: 200 });
     }
   }, [currentIndex, indicatorX]);
 
@@ -242,10 +242,8 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
           accessibilityLabel={t('tabs.addTransaction')}
           style={styles.centerSpacer}
         >
-          <Animated.View style={[styles.fabWrapper, addAnimatedStyle]}>
-            <Pressable style={styles.fabButton}>
-              <TabIcon name="add" color={COLORS.accent} size={26} />
-            </Pressable>
+          <Animated.View style={[styles.fabButton, addAnimatedStyle]}>
+            <TabIcon name="add" color={COLORS.accent} size={24} />
           </Animated.View>
         </TouchableOpacity>
       );
@@ -282,37 +280,37 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 100,
     paddingHorizontal: 16,
-    height: 100,
+    height: 90,
     justifyContent: 'flex-end',
     alignItems: 'center',
   },
   barContainer: {
-    marginBottom: Platform.OS === 'ios' ? 24 : 16,
+    marginBottom: Platform.OS === 'ios' ? 20 : 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: COLORS.surface,
-    height: 70,
+    height: 64,
     width: '100%',
     maxWidth: 500,
-    borderRadius: 35,
-    paddingHorizontal: 10,
+    borderRadius: 32,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderColor: COLORS.border,
     shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 6,
     position: 'relative',
     overflow: 'visible',
   },
   indicator: {
     position: 'absolute',
-    bottom: 50,
+    bottom: 48,
     width: 28,
-    height: 4,
-    borderRadius: 2,
+    height: 3,
+    borderRadius: 1.5,
     backgroundColor: COLORS.accent,
     opacity: 0,
   },
@@ -333,42 +331,34 @@ const styles = StyleSheet.create({
   tabPill: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    minWidth: 58,
-    gap: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    minWidth: 60,
+    gap: 4,
   },
   tabLabel: {
-    fontSize: 11,
-    lineHeight: 13,
+    fontSize: 10.5,
+    lineHeight: 12.5,
     textAlign: 'center',
-    letterSpacing: -0.2,
+    letterSpacing: -0.15,
   },
   centerSpacer: {
-    width: 64,
+    width: 60,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  fabWrapper: {
-    position: 'absolute',
-    top: -16,
-    alignSelf: 'center',
-    padding: 5,
-    borderRadius: 36,
-    backgroundColor: COLORS.surface,
-  },
   fabButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
 });
