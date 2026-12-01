@@ -2,7 +2,7 @@ import React from 'react';
 import { useWindowDimensions, View, StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { FloatingTabBar } from '@/components/ui/FloatingTabBar';
+import { BottomTabBar } from '@/components/ui/BottomTabBar';
 
 export default function TabsLayout() {
   const { t } = useTranslation();
@@ -28,7 +28,7 @@ export default function TabsLayout() {
             height: 0,
           },
         }}
-        tabBar={(props) => <FloatingTabBar {...props} />}
+        tabBar={(props) => <BottomTabBar {...props} />}
       >
         <Tabs.Screen
           name="index"
