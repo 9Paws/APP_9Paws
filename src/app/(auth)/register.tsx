@@ -146,7 +146,6 @@ export default function RegisterScreen() {
         password: data.password,
       });
       await setAuth(loginRes.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
       router.replace(getRedirectPath() as any);
     } catch (err) {
       const error = err as AxiosError<{ message?: string }>;
@@ -166,7 +165,6 @@ export default function RegisterScreen() {
       const { idToken } = await googleAuthService.signIn();
       const res = await authService.googleLogin({ idToken });
       await setAuth(res.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
       router.replace(getRedirectPath() as any);
     } catch (err: any) {
       if (err?.message?.includes('GOOGLE_NATIVE_UNAVAILABLE')) {

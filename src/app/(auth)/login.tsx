@@ -66,7 +66,6 @@ export default function LoginScreen() {
       const res = await authService.login(data);
       await setItem(STORAGE_KEYS.SAVED_EMAIL, data.email);
       await setAuth(res.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
       router.replace(getRedirectPath() as any);
     } catch (err: any) {
       const serverMessage =
@@ -87,7 +86,6 @@ export default function LoginScreen() {
       const { idToken } = await googleAuthService.signIn();
       const res = await authService.googleLogin({ idToken });
       await setAuth(res.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
       router.replace(getRedirectPath() as any);
     } catch (err: any) {
       if (err?.message?.includes('GOOGLE_NATIVE_UNAVAILABLE')) {

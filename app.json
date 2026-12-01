@@ -2,7 +2,7 @@
   "expo": {
     "name": "9Paws",
     "slug": "9Paws",
-    "version": "1.3.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "app9pawsfe",
@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.ninepaws.app",
       "infoPlist": {},
-      "buildNumber": "4"
+      "buildNumber": "6"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ninepaws.app",
-      "versionCode": 4
+      "versionCode": 6
     },
     "web": {
       "output": "server",
@@ -40,6 +40,7 @@
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
+      "./plugins/withBankingAppsDetector.js",
       "./plugins/withAndroidOptimizations.js"
     ],
     "experiments": {

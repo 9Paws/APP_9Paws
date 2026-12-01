@@ -4,14 +4,38 @@ import * as Notifications from 'expo-notifications';
 
 export const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
+export type RecurringNotificationFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface RecurringNotificationPayload {
+  action: 'add_recurring_transaction';
+  planId: string;
+  type: 'expense' | 'income';
+  amount: string;
+  categoryId: string;
+  note: string;
+  planName: string;
+}
+
+export interface RecurringNotificationPlan {
+  id: string;
+  name: string;
+  type: 'expense' | 'income';
+  categoryId: string;
+  frequency: RecurringNotificationFrequency;
+  startDate: string;
+  amount: number;
+  note: string;
+  isEnabled: boolean;
+}
+
+const DAILY_REMINDER_ID = 'daily-expense-reminder';
+
 let expoNotificationsModule: typeof Notifications | null = null;
 
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   expoNotificationsModule = require('expo-notifications');
 } catch {
-  // Expo Go on Android does not bundle ExpoTopicSubscriptionModule.
-  // Gracefully fallback so the app does not crash at startup.
   expoNotificationsModule = null;
 }
 
@@ -32,12 +56,7 @@ export const setupNotificationHandler = (): void => {
 };
 
 export const requestPushPermissions = async (): Promise<boolean> => {
-  if (Platform.OS === 'web') return false;
-  if (!expoNotificationsModule) {
-    // In Expo Go or environment without native push module
-    return false;
-  }
-
+  if (Platform.OS === 'web' || !expoNotificationsModule) return false;
   try {
     const { status } = await expoNotificationsModule.requestPermissionsAsync();
     return status === 'granted';
@@ -47,11 +66,7 @@ export const requestPushPermissions = async (): Promise<boolean> => {
 };
 
 export const getPushPermissions = async (): Promise<boolean> => {
-  if (Platform.OS === 'web') return false;
-  if (!expoNotificationsModule) {
-    return false;
-  }
-
+  if (Platform.OS === 'web' || !expoNotificationsModule) return false;
   try {
     const { status } = await expoNotificationsModule.getPermissionsAsync();
     return status === 'granted';
@@ -64,14 +79,13 @@ export const scheduleFixedReminders = async (): Promise<void> => {
   if (Platform.OS === 'web' || !expoNotificationsModule) return;
 
   try {
-    // Cancel existing fixed reminders first
-    await expoNotificationsModule.cancelAllScheduledNotificationsAsync();
+    await expoNotificationsModule.cancelScheduledNotificationAsync(DAILY_REMINDER_ID).catch(() => {});
 
-    // Schedule daily 20:30 reminder using DAILY trigger
     await expoNotificationsModule.scheduleNotificationAsync({
+      identifier: DAILY_REMINDER_ID,
       content: {
-        title: 'Nhắc nhở ghi chép',
-        body: 'Đã đến giờ ghi chép chi tiêu hôm nay! 🐾',
+        title: 'Nhắc nhở ghi chép 9Paws',
+        body: 'Đã đến giờ ghi chép chi tiêu hôm nay cùng Miu Miu!',
         sound: true,
       },
       trigger: {
@@ -83,4 +97,143 @@ export const scheduleFixedReminders = async (): Promise<void> => {
   } catch {
     // Silently fail - notifications are best effort
   }
+};
+
+function buildTriggerForPlan(
+  frequency: RecurringNotificationFrequency,
+  startDateStr: string,
+): Notifications.NotificationTriggerInput {
+  const parsed = new Date(startDateStr);
+  const baseDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const hour = 9;
+  const minute = 0;
+
+  switch (frequency) {
+    case 'daily':
+      return {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour,
+        minute,
+      };
+    case 'weekly':
+      return {
+        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+        weekday: baseDate.getDay() + 1,
+        hour,
+        minute,
+      };
+    case 'monthly':
+      return {
+        type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
+        day: Math.min(Math.max(baseDate.getDate(), 1), 28),
+        hour,
+        minute,
+      };
+    case 'yearly':
+      return {
+        type: Notifications.SchedulableTriggerInputTypes.YEARLY,
+        month: baseDate.getMonth(),
+        day: Math.min(Math.max(baseDate.getDate(), 1), 28),
+        hour,
+        minute,
+      };
+  }
+}
+
+export const cancelRecurringNotification = async (planId: string): Promise<void> => {
+  if (Platform.OS === 'web' || !expoNotificationsModule) return;
+  try {
+    await expoNotificationsModule.cancelScheduledNotificationAsync(`recurring-${planId}`);
+  } catch {
+    // Ignore if not scheduled
+  }
+};
+
+export const scheduleRecurringNotification = async (
+  plan: RecurringNotificationPlan,
+  categoryName: string,
+): Promise<void> => {
+  if (Platform.OS === 'web' || !expoNotificationsModule) return;
+
+  await cancelRecurringNotification(plan.id);
+  if (!plan.isEnabled) return;
+
+  try {
+    const formattedAmount = new Intl.NumberFormat('vi-VN').format(plan.amount);
+    const typeLabel = plan.type === 'income' ? 'thu nhập' : 'chi tiêu';
+    const payload: RecurringNotificationPayload = {
+      action: 'add_recurring_transaction',
+      planId: plan.id,
+      type: plan.type,
+      amount: String(plan.amount),
+      categoryId: plan.categoryId,
+      note: plan.note || plan.name,
+      planName: plan.name,
+    };
+
+    await expoNotificationsModule.scheduleNotificationAsync({
+      identifier: `recurring-${plan.id}`,
+      content: {
+        title: `Giao dịch định kỳ: ${plan.name}`,
+        body: `Nhấn để ghi ${typeLabel} ${formattedAmount} ₫ (${categoryName})`,
+        sound: true,
+        data: payload as unknown as Record<string, unknown>,
+      },
+      trigger: buildTriggerForPlan(plan.frequency, plan.startDate),
+    });
+  } catch {
+    // Best effort in environments without full notification support
+  }
+};
+
+function parseRecurringPayload(data: unknown): RecurringNotificationPayload | null {
+  if (!data || typeof data !== 'object') return null;
+  const record = data as Record<string, unknown>;
+  if (record.action !== 'add_recurring_transaction' || typeof record.planId !== 'string') {
+    return null;
+  }
+  return {
+    action: 'add_recurring_transaction',
+    planId: record.planId,
+    type: record.type === 'income' ? 'income' : 'expense',
+    amount: typeof record.amount === 'string' ? record.amount : '',
+    categoryId: typeof record.categoryId === 'string' ? record.categoryId : '',
+    note: typeof record.note === 'string' ? record.note : '',
+    planName: typeof record.planName === 'string' ? record.planName : '',
+  };
+}
+
+export const subscribeToNotificationResponses = (
+  onRecurringTap: (payload: RecurringNotificationPayload) => void,
+): (() => void) => {
+  if (Platform.OS === 'web' || !expoNotificationsModule) {
+    return () => {};
+  }
+
+  let isMounted = true;
+
+  expoNotificationsModule
+    .getLastNotificationResponseAsync()
+    .then((response) => {
+      if (!isMounted || !response) return;
+      const payload = parseRecurringPayload(response.notification.request.content.data);
+      if (payload) {
+        onRecurringTap(payload);
+      }
+    })
+    .catch(() => {});
+
+  const subscription = expoNotificationsModule.addNotificationResponseReceivedListener(
+    (response) => {
+      const payload = parseRecurringPayload(response.notification.request.content.data);
+      if (payload) {
+        onRecurringTap(payload);
+      }
+    },
+  );
+
+  return () => {
+    isMounted = false;
+    subscription.remove();
+  };
 };

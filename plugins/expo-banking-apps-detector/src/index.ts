@@ -1,134 +1,106 @@
-import { ConfigPlugin, withAndroidManifest, withInfoPlist, withDangerousMod } from '@expo/config-plugins';
+import {
+  ConfigPlugin,
+  withAndroidManifest,
+  withDangerousMod,
+  withInfoPlist,
+  withMainApplication,
+} from '@expo/config-plugins';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { resolve } from 'path';
-import { writeFileSync, mkdirSync, existsSync } from 'fs';
+import { BANKING_APP_CATALOG } from './BankingAppsDetector';
 
-export interface BankingAppInfo {
-  packageName: string;
-  name: string;
-  icon: string; // base64 encoded icon or scheme
-  key: string;
-}
-
-interface BankingAppsDetectorProps {
-  /**
-   * Optional list of known banking app package names to query.
-   * If not provided, a default list of Vietnamese banks/e-wallets is used.
-   */
+export interface BankingAppsDetectorProps {
   bankingPackages?: string[];
-  /**
-   * Optional list of URL schemes to query on iOS.
-   * If not provided, a default list is used.
-   */
   urlSchemes?: string[];
 }
 
-const DEFAULT_BANKING_PACKAGES = [
-  'com.mservice.momo',
-  'com.vng.zalopay',
-  'vn.vnpay',
-  'com.tpbank',
-  'com.vietcombank',
-  'com.techcombank',
-  'com.bidv',
-  'com.mbbank',
-  'com.viettelpay',
-  'com.shb',
-  'com.acb',
-  'com.vpbank',
-  'com.sacombank',
-  'com.hdbank',
-  'com.agribank',
-  'com.scb',
-  'com.seabank',
-  'com.cimb',
-  'com.origo',
-];
+const DEFAULT_BANKING_PACKAGES = BANKING_APP_CATALOG.flatMap((entry) => entry.androidPackages);
+const DEFAULT_URL_SCHEMES = BANKING_APP_CATALOG.flatMap((entry) => entry.urlSchemes);
 
-const DEFAULT_URL_SCHEMES = [
-  'momo',
-  'zalopay',
-  'vnpay',
-  'tpbank',
-  'vietcombank',
-  'techcombank',
-  'bidv',
-  'mbbank',
-  'viettelpay',
-  'shb',
-  'acb',
-  'vpbank',
-  'sacombank',
-  'hdbank',
-  'agribank',
-  'scb',
-  'seabank',
-  'cimb',
-  'origo',
-];
+const withBankingAppsDetector: ConfigPlugin<BankingAppsDetectorProps> = (config, props) => {
+  const packages = props?.bankingPackages ?? DEFAULT_BANKING_PACKAGES;
+  const schemes = props?.urlSchemes ?? DEFAULT_URL_SCHEMES;
 
-const withAndroidNativeModule: ConfigPlugin<BankingAppsDetectorProps> = (config, props) => {
-  const packages = props?.bankingPackages || DEFAULT_BANKING_PACKAGES;
+  config = withAndroidManifest(config, (modConfig) => {
+    const manifest = modConfig.modResults.manifest as {
+      queries?: Array<{
+        package?: Array<{ $: { 'android:name': string } }>;
+        intent?: Array<{
+          action?: Array<{ $: { 'android:name': string } }>;
+          category?: Array<{ $: { 'android:name': string } }>;
+          data?: Array<{ $: { 'android:scheme': string } }>;
+        }>;
+      }>;
+    };
 
-  // Add PackageManager queries to AndroidManifest.xml
-  config = withAndroidManifest(config, (config) => {
-    const manifest = config.modResults.manifest;
-    const queries = manifest.queries || [];
+    if (!Array.isArray(manifest.queries) || manifest.queries.length === 0) {
+      manifest.queries = [{}];
+    }
 
-    const packageQueries = packages.map((pkg) => ({
-      package: [{ $: { 'android:name': pkg } }],
-    }));
+    const queryBlock = manifest.queries[0];
+    const existingPackages = queryBlock.package ?? [];
+    const seenPackages = new Set(existingPackages.map((item) => item.$['android:name']));
 
-    const newQueries = [
-      ...queries,
-      ...packageQueries,
-      {
-        intent: [
-          {
-            action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
-            category: [{ $: { 'android:name': 'android.intent.category.LAUNCHER' } }],
-          },
-        ],
-      },
-    ];
+    for (const pkg of packages) {
+      if (!seenPackages.has(pkg)) {
+        existingPackages.push({ $: { 'android:name': pkg } });
+        seenPackages.add(pkg);
+      }
+    }
+    queryBlock.package = existingPackages;
 
-    manifest.queries = newQueries;
-    return config;
+    const existingIntents = queryBlock.intent ?? [];
+    const seenSchemes = new Set(
+      existingIntents.map((item) => item.data?.[0]?.$?.['android:scheme']).filter(Boolean),
+    );
+
+    for (const scheme of schemes) {
+      if (!seenSchemes.has(scheme)) {
+        existingIntents.push({
+          action: [{ $: { 'android:name': 'android.intent.action.VIEW' } }],
+          category: [{ $: { 'android:name': 'android.intent.category.BROWSABLE' } }],
+          data: [{ $: { 'android:scheme': scheme } }],
+        });
+        seenSchemes.add(scheme);
+      }
+    }
+    queryBlock.intent = existingIntents;
+
+    return modConfig;
   });
 
-  // Generate the native module code
   config = withDangerousMod(config, [
     'android',
-    async (config) => {
-      const { modRequest, modResults } = config;
-      const projectRoot = modRequest.projectRoot;
-
-      const javaDir = resolve(projectRoot, 'android/app/src/main/java/com/ninepaws/bankingappsdetector');
+    async (modConfig) => {
+      const javaDir = resolve(
+        modConfig.modRequest.projectRoot,
+        'android/app/src/main/java/com/ninepaws/bankingappsdetector',
+      );
       if (!existsSync(javaDir)) {
         mkdirSync(javaDir, { recursive: true });
       }
 
-      // BankingAppsDetectorModule.java
       const moduleCode = `package com.ninepaws.bankingappsdetector;
 
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.util.Base64;
+import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
 import com.facebook.react.bridge.ReactMethod;
 import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
-import com.facebook.react.bridge.Arguments;
 import java.io.ByteArrayOutputStream;
-import java.util.ArrayList;
-import java.util.List;
 
 public class BankingAppsDetectorModule extends ReactContextBaseJavaModule {
+  private static final int ICON_SIZE_PX = 96;
   private static final String[] BANKING_PACKAGES = {
-${packages.map((p) => `    "${p}"`).join(',\n')}
+${packages.map((pkg) => `    "${pkg}"`).join(',\n')}
   };
 
   public BankingAppsDetectorModule(ReactApplicationContext reactContext) {
@@ -140,53 +112,55 @@ ${packages.map((p) => `    "${p}"`).join(',\n')}
     return "BankingAppsDetector";
   }
 
+  private String drawableToBase64(Drawable drawable) {
+    if (drawable == null) {
+      return null;
+    }
+    Bitmap bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(bitmap);
+    drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+    drawable.draw(canvas);
+    ByteArrayOutputStream stream = new ByteArrayOutputStream();
+    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
+    return Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
+  }
+
   @ReactMethod
   public void getInstalledBankingApps(Promise promise) {
     PackageManager pm = getReactApplicationContext().getPackageManager();
-    List<WritableMap> result = new ArrayList<>();
+    WritableArray resultArray = Arguments.createArray();
 
     for (String packageName : BANKING_PACKAGES) {
       try {
         ApplicationInfo appInfo = pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA);
-        if (appInfo != null) {
-          WritableMap appMap = Arguments.createMap();
-          appMap.putString("packageName", packageName);
-          appMap.putString("name", pm.getApplicationLabel(appInfo).toString());
-
-          // Try to get icon as base64
-          try {
-            Drawable icon = pm.getApplicationIcon(packageName);
-            if (icon != null) {
-              Bitmap bitmap = ((android.graphics.drawable.BitmapDrawable) icon).getBitmap();
-              ByteArrayOutputStream stream = new ByteArrayOutputStream();
-              bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-              byte[] byteArray = stream.toByteArray();
-              String base64Icon = Base64.encodeToString(byteArray, Base64.DEFAULT);
-              appMap.putString("iconBase64", base64Icon);
-            }
-          } catch (Exception e) {
-            // Icon extraction failed, continue without icon
-          }
-
-          result.add(appMap);
+        if (appInfo == null) {
+          continue;
         }
-      } catch (PackageManager.NameNotFoundException e) {
-        // App not installed, skip
+        WritableMap appMap = Arguments.createMap();
+        appMap.putString("packageName", packageName);
+        appMap.putString("name", pm.getApplicationLabel(appInfo).toString());
+        appMap.putString("key", packageName);
+
+        try {
+          Drawable icon = pm.getApplicationIcon(packageName);
+          String base64Icon = drawableToBase64(icon);
+          if (base64Icon != null) {
+            appMap.putString("iconBase64", base64Icon);
+          }
+        } catch (Exception ignored) {
+        }
+
+        resultArray.pushMap(appMap);
+      } catch (PackageManager.NameNotFoundException ignored) {
+      } catch (Exception ignored) {
       }
     }
 
-    WritableArray resultArray = Arguments.createArray();
-    for (WritableMap map : result) {
-      resultArray.pushMap(map);
-    }
     promise.resolve(resultArray);
   }
 }
 `;
 
-      writeFileSync(resolve(javaDir, 'BankingAppsDetectorModule.java'), moduleCode);
-
-      // BankingAppsDetectorPackage.java
       const packageCode = `package com.ninepaws.bankingappsdetector;
 
 import com.facebook.react.ReactPackage;
@@ -209,187 +183,59 @@ public class BankingAppsDetectorPackage implements ReactPackage {
 }
 `;
 
+      writeFileSync(resolve(javaDir, 'BankingAppsDetectorModule.java'), moduleCode);
       writeFileSync(resolve(javaDir, 'BankingAppsDetectorPackage.java'), packageCode);
-
-      return config;
+      return modConfig;
     },
   ]);
 
-  // Add the package to MainApplication.java
-  config = withDangerousMod(config, [
-    'android',
-    async (config) => {
-      const { modRequest, modResults } = config;
-      const projectRoot = modRequest.projectRoot;
-      const mainApplicationPath = resolve(projectRoot, 'android/app/src/main/java/com/ninepaws/app/MainApplication.java');
+  config = withMainApplication(config, (modConfig) => {
+    const pkgImport = 'import com.ninepaws.bankingappsdetector.BankingAppsDetectorPackage';
+    let contents = modConfig.modResults.contents;
 
-      if (existsSync(mainApplicationPath)) {
-        let content = (modResults as { contents: string }).contents;
-
-        // Add import
-        if (!content.includes('com.ninepaws.bankingappsdetector.BankingAppsDetectorPackage')) {
-          content = content.replace(
-            'import com.facebook.react.PackageList;',
-            'import com.facebook.react.PackageList;\nimport com.ninepaws.bankingappsdetector.BankingAppsDetectorPackage;'
-          );
-        }
-
-        // Add package to getPackages()
-        if (!content.includes('new BankingAppsDetectorPackage()')) {
-          content = content.replace(
-            'return packages;',
-            'packages.add(new BankingAppsDetectorPackage());\n        return packages;'
-          );
-        }
-
-        (modResults as { contents: string }).contents = content;
+    if (modConfig.modResults.language === 'kt') {
+      if (!contents.includes(pkgImport)) {
+        contents = contents.replace(
+          'import com.facebook.react.PackageList',
+          `import com.facebook.react.PackageList\n${pkgImport}`,
+        );
       }
+      if (!contents.includes('BankingAppsDetectorPackage()')) {
+        contents = contents.replace(
+          'PackageList(this).packages.apply {',
+          'PackageList(this).packages.apply {\n          add(BankingAppsDetectorPackage())',
+        );
+      }
+    } else {
+      if (!contents.includes(`${pkgImport};`)) {
+        contents = contents.replace(
+          'import com.facebook.react.PackageList;',
+          `import com.facebook.react.PackageList;\n${pkgImport};`,
+        );
+      }
+      if (!contents.includes('new BankingAppsDetectorPackage()')) {
+        contents = contents.replace(
+          'return packages;',
+          'packages.add(new BankingAppsDetectorPackage());\n        return packages;',
+        );
+      }
+    }
 
-      return config;
-    },
-  ]);
-
-  return config;
-};
-
-const withIOSNativeModule: ConfigPlugin<BankingAppsDetectorProps> = (config, props) => {
-  const urlSchemes = props?.urlSchemes || DEFAULT_URL_SCHEMES;
-
-  // Add LSApplicationQueriesSchemes to Info.plist
-  config = withInfoPlist(config, (config) => {
-    const infoPlist = config.modResults;
-    const existingSchemes = infoPlist.LSApplicationQueriesSchemes || [];
-    const newSchemes = [...new Set([...existingSchemes, ...urlSchemes])];
-    infoPlist.LSApplicationQueriesSchemes = newSchemes;
-    return config;
+    modConfig.modResults.contents = contents;
+    return modConfig;
   });
 
-  // Generate iOS native module
-  config = withDangerousMod(config, [
-    'ios',
-    async (config) => {
-      const { modRequest, modResults } = config;
-      const projectRoot = modRequest.projectRoot;
+  config = withInfoPlist(config, (modConfig) => {
+    const existingSchemes = Array.isArray(modConfig.modResults.LSApplicationQueriesSchemes)
+      ? modConfig.modResults.LSApplicationQueriesSchemes
+      : [];
+    modConfig.modResults.LSApplicationQueriesSchemes = [
+      ...new Set([...existingSchemes, ...schemes]),
+    ];
+    return modConfig;
+  });
 
-      const iosDir = resolve(projectRoot, 'ios/BankingAppsDetector');
-      if (!existsSync(iosDir)) {
-        mkdirSync(iosDir, { recursive: true });
-      }
-
-      // BankingAppsDetector.h
-      const headerCode = `#import <Foundation/Foundation.h>
-#import <React/RCTBridgeModule.h>
-
-@interface BankingAppsDetector : NSObject <RCTBridgeModule>
-@end
-`;
-
-      writeFileSync(resolve(iosDir, 'BankingAppsDetector.h'), headerCode);
-
-      // BankingAppsDetector.m
-      const schemesList = urlSchemes.map((s) => `@"${s}"`).join(', ');
-      const implementationCode = `#import "BankingAppsDetector.h"
-#import <UIKit/UIKit.h>
-
-@implementation BankingAppsDetector
-
-RCT_EXPORT_MODULE();
-
-RCT_EXPORT_METHOD(getInstalledBankingApps:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject) {
-  NSArray<NSString *> *schemes = @[${schemesList}];
-  NSMutableArray *result = [NSMutableArray array];
-
-  for (NSString *scheme in schemes) {
-    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@://", scheme]];
-    if (url && [[UIApplication sharedApplication] canOpenURL:url]) {
-      // App is installed, try to get more info
-      NSDictionary *appInfo = @{
-        @"packageName": scheme,
-        @"name": [self displayNameForScheme:scheme],
-        @"key": scheme
-      };
-      [result addObject:appInfo];
-    }
-  }
-
-  resolve(result);
-}
-
-- (NSString *)displayNameForScheme:(NSString *)scheme {
-  // Map known schemes to display names
-  NSDictionary *nameMap = @{
-    @"momo": @"MoMo",
-    @"zalopay": @"ZaloPay",
-    @"vnpay": @"VNPay",
-    @"tpbank": @"TPBank",
-    @"vietcombank": @"Vietcombank",
-    @"techcombank": @"Techcombank",
-    @"bidv": @"BIDV",
-    @"mbbank": @"MBBank",
-    @"viettelpay": @"ViettelPay",
-    @"shb": @"SHB",
-    @"acb": @"ACB",
-    @"vpbank": @"VPBank",
-    @"sacombank": @"Sacombank",
-    @"hdbank": @"HDBank",
-    @"agribank": @"Agribank",
-    @"scb": @"SCB",
-    @"seabank": @"SeaBank",
-    @"cimb": @"CIMB",
-    @"origo": @"Origo",
-  };
-
-  return nameMap[scheme] ?: [scheme capitalizedString];
-}
-
-@end
-`;
-
-      writeFileSync(resolve(iosDir, 'BankingAppsDetector.m'), implementationCode);
-
-      // Add to Podspec
-      const podspecCode = `Pod::Spec.new do |s|
-  s.name         = 'BankingAppsDetector'
-  s.version      = '1.0.0'
-  s.summary      = 'Detect installed banking apps on iOS'
-  s.license      = 'MIT'
-  s.homepage     = 'https://github.com/9Paws/APP_9Paws'
-  s.author       = { '9Paws' => 'team@9paws.app' }
-  s.platform     = :ios, '13.0'
-  s.source       = { :path => '.' }
-  s.source_files = '*.{h,m}'
-  s.requires_arc = true
-  s.dependency 'React-Core'
-end
-`;
-
-      writeFileSync(resolve(iosDir, 'BankingAppsDetector.podspec'), podspecCode);
-
-      // Update Podfile to include the local pod
-      const podfilePath = resolve(projectRoot, 'ios/Podfile');
-      if (existsSync(podfilePath)) {
-        let podfileContent = (modResults as { contents: string }).contents;
-        if (!podfileContent.includes('BankingAppsDetector')) {
-          podfileContent = podfileContent.replace(
-            'target \'' + (config.modResults as { name: string }).name + '\' do',
-            'target \'' + (config.modResults as { name: string }).name + '\' do\n  pod \'BankingAppsDetector\', :path => \'../plugins/expo-banking-apps-detector/ios/BankingAppsDetector\''
-          );
-          (modResults as { contents: string }).contents = podfileContent;
-        }
-      }
-
-      return config;
-    },
-  ]);
-
-  return config;
-};
-
-const withBankingAppsDetector: ConfigPlugin<BankingAppsDetectorProps> = (config, props) => {
-  config = withAndroidNativeModule(config, props);
-  config = withIOSNativeModule(config, props);
   return config;
 };
 
 export default withBankingAppsDetector;
-export { BankingAppsDetectorProps };
