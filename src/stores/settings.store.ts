@@ -15,6 +15,7 @@ export interface WalletItem {
   icon?: string;
   isDefault?: boolean;
   linkedAppPackage?: string;
+  accountNumber?: string;
 }
 
 interface SettingsState {
