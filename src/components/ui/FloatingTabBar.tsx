@@ -26,7 +26,10 @@ interface FloatingTabBarProps {
   navigateToTab: (routeKey: string) => void;
 }
 
-// Active label colors per tab (signature palette)
+// Brand primary color
+const BRAND_PRIMARY = '#F15C22';
+
+// Active indicator colors per tab (semantic palette)
 const ACTIVE_COLORS: Record<string, string> = {
   index: '#FF4081',
   history: '#00BCD4',
@@ -61,7 +64,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
     const IconComponent = tabConfig.icon;
     const label = tabConfig.label ? t(tabConfig.label) : '';
     const routeKey = getRouteKey(routeName);
-    const activeColor = ACTIVE_COLORS[routeName] || '#FF4081';
+    const activeColor = ACTIVE_COLORS[routeName] || BRAND_PRIMARY;
 
     const pressHandler = () => {
       const event = emitter.emit({
@@ -103,25 +106,20 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={label}
       >
-        <View
-          style={[
-            styles.tabContent,
-            isFocused && {
-              backgroundColor: activeColor,
-              borderRadius: 24,
-            },
-          ]}
-        >
+        <View style={styles.tabContent}>
           <IconComponent focused={isFocused} size={28} />
           {label && (
             <Text
               style={[
                 styles.tabLabel,
-                isFocused && styles.activeTabLabel,
+                isFocused && { ...styles.activeTabLabel, color: activeColor },
               ]}
             >
               {label}
             </Text>
+          )}
+          {isFocused && (
+            <View style={[styles.activeIndicator, { backgroundColor: activeColor }]} />
           )}
         </View>
       </TouchableOpacity>
@@ -129,9 +127,7 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
   };
 
   return (
-    // pointerEvents="box-none" cho phép touches pass-through ngoài bar
     <View style={styles.container} pointerEvents="box-none">
-      {/* Floating pill bar — overflow: visible để orb nhô lên */}
       <View style={styles.floatingBar} pointerEvents="auto">
         <View style={styles.tabsContainer}>
           {TABS.map((tab, index) => renderTab(tab.name, index))}
@@ -149,81 +145,69 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 100,
     paddingHorizontal: 16,
-    height: 120,
+    height: 100,
     justifyContent: 'flex-end',
   },
   floatingBar: {
-    marginBottom: Platform.OS === 'ios' ? 20 : 12,
-    borderRadius: 30,
+    marginBottom: Platform.OS === 'ios' ? 24 : 16,
+    borderRadius: 28,
     backgroundColor: '#FFFFFF',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 24,
-    elevation: 20,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 28,
+    elevation: 24,
     borderWidth: 1,
     borderColor: '#F0F0F5',
   },
   tabsContainer: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-around',
-    paddingHorizontal: 8,
-    paddingBottom: 8,
-    paddingTop: 10,
-    height: 68,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    height: 64,
   },
   tabWrapper: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    flexDirection: 'column',
-    gap: 2,
-    paddingBottom: 2,
-    borderRadius: 22,
-    paddingHorizontal: 8,
-    paddingTop: 4,
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
-  activeTabWrapper: {
-    // extra styles for active tab wrapper if needed
-  },
+  activeTabWrapper: {},
   tabContent: {
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'column',
     gap: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 24,
-    minWidth: 56,
-  },
-  iconWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 46,
-    height: 40,
-    borderRadius: 22,
-  },
-  labelContainer: {
-    height: 15,
-    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    position: 'relative',
   },
   tabLabel: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#9CA3AF',
     lineHeight: 12,
     textAlign: 'center',
-    letterSpacing: 0.1,
+    letterSpacing: 0.2,
   },
   activeTabLabel: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+    fontWeight: '700',
+  },
+  activeIndicator: {
+    position: 'absolute',
+    bottom: -6,
+    left: '50%',
+    width: 20,
+    height: 3,
+    borderRadius: 2,
+    marginLeft: -10,
   },
   centerButtonWrapper: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 0,
+    justifyContent: 'center',
+    marginBottom: 4,
   },
 });
