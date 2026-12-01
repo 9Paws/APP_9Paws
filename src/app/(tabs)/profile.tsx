@@ -766,7 +766,7 @@ export default function ProfileScreen() {
               <SettingRow
                 icon={<Clock size={20} color="#0EA5E9" />}
                 iconBgColor="bg-sky-50"
-                title={t('profile.recurringTransactions')}
+                title={t('profile.recurringTransactionsTitle')}
                 subtitle={t('profile.recurringTransactionsSub')}
                 onPress={() => router.push('/recurring-transactions' as any)}
               />
@@ -775,7 +775,7 @@ export default function ProfileScreen() {
               <SettingRow
                 icon={<CreditCard size={20} color="#9C27B0" />}
                 iconBgColor="bg-purple-50"
-                title={t('profile.categories')}
+                title={t('profile.categoriesTitle')}
                 subtitle={t('profile.categoriesSub')}
                 onPress={() => router.push('/categories' as any)}
               />
