@@ -32,6 +32,7 @@ import {
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
+import { useToastStore } from '@/stores/toast.store';
 import { useSettingsStore, type WalletItem } from '@/stores/settings.store';
 import { authService } from '@/services/auth.service';
 import { userService } from '@/services/user.service';
@@ -485,6 +486,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { user, logout, updateUser, isAuthenticated } = useAuthStore();
+  const showToast = useToastStore((state) => state.showToast);
 
   const [isProfileLoading, setIsProfileLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -571,8 +573,9 @@ export default function ProfileScreen() {
       const res = await userService.linkGoogle({ idToken });
       updateUser({ isGoogleLinked: res.data.isGoogleLinked });
       setIsGoogleLinkModalVisible(false);
+      showToast({ type: 'success', message: t('profile.googleLinkSuccess') });
     } catch {
-      // silently fail
+      showToast({ type: 'error', message: t('profile.googleLinkFailed') });
     } finally {
       setIsUpdatingGoogleLink(false);
     }
@@ -1591,16 +1594,23 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Google Link Modal - always render but only open when not linked */}
+      {/* Google Link Modal */}
       <Modal
         visible={isGoogleLinkModalVisible && !user?.isGoogleLinked}
         transparent
         animationType="fade"
         onRequestClose={() => setIsGoogleLinkModalVisible(false)}
       >
-        <TouchableOpacity onPress={() => setIsGoogleLinkModalVisible(false)} className="flex-1">
-          <View className="flex-1 bg-black/50 items-center justify-center px-6">
-            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setIsGoogleLinkModalVisible(false)}
+          className="flex-1 bg-black/50 items-center justify-center px-6"
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center"
+          >
             <Text className="text-lg font-bold text-text-main text-center mb-2">
               {t('profile.googleLinkModalTitle')}
             </Text>
@@ -1620,8 +1630,7 @@ export default function ProfileScreen() {
                 variant="outline"
               />
             </View>
-          </View>
-        </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </SafeAreaView>
