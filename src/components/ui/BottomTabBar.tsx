@@ -5,12 +5,12 @@ import { useSharedValue, withSpring, withTiming, useAnimatedStyle } from 'react-
 import Svg, { Path, Circle } from 'react-native-svg';
 
 const COLORS = {
-  primary: '#0F172A',
-  accent: '#10B981',
-  accentSoft: '#ECFDF5',
+  primary: '#F15C22',
+  secondary: '#6B21A8',
+  secondarySoft: '#F3F0FF',
   surface: '#FFFFFF',
-  inactive: '#94A3B8',
-  border: '#F1F5F9',
+  inactive: '#9CA3AF',
+  border: '#F0F0F5',
 };
 
 const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size?: number }) => {
@@ -133,11 +133,11 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
   const label = labelKey ? t(labelKey) : '';
 
   const pillScale = useSharedValue(isFocused ? 1 : 0.94);
-  const pillBg = useSharedValue(isFocused ? COLORS.accentSoft : 'transparent');
+  const pillBg = useSharedValue(isFocused ? COLORS.secondarySoft : 'transparent');
 
   useEffect(() => {
     pillScale.value = withSpring(isFocused ? 1 : 0.94, { damping: 15, stiffness: 180 });
-    pillBg.value = withTiming(isFocused ? COLORS.accentSoft : 'transparent', { duration: 200 });
+    pillBg.value = withTiming(isFocused ? COLORS.secondarySoft : 'transparent', { duration: 200 });
   }, [isFocused, pillScale, pillBg]);
 
   const animatedPillStyle = useAnimatedStyle(() => ({
@@ -160,14 +160,14 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
       <Animated.View style={[styles.tabPill, animatedPillStyle]}>
         <TabIcon
           name={iconName}
-          color={isFocused ? COLORS.accent : COLORS.inactive}
+          color={isFocused ? COLORS.secondary : COLORS.inactive}
         />
         {label && (
           <Text
             style={[
               styles.tabLabel,
               {
-                color: isFocused ? COLORS.primary : COLORS.inactive,
+                color: isFocused ? COLORS.secondary : COLORS.inactive,
                 fontWeight: isFocused ? '700' : '500',
               },
             ]}
@@ -243,7 +243,7 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
           style={styles.centerSpacer}
         >
           <Animated.View style={[styles.fabButton, addAnimatedStyle]}>
-            <TabIcon name="add" color={COLORS.accent} size={24} />
+            <TabIcon name="add" color={COLORS.surface} size={24} />
           </Animated.View>
         </TouchableOpacity>
       );
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.secondary,
     opacity: 0,
   },
   tabsContainer: {
@@ -352,12 +352,12 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.secondary,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: COLORS.primary,
+    shadowColor: COLORS.secondary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 4,
   },
