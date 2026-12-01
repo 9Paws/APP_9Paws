@@ -103,14 +103,17 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={label}
       >
-        <View style={[
-          styles.iconWrapper,
-          isFocused && { backgroundColor: activeColor, borderRadius: 22 },
-        ]}>
+        <View
+          style={[
+            styles.tabContent,
+            isFocused && {
+              backgroundColor: activeColor,
+              borderRadius: 24,
+            },
+          ]}
+        >
           <IconComponent focused={isFocused} size={28} />
-        </View>
-        {label && (
-          <View style={styles.labelContainer}>
+          {label && (
             <Text
               style={[
                 styles.tabLabel,
@@ -119,8 +122,8 @@ export function FloatingTabBar({ state, emitter, descriptors, navigateToTab }: F
             >
               {label}
             </Text>
-          </View>
-        )}
+          )}
+        </View>
       </TouchableOpacity>
     );
   };
@@ -184,6 +187,16 @@ const styles = StyleSheet.create({
   activeTabWrapper: {
     // extra styles for active tab wrapper if needed
   },
+  tabContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'column',
+    gap: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 24,
+    minWidth: 56,
+  },
   iconWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -205,6 +218,7 @@ const styles = StyleSheet.create({
   },
   activeTabLabel: {
     color: '#FFFFFF',
+    fontWeight: '800',
   },
   centerButtonWrapper: {
     flex: 1,

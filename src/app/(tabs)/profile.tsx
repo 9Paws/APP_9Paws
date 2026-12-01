@@ -1591,41 +1591,39 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Google Link Modal - only render when not linked */}
-      {!user?.isGoogleLinked && (
-        <Modal
-          visible={isGoogleLinkModalVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setIsGoogleLinkModalVisible(false)}
-        >
-          <TouchableOpacity onPress={() => setIsGoogleLinkModalVisible(false)} className="flex-1">
-            <View className="flex-1 bg-black/50 items-center justify-center px-6">
-              <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
-              <Text className="text-lg font-bold text-text-main text-center mb-2">
-                {t('profile.googleLinkModalTitle')}
-              </Text>
-              <Text className="text-sm text-text-muted text-center font-sans mb-6">
-                {t('profile.googleLinkModalDesc', { email: user?.email || t('profile.emailNotSet') })}
-              </Text>
-              <View className="w-full gap-y-3">
-                <Button
-                  title={t('profile.googleLinkConfirm')}
-                  onPress={handleConfirmLinkGoogle}
-                  isLoading={isUpdatingGoogleLink}
-                  variant="primary"
-                />
-                <Button
-                  title={t('common.cancel')}
-                  onPress={() => setIsGoogleLinkModalVisible(false)}
-                  variant="outline"
-                />
-              </View>
+      {/* Google Link Modal - always render but only open when not linked */}
+      <Modal
+        visible={isGoogleLinkModalVisible && !user?.isGoogleLinked}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsGoogleLinkModalVisible(false)}
+      >
+        <TouchableOpacity onPress={() => setIsGoogleLinkModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
+            <Text className="text-lg font-bold text-text-main text-center mb-2">
+              {t('profile.googleLinkModalTitle')}
+            </Text>
+            <Text className="text-sm text-text-muted text-center font-sans mb-6">
+              {t('profile.googleLinkModalDesc', { email: user?.email || t('profile.emailNotSet') })}
+            </Text>
+            <View className="w-full gap-y-3">
+              <Button
+                title={t('profile.googleLinkConfirm')}
+                onPress={handleConfirmLinkGoogle}
+                isLoading={isUpdatingGoogleLink}
+                variant="primary"
+              />
+              <Button
+                title={t('common.cancel')}
+                onPress={() => setIsGoogleLinkModalVisible(false)}
+                variant="outline"
+              />
             </View>
           </View>
-          </TouchableOpacity>
-        </Modal>
-      )}
+        </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
