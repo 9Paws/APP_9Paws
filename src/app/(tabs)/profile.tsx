@@ -75,10 +75,6 @@ const PRESET_COLORS = [
   '#4CAF50', '#8BC34A', '#CDDC39', '#FFC107', '#FF9800',
 ] as const;
 
-const PRESET_ICONS = [
-  '💵', '🏦', '💳', '💰', '🪙', '💎', '🎒', '🛒', '🏠', '🚗',
-  '✈️', '🍔', '☕', '🎮', '📚', '💊', '🐾', '🌸', '⭐', '🎁',
-] as const;
 
 // vnlogos - Vietnamese bank/e-wallet icons (SVG components)
 // Using inline SVG components with proper paths for better rendering
@@ -100,103 +96,277 @@ const VNLOGOS = {
   vnpay: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#E53E3E"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={14} fontWeight="bold" fill="white" textAnchor="middle">VN</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="14" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VN</SvgText>
     </Svg>
   ),
   tpbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#0033A0"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">TPB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">TPB</SvgText>
     </Svg>
   ),
   vietcombank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#C41E3A"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">VCB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VCB</SvgText>
     </Svg>
   ),
   techcombank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#0056A3"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">TCB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">TCB</SvgText>
     </Svg>
   ),
   bidv: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#003087"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">BIDV</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">BIDV</SvgText>
     </Svg>
   ),
   mbbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#D52B1E"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">MB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">MB</SvgText>
     </Svg>
   ),
   viettelpay: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#E60012"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">VTP</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VTP</SvgText>
     </Svg>
   ),
   shb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#006DBA"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">SHB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">SHB</SvgText>
     </Svg>
   ),
   acb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#E81E25"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">ACB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">ACB</SvgText>
     </Svg>
   ),
   vpbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#00A651"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">VPB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VPB</SvgText>
     </Svg>
   ),
   sacombank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#004B87"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={7} fontWeight="bold" fill="white" textAnchor="middle">SCBK</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="7" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">SCBK</SvgText>
     </Svg>
   ),
   hdbank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#FF6B00"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">HDB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">HDB</SvgText>
     </Svg>
   ),
   agribank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#007A33"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={7} fontWeight="bold" fill="white" textAnchor="middle">AGRI</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="7" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">AGRI</SvgText>
     </Svg>
   ),
   scb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#003399"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={10} fontWeight="bold" fill="white" textAnchor="middle">SCB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">SCB</SvgText>
     </Svg>
   ),
   sea_bank: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#007BFF"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={7} fontWeight="bold" fill="white" textAnchor="middle">Sea</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="7" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">Sea</SvgText>
     </Svg>
   ),
-  cimo: (
+  cimb: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#FF6600"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={8} fontWeight="bold" fill="white" textAnchor="middle">CIMB</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">CIMB</SvgText>
     </Svg>
   ),
   origo: (
     <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
       <Circle cx="16" cy="16" r="16" fill="#00B8D4"/>
-      <SvgText x={16} y={22} fontFamily="system-ui" fontSize={9} fontWeight="bold" fill="white" textAnchor="middle">ORG</SvgText>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">ORG</SvgText>
+    </Svg>
+  ),
+  dongabank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#E31E24"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">DAB</SvgText>
+    </Svg>
+  ),
+  eximbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0052A3"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">EIB</SvgText>
+    </Svg>
+  ),
+  vib: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0095DA"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VIB</SvgText>
+    </Svg>
+  ),
+  pgbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#00A651"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">PGB</SvgText>
+    </Svg>
+  ),
+  ovb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#006DBA"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">OVB</SvgText>
+    </Svg>
+  ),
+  bacabank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#C41E3A"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">BACA</SvgText>
+    </Svg>
+  ),
+  namabank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0033A0"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">NAM</SvgText>
+    </Svg>
+  ),
+  saigonbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#007A33"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">SCB</SvgText>
+    </Svg>
+  ),
+  kienlongbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#004B87"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="7" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">KLB</SvgText>
+    </Svg>
+  ),
+  msvb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#003399"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">MSVB</SvgText>
+    </Svg>
+  ),
+  gpbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#FF6600"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">GPB</SvgText>
+    </Svg>
+  ),
+  bvbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#00B8D4"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">BVB</SvgText>
+    </Svg>
+  ),
+  kivb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#E31E24"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">KIVB</SvgText>
+    </Svg>
+  ),
+  pvcb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0052A3"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">PVCB</SvgText>
+    </Svg>
+  ),
+  abbank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0095DA"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">ABB</SvgText>
+    </Svg>
+  ),
+  bacb: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#00A651"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">BACB</SvgText>
+    </Svg>
+  ),
+  vbib: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#006DBA"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VBIB</SvgText>
+    </Svg>
+  ),
+  hbvc: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#C41E3A"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">HBVC</SvgText>
+    </Svg>
+  ),
+  ubank: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#0033A0"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="10" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">U</SvgText>
+    </Svg>
+  ),
+  tpbanksms: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#007A33"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">TPB</SvgText>
+    </Svg>
+  ),
+  moca: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#FF6B00"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">MOCA</SvgText>
+    </Svg>
+  ),
+  vnmart: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#004B87"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="7" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VNM</SvgText>
+    </Svg>
+  ),
+  smartlink: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#003399"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="7" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">SL</SvgText>
+    </Svg>
+  ),
+  napas: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#007BFF"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">NAPAS</SvgText>
+    </Svg>
+  ),
+  onepay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#FF6600"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">OP</SvgText>
+    </Svg>
+  ),
+  vinid: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#00B8D4"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="9" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">VNID</SvgText>
+    </Svg>
+  ),
+  samsungpay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#1428A0"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">SP</SvgText>
+    </Svg>
+  ),
+  googlepay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#4285F4"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">GP</SvgText>
+    </Svg>
+  ),
+  applepay: (
+    <Svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <Circle cx="16" cy="16" r="16" fill="#000000"/>
+      <SvgText x="50%" y="68%" fontFamily="system-ui" fontSize="8" fontWeight="bold" fill="white" textAnchor="middle" alignmentBaseline="middle">AP</SvgText>
     </Svg>
   ),
 } as const;
@@ -221,8 +391,37 @@ const VNLOGOS_FALLBACK: Record<string, React.ReactNode> = {
   agribank: VNLOGOS.agribank,
   scb: VNLOGOS.scb,
   sea_bank: VNLOGOS.sea_bank,
-  cimb: VNLOGOS.cimo,
+  cimb: VNLOGOS.cimb,
   origo: VNLOGOS.origo,
+  dongabank: VNLOGOS.dongabank,
+  eximbank: VNLOGOS.eximbank,
+  vib: VNLOGOS.vib,
+  pgbank: VNLOGOS.pgbank,
+  ovb: VNLOGOS.ovb,
+  bacabank: VNLOGOS.bacabank,
+  namabank: VNLOGOS.namabank,
+  saigonbank: VNLOGOS.saigonbank,
+  kienlongbank: VNLOGOS.kienlongbank,
+  msvb: VNLOGOS.msvb,
+  gpbank: VNLOGOS.gpbank,
+  bvbank: VNLOGOS.bvbank,
+  kivb: VNLOGOS.kivb,
+  pvcb: VNLOGOS.pvcb,
+  abbank: VNLOGOS.abbank,
+  bacb: VNLOGOS.bacb,
+  vbib: VNLOGOS.vbib,
+  hbvc: VNLOGOS.hbvc,
+  ubank: VNLOGOS.ubank,
+  tpbanksms: VNLOGOS.tpbanksms,
+  moca: VNLOGOS.moca,
+  vnmart: VNLOGOS.vnmart,
+  smartlink: VNLOGOS.smartlink,
+  napas: VNLOGOS.napas,
+  onepay: VNLOGOS.onepay,
+  vinid: VNLOGOS.vinid,
+  samsungpay: VNLOGOS.samsungpay,
+  googlepay: VNLOGOS.googlepay,
+  applepay: VNLOGOS.applepay,
 } as const;
 
 const isImageUri = (uri?: string | null) => {
@@ -309,18 +508,16 @@ export default function ProfileScreen() {
   const [showLoginModal, setShowLoginModal] = useState(false);
 
   const [isAddWalletModalVisible, setIsAddWalletModalVisible] = useState(false);
+  const [showMoneySourcePicker, setShowMoneySourcePicker] = useState(false);
   const [newWalletName, setNewWalletName] = useState('');
   const [newWalletBalance, setNewWalletBalance] = useState('');
-  const [newWalletType, setNewWalletType] = useState<'bank' | 'wallet' | 'cash' | 'payment_account'>('bank');
-
-  // Add Source Modal 2-Tab state
-  const [addSourceTab, setAddSourceTab] = useState<'installed' | 'manual'>('installed');
-  const [syncApp, setSyncApp] = useState<string | null>(null);
+  const [newWalletAccountNumber, setNewWalletAccountNumber] = useState('');
+  const [selectedMoneySource, setSelectedMoneySource] = useState<'cash' | 'bank' | 'wallet' | 'payment_account' | null>(null);
+  const [selectedBankApp, setSelectedBankApp] = useState<BankingAppInfo | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('#F15C22');
-  const [selectedIcon, setSelectedIcon] = useState<string>('💵');
+  const [selectedIcon, setSelectedIcon] = useState<React.ReactNode>(VNLOGOS_FALLBACK.momo);
   const [isDefaultSource, setIsDefaultSource] = useState(false);
   const [installedBankApps, setInstalledBankApps] = useState<BankingAppInfo[]>([]);
-  const [isLoadingBankApps, setIsLoadingBankApps] = useState(false);
 
   const [isCurrencyModalVisible, setIsCurrencyModalVisible] = useState(false);
   const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
@@ -387,47 +584,58 @@ export default function ProfileScreen() {
       setShowLoginModal(true);
       return;
     }
-    if (!newWalletName.trim()) {
+    if (!selectedMoneySource) {
+      return;
+    }
+    if (!newWalletName.trim() && !selectedBankApp) {
       return;
     }
     const balanceNum = parseFloat(newWalletBalance.replace(/[^0-9]/g, '')) || 0;
+    const name = newWalletName.trim() || selectedBankApp?.name || '';
+    const type = selectedMoneySource === 'cash' ? 'cash' : selectedMoneySource === 'payment_account' ? 'payment_account' : 'bank';
+    const icon = selectedBankApp ? VNLOGOS_FALLBACK[selectedBankApp.key] || VNLOGOS_FALLBACK.momo : selectedIcon;
     const newSource: WalletItem = {
       id: Date.now().toString(),
-      name: newWalletName.trim(),
-      type: newWalletType,
+      name,
+      type,
       balance: balanceNum,
       color: selectedColor,
-      icon: selectedIcon,
+      icon: typeof icon === 'string' ? icon : '💵',
       isDefault: isDefaultSource,
-      linkedAppPackage: syncApp || undefined,
+      linkedAppPackage: selectedBankApp?.packageName || undefined,
+      accountNumber: newWalletAccountNumber.trim() || undefined,
     };
     await addWallet(newSource);
+    // Reset form
     setNewWalletName('');
     setNewWalletBalance('');
-    setNewWalletType('bank');
-    setAddSourceTab('installed');
-    setSyncApp(null);
+    setNewWalletAccountNumber('');
+    setSelectedMoneySource(null);
+    setSelectedBankApp(null);
     setSelectedColor('#F15C22');
-    setSelectedIcon('💵');
+    setSelectedIcon(VNLOGOS_FALLBACK.momo);
     setIsDefaultSource(false);
     setIsAddWalletModalVisible(false);
   };
 
-  const handleSelectInstalledApp = (app: BankingAppInfo) => {
-    setNewWalletName(app.name);
-    setNewWalletType('bank');
-    setSyncApp(app.packageName);
-    setSelectedColor('#F15C22');
-    setSelectedIcon(app.key);
-    setAddSourceTab('manual');
-  };
-
   const probeInstalledBankingApps = React.useCallback(async (): Promise<BankingAppInfo[]> => {
     const knownApps: { scheme: string; name: string; key: string }[] = [
+      // E-Wallets
       { scheme: 'momo', name: 'MoMo', key: 'momo' },
       { scheme: 'zalopay', name: 'ZaloPay', key: 'zalopay' },
       { scheme: 'vnpay', name: 'VNPay', key: 'vnpay' },
+      { scheme: 'moca', name: 'MoCa', key: 'moca' },
+      { scheme: 'vnmart', name: 'VNMART', key: 'vnmart' },
+      { scheme: 'smartlink', name: 'SmartLink', key: 'smartlink' },
+      { scheme: 'napas', name: 'NAPAS', key: 'napas' },
+      { scheme: 'onepay', name: 'OnePay', key: 'onepay' },
+      { scheme: 'vinid', name: 'VinID', key: 'vinid' },
+      { scheme: 'samsungpay', name: 'Samsung Pay', key: 'samsungpay' },
+      { scheme: 'googlepay', name: 'Google Pay', key: 'googlepay' },
+      { scheme: 'applepay', name: 'Apple Pay', key: 'applepay' },
+      // Banks
       { scheme: 'tpbank', name: 'TPBank', key: 'tpbank' },
+      { scheme: 'tpbanksms', name: 'TPBank SMS', key: 'tpbanksms' },
       { scheme: 'vietcombank', name: 'Vietcombank', key: 'vietcombank' },
       { scheme: 'techcombank', name: 'Techcombank', key: 'techcombank' },
       { scheme: 'bidv', name: 'BIDV', key: 'bidv' },
@@ -443,6 +651,25 @@ export default function ProfileScreen() {
       { scheme: 'seabank', name: 'SeaBank', key: 'sea_bank' },
       { scheme: 'cimb', name: 'CIMB', key: 'cimb' },
       { scheme: 'origo', name: 'Origo', key: 'origo' },
+      { scheme: 'dongabank', name: 'DongA Bank', key: 'dongabank' },
+      { scheme: 'eximbank', name: 'Eximbank', key: 'eximbank' },
+      { scheme: 'vib', name: 'VIB', key: 'vib' },
+      { scheme: 'pgbank', name: 'PG Bank', key: 'pgbank' },
+      { scheme: 'ovb', name: 'OVB', key: 'ovb' },
+      { scheme: 'bacabank', name: 'Bac A Bank', key: 'bacabank' },
+      { scheme: 'namabank', name: 'Nam A Bank', key: 'namabank' },
+      { scheme: 'saigonbank', name: 'Saigon Bank', key: 'saigonbank' },
+      { scheme: 'kienlongbank', name: 'Kien Long Bank', key: 'kienlongbank' },
+      { scheme: 'msvb', name: 'MSVB', key: 'msvb' },
+      { scheme: 'gpbank', name: 'GP Bank', key: 'gpbank' },
+      { scheme: 'bvbank', name: 'BVB', key: 'bvbank' },
+      { scheme: 'kivb', name: 'KIVB', key: 'kivb' },
+      { scheme: 'pvcb', name: 'PVcomBank', key: 'pvcb' },
+      { scheme: 'abbank', name: 'AB Bank', key: 'abbank' },
+      { scheme: 'bacb', name: 'BACB', key: 'bacb' },
+      { scheme: 'vbib', name: 'VBIB', key: 'vbib' },
+      { scheme: 'hbvc', name: 'HBVC', key: 'hbvc' },
+      { scheme: 'ubank', name: 'U Bank', key: 'ubank' },
     ];
 
     const installed: BankingAppInfo[] = [];
@@ -467,7 +694,6 @@ export default function ProfileScreen() {
   }, []);
 
   const loadInstalledBankApps = React.useCallback(async () => {
-    setIsLoadingBankApps(true);
     try {
       let apps: BankingAppInfo[] = [];
 
@@ -484,8 +710,6 @@ export default function ProfileScreen() {
       setInstalledBankApps(apps);
     } catch (error) {
       console.error('[Profile] Failed to load installed banking apps:', error);
-    } finally {
-      setIsLoadingBankApps(false);
     }
   }, [probeInstalledBankingApps]);
 
@@ -493,14 +717,11 @@ export default function ProfileScreen() {
   React.useEffect(() => {
     if (isAddWalletModalVisible) {
       const timer = setTimeout(() => {
-        setAddSourceTab('installed');
-        if (addSourceTab === 'installed') {
-          loadInstalledBankApps();
-        }
+        loadInstalledBankApps();
       }, 0);
       return () => clearTimeout(timer);
     }
-  }, [isAddWalletModalVisible, addSourceTab, loadInstalledBankApps]);
+  }, [isAddWalletModalVisible, loadInstalledBankApps]);
 
   const formatBalance = (amount: number) => {
     const curr = CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0];
@@ -847,13 +1068,31 @@ export default function ProfileScreen() {
               />
               <View className="h-px bg-gray-100 my-1" />
 
+              {!user?.isGoogleLinked && (
               <SettingRow
                 icon={<Globe size={20} color="#EA580C" />}
                 iconBgColor="bg-orange-50"
                 title={t('profile.googleAccount')}
-                subtitle={user?.isGoogleLinked ? t('profile.googleAccountLinked') : t('profile.googleAccountUnlinked')}
-                onPress={() => user?.isGoogleLinked ? null : setIsGoogleLinkModalVisible(true)}
+                subtitle={t('profile.googleAccountUnlinked')}
+                onPress={() => setIsGoogleLinkModalVisible(true)}
               />
+            )}
+            {user?.isGoogleLinked && (
+              <View className="flex-row items-center justify-between px-4 py-3">
+                <View className="flex-row items-center gap-x-3">
+                  <View className="h-10 w-10 rounded-xl bg-orange-50 items-center justify-center">
+                    <Globe size={20} color="#EA580C" />
+                  </View>
+                  <View>
+                    <Text className="text-base font-bold text-text-main">{t('profile.googleAccount')}</Text>
+                    <Text className="text-xs text-text-muted font-sans mt-0.5">{t('profile.googleAccountLinked')}</Text>
+                  </View>
+                </View>
+                <View className="bg-green-100 px-3 py-1 rounded-full">
+                  <Text className="text-xs font-bold text-green-600">{t('profile.googleLinkedBadge')}</Text>
+                </View>
+              </View>
+            )}
             </View>
           </View>
         )}
@@ -963,7 +1202,7 @@ export default function ProfileScreen() {
         message={t('tabs.guestModeMessage')}
       />
 
-      {/* Add Source Modal - 2 Tabs */}
+      {/* Add Source Modal - Single Combo Box Flow */}
       <Modal
         visible={isAddWalletModalVisible}
         transparent
@@ -972,7 +1211,7 @@ export default function ProfileScreen() {
       >
         <TouchableOpacity onPress={() => setIsAddWalletModalVisible(false)} className="flex-1">
           <View className="flex-1 bg-black/50 justify-end">
-          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl" style={{ maxHeight: Dimensions.get('window').height * 0.75 }}>
+          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl" style={{ maxHeight: Dimensions.get('window').height * 0.8 }}>
             <View className="mb-5 items-center">
               <View className="h-1 w-12 rounded-full bg-gray-200" />
             </View>
@@ -980,46 +1219,194 @@ export default function ProfileScreen() {
               {t('profile.modalAddSourceTitle')}
             </Text>
 
-            {/* Tab Bar */}
-            <View className="flex-row mb-4">
-              {(['installed', 'manual'] as const).map((tab) => (
-                <TouchableOpacity
-                  key={tab}
-                  activeOpacity={0.7}
-                  onPress={() => setAddSourceTab(tab)}
-                  className={`flex-1 py-2.5 items-center border-b-2 ${
-                    addSourceTab === tab ? 'border-brand text-brand' : 'border-transparent text-text-muted'
-                  }`}
-                >
-                  <Text className="text-sm font-bold">{t(tab === 'installed' ? 'profile.addSourceModalTab1' : 'profile.addSourceModalTab2')}</Text>
-                </TouchableOpacity>
-              ))}
+            {/* Money Source Selector - Single Combo Box */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.moneySourceLabel')}</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => setShowMoneySourcePicker(true)}
+                className="flex-row items-center justify-between h-12 px-4 border border-gray-200 rounded-2xl bg-white"
+              >
+                <View className="flex-row items-center gap-x-3">
+                  {selectedMoneySource === 'cash' && (
+                    <View className="h-10 w-10 rounded-xl bg-orange-100 items-center justify-center">
+                      <Text className="text-xl">💵</Text>
+                    </View>
+                  )}
+                  {selectedMoneySource === 'bank' && selectedBankApp && (
+                    <View className="h-10 w-10 rounded-xl bg-gray-50 items-center justify-center">
+                      {VNLOGOS_FALLBACK[selectedBankApp.key] || <Text className="text-xl">🏦</Text>}
+                    </View>
+                  )}
+                  {selectedMoneySource === 'bank' && !selectedBankApp && (
+                    <View className="h-10 w-10 rounded-xl bg-blue-100 items-center justify-center">
+                      <Text className="text-xl">🏦</Text>
+                    </View>
+                  )}
+                  {selectedMoneySource === 'wallet' && selectedBankApp && (
+                    <View className="h-10 w-10 rounded-xl bg-gray-50 items-center justify-center">
+                      {VNLOGOS_FALLBACK[selectedBankApp.key] || <Text className="text-xl">💳</Text>}
+                    </View>
+                  )}
+                  {selectedMoneySource === 'wallet' && !selectedBankApp && (
+                    <View className="h-10 w-10 rounded-xl bg-purple-100 items-center justify-center">
+                      <Text className="text-xl">💳</Text>
+                    </View>
+                  )}
+                  {selectedMoneySource === 'payment_account' && (
+                    <View className="h-10 w-10 rounded-xl bg-green-100 items-center justify-center">
+                      <Text className="text-xl">💳</Text>
+                    </View>
+                  )}
+                  <Text className={selectedMoneySource ? 'text-sm font-bold text-text-main' : 'text-sm text-text-muted'}>
+                    {selectedMoneySource
+                      ? selectedMoneySource === 'cash'
+                        ? t('profile.moneySourceCash')
+                        : selectedMoneySource === 'bank'
+                        ? selectedBankApp
+                          ? selectedBankApp.name
+                          : t('profile.moneySourceBank')
+                        : selectedMoneySource === 'wallet'
+                        ? selectedBankApp
+                          ? selectedBankApp.name
+                          : t('profile.moneySourceWallet')
+                        : t('profile.moneySourcePaymentAccount')
+                      : t('profile.selectMoneySource')}
+                  </Text>
+                </View>
+                <ChevronRight size={20} color="#9CA3AF" />
+              </TouchableOpacity>
             </View>
 
-            {/* Tab 1: Installed Apps */}
-            {addSourceTab === 'installed' && (
-              <View>
-                <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.installedAppsLabel')}</Text>
-                {isLoadingBankApps ? (
-                  <View className="items-center justify-center py-8">
-                    <ActivityIndicator color="#F15C22" size="large" />
-                    <Text className="text-xs text-text-muted mt-2">{t('profile.loadingInstalledApps')}</Text>
-                  </View>
-                ) : installedBankApps.length > 0 ? (
-                  <View className="flex-row flex-wrap gap-2.5 mb-4">
+            {/* Source Name Input */}
+            <Input
+              label={t('profile.sourceNameLabel')}
+              placeholder={selectedBankApp ? selectedBankApp.name : t('profile.sourceNamePlaceholder')}
+              value={newWalletName}
+              onChangeText={setNewWalletName}
+              className="mb-4"
+            />
+
+            {/* Account Number (STK) - Only show for bank/wallet */}
+            {(selectedMoneySource === 'bank' || selectedMoneySource === 'wallet') && (
+              <Input
+                label={t('profile.accountNumberLabel')}
+                placeholder={t('profile.accountNumberPlaceholder')}
+                value={newWalletAccountNumber}
+                onChangeText={setNewWalletAccountNumber}
+                keyboardType="numeric"
+                className="mb-4"
+              />
+            )}
+
+            {/* Initial Balance */}
+            <Input
+              label={t('profile.initialBalanceLabel')}
+              placeholder={t('profile.initialBalancePlaceholder')}
+              keyboardType="numeric"
+              value={newWalletBalance}
+              onChangeText={setNewWalletBalance}
+              className="mb-4"
+            />
+
+            {/* Color Picker */}
+            <View className="mb-4">
+              <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.colorLabel')}</Text>
+              <View className="flex-row flex-wrap gap-2">
+                {PRESET_COLORS.map((color) => (
+                  <TouchableOpacity
+                    key={color}
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedColor(color)}
+                    className={`h-10 w-10 rounded-xl border-2 ${selectedColor === color ? 'border-brand' : 'border-transparent'}`}
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {/* Default Toggle */}
+            <View className="flex-row items-center justify-between mb-6">
+              <Text className="text-sm font-bold text-text-main">{t('profile.setAsDefault')}</Text>
+              <AnimatedSwitch
+                value={isDefaultSource}
+                onValueChange={setIsDefaultSource}
+                trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <Button title={t('profile.confirmAddSource')} onPress={handleCreateWallet} variant="primary" />
+          </View>
+        </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Money Source Picker Modal */}
+      <Modal
+        visible={showMoneySourcePicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowMoneySourcePicker(false)}
+      >
+        <TouchableOpacity onPress={() => setShowMoneySourcePicker(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 justify-end">
+            <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl" style={{ maxHeight: Dimensions.get('window').height * 0.6 }}>
+              <View className="mb-5 items-center">
+                <View className="h-1 w-12 rounded-full bg-gray-200" />
+              </View>
+              <Text className="text-lg font-extrabold text-text-main text-center mb-5">
+                {t('profile.moneySourceLabel')}
+              </Text>
+
+              {/* Cash Option - Always First */}
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => {
+                  setSelectedMoneySource('cash');
+                  setSelectedBankApp(null);
+                  setNewWalletName('');
+                  setSelectedColor('#F15C22');
+                  setShowMoneySourcePicker(false);
+                }}
+                className={`flex-row items-center gap-x-3 p-4 rounded-2xl border ${selectedMoneySource === 'cash' ? 'border-brand bg-orange-50' : 'border-gray-100'}`}
+              >
+                <View className="h-12 w-12 rounded-xl bg-orange-100 items-center justify-center">
+                  <Text className="text-2xl">💵</Text>
+                </View>
+                <View className="flex-1">
+                  <Text className="text-base font-bold text-text-main">{t('profile.moneySourceCash')}</Text>
+                  <Text className="text-xs text-text-muted font-sans mt-0.5">{t('profile.sourceTypeCash')}</Text>
+                </View>
+                {selectedMoneySource === 'cash' && <Check size={24} color="#F15C22" strokeWidth={2.5} />}
+              </TouchableOpacity>
+
+              {/* Bank Options - Detected Apps */}
+              {installedBankApps.length > 0 && (
+                <View className="mt-4">
+                  <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.moneySourceBank')}</Text>
+                  <View className="flex-row flex-wrap gap-2.5 mb-3">
                     {installedBankApps.map((app) => (
                       <TouchableOpacity
                         key={app.packageName}
                         activeOpacity={0.7}
-                        onPress={() => handleSelectInstalledApp(app)}
-                        className="flex-1 basis-1/3 items-center"
+                        onPress={() => {
+                          setSelectedMoneySource('bank');
+                          setSelectedBankApp(app);
+                          setNewWalletName(app.name);
+                          setSelectedColor('#F15C22');
+                          setShowMoneySourcePicker(false);
+                        }}
+                        className={`flex-1 basis-1/3 items-center p-2 rounded-xl border-2 ${
+                          selectedMoneySource === 'bank' && selectedBankApp?.packageName === app.packageName
+                            ? 'border-brand bg-brand/5'
+                            : 'border-transparent'
+                        }`}
                       >
-                        <View className="h-16 w-16 rounded-xl bg-gray-50 items-center justify-center mb-2">
-                          {app.iconBase64 ? (
-                            <Image source={{ uri: `data:image/png;base64,${app.iconBase64}` }} style={{ width: 48, height: 48 }} resizeMode="contain" />
-                          ) : VNLOGOS_FALLBACK[app.key] || (
-                            <View className="h-12 w-12 rounded-xl bg-gray-200 items-center justify-center">
-                              <Text className="text-xl">🏦</Text>
+                        <View className="h-12 w-12 rounded-xl bg-gray-50 items-center justify-center mb-1">
+                          {VNLOGOS_FALLBACK[app.key] || (
+                            <View className="h-10 w-10 rounded-xl bg-gray-200 items-center justify-center">
+                              <Text className="text-lg">🏦</Text>
                             </View>
                           )}
                         </View>
@@ -1027,125 +1414,106 @@ export default function ProfileScreen() {
                       </TouchableOpacity>
                     ))}
                   </View>
-                ) : (
-                  <View className="items-center justify-center py-8">
-                    <Text className="text-sm text-text-muted text-center mb-2">
-                      {t('profile.noInstalledBankingAppsFound')}
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setSelectedMoneySource('bank');
+                      setSelectedBankApp(null);
+                      setNewWalletName('');
+                      setSelectedColor('#F15C22');
+                      setShowMoneySourcePicker(false);
+                    }}
+                    className={`flex-row items-center justify-center gap-x-2 py-3 rounded-2xl border-2 ${selectedMoneySource === 'bank' && !selectedBankApp ? 'border-brand bg-brand/5' : 'border-gray-200'}`}
+                  >
+                    <View className="h-10 w-10 rounded-xl bg-blue-100 items-center justify-center">
+                      <Text className="text-xl">🏦</Text>
+                    </View>
+                    <Text className={`text-sm font-bold ${selectedMoneySource === 'bank' && !selectedBankApp ? 'text-brand' : 'text-text-main'}`}>
+                      {t('profile.moneySourceBank')} {t('common.or')} {t('profile.addSourceModalTab2')}
                     </Text>
-                    <Text className="text-xs text-text-muted text-center px-4">
-                      {t('profile.installedAppsNote')}
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Wallet Options - Detected E-Wallets */}
+              {installedBankApps.length > 0 && (
+                <View className="mt-4">
+                  <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.moneySourceWallet')}</Text>
+                  <View className="flex-row flex-wrap gap-2.5 mb-3">
+                    {installedBankApps
+                      .filter((app) => ['momo', 'zalopay', 'vnpay', 'moca', 'vnmart', 'smartlink', 'napas', 'onepay', 'vinid', 'samsungpay', 'googlepay', 'applepay'].includes(app.key))
+                      .map((app) => (
+                        <TouchableOpacity
+                          key={app.packageName}
+                          activeOpacity={0.7}
+                          onPress={() => {
+                            setSelectedMoneySource('wallet');
+                            setSelectedBankApp(app);
+                            setNewWalletName(app.name);
+                            setSelectedColor('#F15C22');
+                            setShowMoneySourcePicker(false);
+                          }}
+                          className={`flex-1 basis-1/3 items-center p-2 rounded-xl border-2 ${
+                            selectedMoneySource === 'wallet' && selectedBankApp?.packageName === app.packageName
+                              ? 'border-brand bg-brand/5'
+                              : 'border-transparent'
+                          }`}
+                        >
+                          <View className="h-12 w-12 rounded-xl bg-gray-50 items-center justify-center mb-1">
+                            {VNLOGOS_FALLBACK[app.key] || (
+                              <View className="h-10 w-10 rounded-xl bg-gray-200 items-center justify-center">
+                                <Text className="text-lg">💳</Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text className="text-xs font-bold text-text-main text-center">{app.name}</Text>
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setSelectedMoneySource('wallet');
+                      setSelectedBankApp(null);
+                      setNewWalletName('');
+                      setSelectedColor('#F15C22');
+                      setShowMoneySourcePicker(false);
+                    }}
+                    className={`flex-row items-center justify-center gap-x-2 py-3 rounded-2xl border-2 ${selectedMoneySource === 'wallet' && !selectedBankApp ? 'border-brand bg-brand/5' : 'border-gray-200'}`}
+                  >
+                    <View className="h-10 w-10 rounded-xl bg-purple-100 items-center justify-center">
+                      <Text className="text-xl">💳</Text>
+                    </View>
+                    <Text className={`text-sm font-bold ${selectedMoneySource === 'wallet' && !selectedBankApp ? 'text-brand' : 'text-text-main'}`}>
+                      {t('profile.moneySourceWallet')} {t('common.or')} {t('profile.addSourceModalTab2')}
                     </Text>
-                  </View>
-                )}
-              </View>
-            )}
-
-            {/* Tab 2: Manual */}
-            {addSourceTab === 'manual' && (
-              <View>
-                <Text className="text-xs font-bold text-text-muted mb-2 px-1">{t('profile.sourceTypeLabel')}</Text>
-                <View className="flex-row gap-2 mb-4">
-                  {(['cash', 'payment_account'] as const).map((type) => (
-                    <TouchableOpacity
-                      key={type}
-                      activeOpacity={0.7}
-                      onPress={() => setNewWalletType(type)}
-                      className={`flex-1 flex-row items-center justify-center gap-x-1.5 py-3 rounded-2xl border ${
-                        newWalletType === type ? 'bg-orange-50 border-brand' : 'bg-gray-50 border-gray-200'
-                      }`}
-                    >
-                      {WALLET_TYPE_ICON[type]}
-                      <Text className={`text-xs font-bold ${newWalletType === type ? 'text-brand' : 'text-text-muted'}`}>
-                        {t(type === 'cash' ? 'profile.sourceTypeCash' : 'profile.sourceTypePaymentAccount')}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                  </TouchableOpacity>
                 </View>
+              )}
 
-                <Input
-                  label={t('profile.sourceNameLabel')}
-                  placeholder={t('profile.sourceNamePlaceholder')}
-                  value={newWalletName}
-                  onChangeText={setNewWalletName}
-                  className="mb-4"
-                />
-                <Input
-                  label={t('profile.initialBalanceLabel')}
-                  placeholder={t('profile.initialBalancePlaceholder')}
-                  keyboardType="numeric"
-                  value={newWalletBalance}
-                  onChangeText={setNewWalletBalance}
-                  className="mb-4"
-                />
-
-                {/* Sync App Display */}
-                <View className="mb-4">
-                  <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.syncAppLabel')}</Text>
-                  <View className="flex-row items-center justify-between h-12 px-4 border border-gray-200 rounded-2xl bg-white">
-                    <Text className={syncApp ? 'text-sm font-bold text-text-main' : 'text-sm text-text-muted'}>
-                      {syncApp || t('profile.syncAppNone')}
-                    </Text>
-                    {syncApp && (
-                      <TouchableOpacity
-                        activeOpacity={0.7}
-                        onPress={() => setSyncApp(null)}
-                        className="text-xs text-brand"
-                      >
-                        {t('common.cancel')}
-                      </TouchableOpacity>
-                    )}
-                  </View>
+              {/* Payment Account */}
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => {
+                  setSelectedMoneySource('payment_account');
+                  setSelectedBankApp(null);
+                  setNewWalletName('');
+                  setSelectedColor('#F15C22');
+                  setShowMoneySourcePicker(false);
+                }}
+                className={`flex-row items-center gap-x-3 p-4 rounded-2xl border mt-4 ${selectedMoneySource === 'payment_account' ? 'border-brand bg-green-50' : 'border-gray-100'}`}
+              >
+                <View className="h-12 w-12 rounded-xl bg-green-100 items-center justify-center">
+                  <Text className="text-2xl">💳</Text>
                 </View>
-
-                {/* Color Picker */}
-                <View className="mb-4">
-                  <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.colorLabel')}</Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {PRESET_COLORS.map((color) => (
-                      <TouchableOpacity
-                        key={color}
-                        activeOpacity={0.7}
-                        onPress={() => setSelectedColor(color)}
-                        className={`h-10 w-10 rounded-xl border-2 ${selectedColor === color ? 'border-brand' : 'border-transparent'}`}
-                        style={{ backgroundColor: color }}
-                      />
-                    ))}
-                  </View>
+                <View className="flex-1">
+                  <Text className="text-base font-bold text-text-main">{t('profile.moneySourcePaymentAccount')}</Text>
+                  <Text className="text-xs text-text-muted font-sans mt-0.5">{t('profile.sourceTypePaymentAccount')}</Text>
                 </View>
-
-                {/* Icon Picker */}
-                <View className="mb-4">
-                  <Text className="text-xs font-bold text-text-muted mb-2">{t('profile.iconLabel')}</Text>
-                  <View className="flex-row flex-wrap gap-2">
-                    {PRESET_ICONS.map((icon) => (
-                      <TouchableOpacity
-                        key={icon}
-                        activeOpacity={0.7}
-                        onPress={() => setSelectedIcon(icon)}
-                        className={`h-10 w-10 rounded-xl border-2 items-center justify-center ${selectedIcon === icon ? 'border-brand bg-brand/10' : 'border-gray-200'}`}
-                      >
-                        <Text className="text-xl">{icon}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-
-                {/* Default Toggle */}
-                <View className="flex-row items-center justify-between mb-6">
-                  <Text className="text-sm font-bold text-text-main">{t('profile.setAsDefault')}</Text>
-                  <AnimatedSwitch
-                    value={isDefaultSource}
-                    onValueChange={setIsDefaultSource}
-                    trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
-
-                <Button title={t('profile.confirmAddSource')} onPress={handleCreateWallet} variant="primary" />
-              </View>
-            )}
+                {selectedMoneySource === 'payment_account' && <Check size={24} color="#F15C22" strokeWidth={2.5} />}
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
         </TouchableOpacity>
       </Modal>
 
