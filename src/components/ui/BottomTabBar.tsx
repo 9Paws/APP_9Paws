@@ -1,7 +1,14 @@
 import React, { useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Platform, Text, Animated } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useSharedValue, withSpring, withTiming, useAnimatedStyle } from 'react-native-reanimated';
+import { useSharedValue, withSpring, useAnimatedStyle } from 'react-native-reanimated';
+import {
+  GlowOverviewIcon,
+  GlowExpenseIcon,
+  GlowAddCenterButton,
+  GlowSplitIcon,
+  GlowProfileIcon,
+} from '@/components/icons/GlowTabIcons';
 
 interface Route {
   key: string;
@@ -28,11 +35,11 @@ const SHADOW_COLOR = '#1E293B';
 const SCREEN_BG = '#FAF8F5';
 
 const TABS = [
-  { name: 'index', activeIcon: '●', inactiveIcon: '○', label: 'tabs.overview' },
-  { name: 'history', activeIcon: '⏰', inactiveIcon: '🕐', label: 'tabs.history' },
-  { name: 'add', activeIcon: '+', inactiveIcon: '+', label: '' },
-  { name: 'split', activeIcon: '👥', inactiveIcon: '👤', label: 'tabs.split' },
-  { name: 'profile', activeIcon: '🐾', inactiveIcon: '🐾', label: 'tabs.profile' },
+  { name: 'index', icon: GlowOverviewIcon, label: 'tabs.overview', activeColor: '#FF3366' },
+  { name: 'history', icon: GlowExpenseIcon, label: 'tabs.history', activeColor: '#00D4FF' },
+  { name: 'add', icon: GlowAddCenterButton, label: '', activeColor: '#FF6D00' },
+  { name: 'split', icon: GlowSplitIcon, label: 'tabs.split', activeColor: '#AA00FF' },
+  { name: 'profile', icon: GlowProfileIcon, label: 'tabs.profile', activeColor: '#00FF88' },
 ];
 
 const NON_CENTER_INDICES = [0, 1, 3, 4];
@@ -47,31 +54,22 @@ interface TabItemProps {
 
 function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
   const tabConfig = TABS.find(t => t.name === routeName);
-  const { activeIcon, inactiveIcon, label: labelKey } = tabConfig!;
+  const { icon: IconComponent, label: labelKey, activeColor } = tabConfig!;
   const label = labelKey ? t(labelKey) : '';
 
   const iconScale = useSharedValue(isFocused ? 1.1 : 1);
   const iconTranslateY = useSharedValue(isFocused ? -2 : 0);
-  const dotScale = useSharedValue(isFocused ? 1 : 0);
-  const dotOpacity = useSharedValue(isFocused ? 1 : 0);
 
   useEffect(() => {
     iconScale.value = withSpring(isFocused ? 1.1 : 1, { damping: 15, stiffness: 200 });
     iconTranslateY.value = withSpring(isFocused ? -2 : 0, { damping: 15, stiffness: 200 });
-    dotScale.value = withSpring(isFocused ? 1 : 0, { damping: 10, stiffness: 150 });
-    dotOpacity.value = withTiming(isFocused ? 1 : 0, { duration: 200 });
-  }, [isFocused, iconScale, iconTranslateY, dotScale, dotOpacity]);
+  }, [isFocused, iconScale, iconTranslateY]);
 
   const iconStyle = useAnimatedStyle(() => ({
     transform: [
       { scale: iconScale.value },
       { translateY: iconTranslateY.value },
     ],
-  })) as any;
-
-  const dotStyle = useAnimatedStyle(() => ({
-    opacity: dotOpacity.value,
-    transform: [{ scale: dotScale.value }],
   })) as any;
 
   if (!tabConfig) return null;
@@ -88,17 +86,15 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
     >
       <View style={styles.tabContent}>
         <Animated.View style={[styles.iconWrapper, iconStyle]}>
-          <Text style={{ fontSize: 22, color: isFocused ? PURPLE_ACCENT : INACTIVE_COLOR }}>
-            {isFocused ? activeIcon : inactiveIcon}
-          </Text>
+          <IconComponent focused={isFocused} size={28} />
         </Animated.View>
         {label && (
           <Text
             style={[
               styles.tabLabel,
               {
-                color: isFocused ? PURPLE_ACCENT : INACTIVE_COLOR,
-                fontWeight: isFocused ? '600' : '500',
+                color: isFocused ? activeColor : INACTIVE_COLOR,
+                fontWeight: isFocused ? '700' : '500',
               },
             ]}
             numberOfLines={1}
@@ -107,7 +103,6 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
             {label}
           </Text>
         )}
-        <Animated.View style={[styles.activeDot, dotStyle]} />
       </View>
     </TouchableOpacity>
   );
@@ -118,7 +113,6 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
   const currentIndex = state.index;
 
   const indicatorX = useSharedValue(-84);
-  const activeDotScale = useSharedValue(0);
   const pressScale = useSharedValue(1);
 
   const getRouteKey = (routeName: string) => {
@@ -130,13 +124,17 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
     const tabPosition = NON_CENTER_INDICES.indexOf(currentIndex);
     if (tabPosition !== -1) {
       indicatorX.value = withSpring(tabPosition * 56 - 84, { damping: 18, stiffness: 200 });
-      activeDotScale.value = withSpring(1, { damping: 12, stiffness: 180 });
     }
-  }, [currentIndex, indicatorX, activeDotScale]);
+  }, [currentIndex, indicatorX]);
 
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: indicatorX.value }],
-  })) as any;
+  const indicatorStyle = useAnimatedStyle(() => {
+    const tabPosition = NON_CENTER_INDICES.indexOf(currentIndex);
+    const color = tabPosition !== -1 ? TABS[NON_CENTER_INDICES[tabPosition]].activeColor : PURPLE_ACCENT;
+    return {
+      transform: [{ translateX: indicatorX.value }],
+      backgroundColor: color,
+    };
+  }) as any;
 
   const pressScaleStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pressScale.value }],
@@ -164,6 +162,7 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
     };
 
     if (isCenter) {
+      const CenterIcon = tabConfig.icon;
       return (
         <TouchableOpacity
           key={routeName}
@@ -176,7 +175,7 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
           style={styles.centerButtonWrapper}
         >
           <Animated.View style={[styles.centerButton, styles.gradientButton, pressScaleStyle]}>
-            <Text style={styles.plusIcon}>+</Text>
+            <CenterIcon focused={true} size={28} />
           </Animated.View>
         </TouchableOpacity>
       );
