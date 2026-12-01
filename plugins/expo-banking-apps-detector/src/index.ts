@@ -214,6 +214,7 @@ ${packages.map((p) => `    "${p}"`).join(',\n')}
           WritableMap appMap = Arguments.createMap();
           appMap.putString("packageName", packageName);
           appMap.putString("name", pm.getApplicationLabel(appInfo).toString());
+          appMap.putString("key", packageName);
 
           // Try to get icon as base64
           try {
