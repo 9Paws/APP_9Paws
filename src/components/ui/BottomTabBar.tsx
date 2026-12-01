@@ -1,19 +1,39 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Platform, Text, Animated } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Platform, Text } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useSharedValue, withSpring, withTiming, useAnimatedStyle } from 'react-native-reanimated';
-import Svg, { Path, Circle } from 'react-native-svg';
+import Animated, {
+  useSharedValue,
+  withSpring,
+  withTiming,
+  useAnimatedStyle,
+} from 'react-native-reanimated';
+import Svg, { Path, Circle, Ellipse } from 'react-native-svg';
 
 const COLORS = {
   primary: '#F15C22',
   secondary: '#6B21A8',
-  secondarySoft: '#F3F0FF',
+  secondarySoft: '#F3E8FF',
   surface: '#FFFFFF',
   inactive: '#9CA3AF',
-  border: '#F0F0F5',
+  border: '#F3F4F6',
+  shadow: '#111827',
 };
 
-const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size?: number }) => {
+const GOLDEN = 1.27;
+const ICON_SIZE = Math.round(22 * GOLDEN);
+const ICON_STROKE = Math.round(2 * GOLDEN);
+
+const TabIcon = ({
+  name,
+  color,
+  size = ICON_SIZE,
+  strokeWidth = ICON_STROKE,
+}: {
+  name: string;
+  color: string;
+  size?: number;
+  strokeWidth?: number;
+}) => {
   switch (name) {
     case 'overview':
       return (
@@ -21,14 +41,14 @@ const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size
           <Path
             d="M21.21 15.89A10 10 0 1 1 8 2.83"
             stroke={color}
-            strokeWidth={2}
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
           <Path
             d="M22 12A10 10 0 0 0 12 2v10z"
             stroke={color}
-            strokeWidth={2}
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -37,11 +57,11 @@ const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size
     case 'history':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={2} />
+          <Circle cx={12} cy={12} r={9} stroke={color} strokeWidth={strokeWidth} />
           <Path
             d="M12 7v5l3 2"
             stroke={color}
-            strokeWidth={2}
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -50,18 +70,18 @@ const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size
     case 'split':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Circle cx={9} cy={8} r={3.5} stroke={color} strokeWidth={2} />
+          <Circle cx={9} cy={8.5} r={3.2} stroke={color} strokeWidth={strokeWidth} />
           <Path
-            d="M3 19c0-3 2.5-5 6-5s6 2 6 5"
+            d="M3.5 19c0-2.8 2.3-4.8 5.5-4.8s5.5 2 5.5 4.8"
             stroke={color}
-            strokeWidth={2}
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
           />
-          <Circle cx={17} cy={9} r={2.5} stroke={color} strokeWidth={2} />
+          <Circle cx={17} cy={9.5} r={2.3} stroke={color} strokeWidth={strokeWidth} />
           <Path
-            d="M17 14.5c2.2 0 4 1.3 4 3.5"
+            d="M17 14.8c2 0 3.5 1.2 3.5 3.2"
             stroke={color}
-            strokeWidth={2}
+            strokeWidth={strokeWidth}
             strokeLinecap="round"
           />
         </Svg>
@@ -69,11 +89,11 @@ const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size
     case 'profile':
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Circle cx={12} cy={15.5} r={3.5} stroke={color} strokeWidth={2} />
-          <Circle cx={7} cy={10.5} r={1.6} stroke={color} strokeWidth={1.8} />
-          <Circle cx={10.3} cy={7.5} r={1.6} stroke={color} strokeWidth={1.8} />
-          <Circle cx={13.7} cy={7.5} r={1.6} stroke={color} strokeWidth={1.8} />
-          <Circle cx={17} cy={10.5} r={1.6} stroke={color} strokeWidth={1.8} />
+          <Ellipse cx={12} cy={16.5} rx={4.5} ry={3.2} stroke={color} strokeWidth={strokeWidth} />
+          <Circle cx={7.2} cy={12} r={1.5} stroke={color} strokeWidth={strokeWidth} />
+          <Circle cx={10.3} cy={9.3} r={1.5} stroke={color} strokeWidth={strokeWidth} />
+          <Circle cx={13.7} cy={9.3} r={1.5} stroke={color} strokeWidth={strokeWidth} />
+          <Circle cx={16.8} cy={12} r={1.5} stroke={color} strokeWidth={strokeWidth} />
         </Svg>
       );
     case 'add':
@@ -82,7 +102,7 @@ const TabIcon = ({ name, color, size = 22 }: { name: string; color: string; size
           <Path
             d="M12 5v14M5 12h14"
             stroke={color}
-            strokeWidth={2.8}
+            strokeWidth={2.4}
             strokeLinecap="round"
           />
         </Svg>
@@ -117,39 +137,38 @@ const TABS = [
   { name: 'profile', iconName: 'profile', label: 'tabs.profile' },
 ];
 
-const NON_CENTER_INDICES = [0, 1, 3, 4];
-
 interface TabItemProps {
   routeName: string;
-  index: number;
   isFocused: boolean;
   t: (key: string) => string;
   onPress: () => void;
 }
 
-function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
-  const tabConfig = TABS.find(t => t.name === routeName);
+function TabItem({ routeName, isFocused, t, onPress }: TabItemProps) {
+  const tabConfig = TABS.find((item) => item.name === routeName);
   const { iconName, label: labelKey } = tabConfig!;
   const label = labelKey ? t(labelKey) : '';
 
-  const pillScale = useSharedValue(isFocused ? 1 : 0.94);
-  const pillBg = useSharedValue(isFocused ? COLORS.secondarySoft : 'transparent');
+  const pillScale = useSharedValue(isFocused ? 1 : 0.96);
+  const pillOpacity = useSharedValue(isFocused ? 1 : 0);
 
   useEffect(() => {
-    pillScale.value = withSpring(isFocused ? 1 : 0.94, { damping: 15, stiffness: 180 });
-    pillBg.value = withTiming(isFocused ? COLORS.secondarySoft : 'transparent', { duration: 200 });
-  }, [isFocused, pillScale, pillBg]);
+    pillScale.value = withSpring(isFocused ? 1 : 0.96, { damping: 16, stiffness: 200 });
+    pillOpacity.value = withTiming(isFocused ? 1 : 0, { duration: 180 });
+  }, [isFocused, pillScale, pillOpacity]);
 
   const animatedPillStyle = useAnimatedStyle(() => ({
-    backgroundColor: pillBg.value,
     transform: [{ scale: pillScale.value }],
-  })) as any;
+  }));
+
+  const animatedBgStyle = useAnimatedStyle(() => ({
+    opacity: pillOpacity.value,
+  }));
 
   if (!tabConfig) return null;
 
   return (
     <TouchableOpacity
-      key={routeName}
       activeOpacity={0.75}
       onPress={onPress}
       style={styles.tabButton}
@@ -158,11 +177,12 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
       accessibilityLabel={label}
     >
       <Animated.View style={[styles.tabPill, animatedPillStyle]}>
+        <Animated.View style={[styles.activePillBg, animatedBgStyle]} />
         <TabIcon
           name={iconName}
           color={isFocused ? COLORS.secondary : COLORS.inactive}
         />
-        {label && (
+        {label ? (
           <Text
             style={[
               styles.tabLabel,
@@ -173,46 +193,34 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
             ]}
             numberOfLines={1}
             adjustsFontSizeToFit
+            minimumFontScale={0.8}
           >
             {label}
           </Text>
-        )}
+        ) : null}
       </Animated.View>
     </TouchableOpacity>
   );
 }
 
-export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: BottomTabBarProps) {
+export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { t } = useTranslation();
   const currentIndex = state.index;
-
-  const indicatorX = useSharedValue(-84);
   const addScale = useSharedValue(1);
 
   const getRouteKey = (routeName: string) => {
-    const route = state.routes.find(r => r.name === routeName);
+    const route = state.routes.find((r) => r.name === routeName);
     return route?.key || routeName;
   };
 
-  useEffect(() => {
-    const tabPosition = NON_CENTER_INDICES.indexOf(currentIndex);
-    if (tabPosition !== -1) {
-      indicatorX.value = withSpring(tabPosition * 54 - 81, { damping: 18, stiffness: 200 });
-    }
-  }, [currentIndex, indicatorX]);
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: indicatorX.value }],
-  })) as any;
-
   const addAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: addScale.value }],
-  })) as any;
+  }));
 
   const renderTab = (routeName: string, index: number) => {
     const isFocused = currentIndex === index;
     const isCenter = routeName === 'add';
-    const tabConfig = TABS.find(t => t.name === routeName);
+    const tabConfig = TABS.find((item) => item.name === routeName);
 
     if (!tabConfig) return null;
 
@@ -236,14 +244,18 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
           key={routeName}
           activeOpacity={0.9}
           onPress={pressHandler}
-          onPressIn={() => { addScale.value = withSpring(0.9, { damping: 15, stiffness: 200 }); }}
-          onPressOut={() => { addScale.value = withSpring(1, { damping: 15, stiffness: 200 }); }}
+          onPressIn={() => {
+            addScale.value = withSpring(0.92, { damping: 15, stiffness: 220 });
+          }}
+          onPressOut={() => {
+            addScale.value = withSpring(1, { damping: 15, stiffness: 220 });
+          }}
           accessibilityRole="button"
           accessibilityLabel={t('tabs.addTransaction')}
           style={styles.centerSpacer}
         >
           <Animated.View style={[styles.fabButton, addAnimatedStyle]}>
-            <TabIcon name="add" color={COLORS.surface} size={24} />
+            <TabIcon name="add" color={COLORS.surface} size={Math.round(24 * GOLDEN)} />
           </Animated.View>
         </TouchableOpacity>
       );
@@ -251,8 +263,8 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
 
     return (
       <TabItem
+        key={routeName}
         routeName={routeName}
-        index={index}
         isFocused={isFocused}
         t={t}
         onPress={pressHandler}
@@ -261,9 +273,8 @@ export function BottomTabBar({ state, emitter, descriptors, navigateToTab }: Bot
   };
 
   return (
-    <View style={styles.wrapper}>
+    <View style={styles.wrapper} pointerEvents="box-none">
       <View style={styles.barContainer}>
-        <Animated.View style={[styles.indicator, indicatorStyle]} />
         <View style={styles.tabsContainer}>
           {TABS.map((tab, index) => renderTab(tab.name, index))}
         </View>
@@ -279,40 +290,26 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 100,
-    paddingHorizontal: 16,
-    height: 90,
-    justifyContent: 'flex-end',
+    paddingHorizontal: Math.round(16 * GOLDEN),
+    paddingBottom: Platform.OS === 'ios' ? Math.round(24 * GOLDEN) : Math.round(14 * GOLDEN),
     alignItems: 'center',
   },
   barContainer: {
-    marginBottom: Platform.OS === 'ios' ? 20 : 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: COLORS.surface,
-    height: 64,
+    height: Math.round(66 * GOLDEN),
     width: '100%',
-    maxWidth: 500,
-    borderRadius: 32,
-    paddingHorizontal: 8,
+    maxWidth: Math.round(460 * GOLDEN),
+    borderRadius: Math.round(33 * GOLDEN),
+    paddingHorizontal: Math.round(8 * GOLDEN),
     borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    elevation: 6,
-    position: 'relative',
-    overflow: 'visible',
-  },
-  indicator: {
-    position: 'absolute',
-    bottom: 48,
-    width: 28,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: COLORS.secondary,
-    opacity: 0,
+    shadowColor: COLORS.shadow,
+    shadowOffset: { width: 0, height: Math.round(8 * GOLDEN) },
+    shadowOpacity: 0.08,
+    shadowRadius: Math.round(16 * GOLDEN),
+    elevation: 8,
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -320,7 +317,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     width: '100%',
     height: '100%',
-    paddingHorizontal: 4,
   },
   tabButton: {
     flex: 1,
@@ -331,34 +327,39 @@ const styles = StyleSheet.create({
   tabPill: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    minWidth: 60,
-    gap: 4,
+    paddingVertical: Math.round(6 * GOLDEN),
+    paddingHorizontal: Math.round(8 * GOLDEN),
+    borderRadius: Math.round(20 * GOLDEN),
+    width: '92%',
+    gap: Math.round(3 * GOLDEN),
+    position: 'relative',
+  },
+  activePillBg: {
+    backgroundColor: COLORS.secondarySoft,
+    borderRadius: Math.round(20 * GOLDEN),
   },
   tabLabel: {
-    fontSize: 10.5,
-    lineHeight: 12.5,
+    fontSize: Math.round(11 * GOLDEN),
+    lineHeight: Math.round(14 * GOLDEN),
     textAlign: 'center',
-    letterSpacing: -0.15,
+    letterSpacing: -0.1,
   },
   centerSpacer: {
-    width: 60,
+    width: Math.round(62 * GOLDEN),
     alignItems: 'center',
     justifyContent: 'center',
   },
   fabButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: Math.round(50 * GOLDEN),
+    height: Math.round(50 * GOLDEN),
+    borderRadius: Math.round(25 * GOLDEN),
     backgroundColor: COLORS.secondary,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: COLORS.secondary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: Math.round(4 * GOLDEN) },
+    shadowOpacity: 0.3,
+    shadowRadius: Math.round(8 * GOLDEN),
+    elevation: 6,
   },
 });
