@@ -117,6 +117,7 @@
     "sourceNamePlaceholder": "Ví dụ: Vietcombank, MoMo, Tiền mặt...",
     "accountNumberLabel": "Số tài khoản (STK)",
     "accountNumberPlaceholder": "Nhập số tài khoản...",
+    "accountNumberHelper": "Ghi nhớ STK giúp Miu tự động nhận diện khi chia bill nhóm",
     "initialBalanceLabel": "Số dư ban đầu (₫)",
     "initialBalancePlaceholder": "0",
     "confirmAddSource": "Thêm nguồn tiền",

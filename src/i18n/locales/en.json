@@ -114,6 +114,7 @@
     "sourceNamePlaceholder": "e.g., Chase, PayPal, Pocket Cash...",
     "accountNumberLabel": "Account Number (STK)",
     "accountNumberPlaceholder": "Enter account number...",
+    "accountNumberHelper": "Save STK to help Miu auto-detect when splitting group bills",
     "initialBalanceLabel": "Initial Balance (₫)",
     "initialBalancePlaceholder": "0",
     "confirmAddSource": "Add Source",

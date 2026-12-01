@@ -143,21 +143,23 @@ export const Dropdown: React.FC<DropdownProps> = ({
       >
         <View style={styles.dropdownContent}>
           {options.map((option, index) => (
-            <TouchableOpacity
+            <View
               key={option.value}
-              activeOpacity={0.7}
-              onPress={() => handleSelect(option.value)}
-              style={[
-                styles.dropdownItem,
-                value === option.value && styles.dropdownItemSelected,
-              ]}
               accessibilityRole="option"
               accessibilityState={{ selected: value === option.value }}
             >
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => handleSelect(option.value)}
+                style={[
+                  styles.dropdownItem,
+                  value === option.value && styles.dropdownItemSelected,
+                ]}
+              >
               <View style={styles.dropdownItemContent}>
                 {option.icon && (
                   <View style={styles.dropdownItemIcon}>
-                    {option.icon}
+                    {React.isValidElement(option.icon) ? React.cloneElement(option.icon as React.ReactElement<any>, { width: '100%', height: '100%' }) : option.icon}
                   </View>
                 )}
                 <Text style={[
@@ -170,7 +172,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
               {value === option.value && (
                 <Check size={20} color="#F15C22" strokeWidth={2.5} />
               )}
-            </TouchableOpacity>
+              </TouchableOpacity>
+            </View>
           ))}
         </View>
       </Animated.View>
@@ -228,6 +231,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   dropdownItemLabel: {
     fontSize: Math.round(14 * GOLDEN),

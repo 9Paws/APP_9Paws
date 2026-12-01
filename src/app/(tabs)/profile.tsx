@@ -687,6 +687,64 @@ export default function ProfileScreen() {
     return installed;
   }, []);
 
+  // Map package names to URL scheme keys for consistent filtering
+  const normalizeApps = React.useCallback((apps: BankingAppInfo[]): BankingAppInfo[] => {
+    const PACKAGE_TO_KEY: Record<string, string> = {
+      'com.mservice.momo': 'momo',
+      'com.vng.zalopay': 'zalopay',
+      'vn.vnpay': 'vnpay',
+      'com.moca': 'moca',
+      'com.vnmart': 'vnmart',
+      'com.smartlink': 'smartlink',
+      'com.napas': 'napas',
+      'com.onepay': 'onepay',
+      'com.vinid': 'vinid',
+      'com.sec.android.app.samsungpay': 'samsungpay',
+      'com.google.android.apps.walletnfcrel': 'googlepay',
+      'com.apple.passbook': 'applepay',
+      'com.tpbank': 'tpbank',
+      'com.tpbank.sms': 'tpbanksms',
+      'com.vietcombank': 'vietcombank',
+      'com.techcombank': 'techcombank',
+      'com.bidv': 'bidv',
+      'com.mbbank': 'mbbank',
+      'com.viettelpay': 'viettelpay',
+      'com.shb': 'shb',
+      'com.acb': 'acb',
+      'com.vpbank': 'vpbank',
+      'com.sacombank': 'sacombank',
+      'com.hdbank': 'hdbank',
+      'com.agribank': 'agribank',
+      'com.scb': 'scb',
+      'com.seabank': 'seabank',
+      'com.cimb': 'cimb',
+      'com.origo': 'origo',
+      'com.dongabank': 'dongabank',
+      'com.eximbank': 'eximbank',
+      'com.vib': 'vib',
+      'com.pgbank': 'pgbank',
+      'com.ovb': 'ovb',
+      'com.bacabank': 'bacabank',
+      'com.namabank': 'namabank',
+      'com.saigonbank': 'saigonbank',
+      'com.kienlongbank': 'kienlongbank',
+      'com.msvb': 'msvb',
+      'com.gpbank': 'gpbank',
+      'com.bvbank': 'bvbank',
+      'com.kivb': 'kivb',
+      'com.pvcb': 'pvcb',
+      'com.abbank': 'abbank',
+      'com.bacb': 'bacb',
+      'com.vbib': 'vbib',
+      'com.hbvc': 'hbvc',
+      'com.ubank': 'ubank',
+    };
+    return apps.map((app) => ({
+      ...app,
+      key: PACKAGE_TO_KEY[app.packageName] || app.key || app.packageName,
+    }));
+  }, []);
+
   const loadInstalledBankApps = React.useCallback(async () => {
     try {
       let apps: BankingAppInfo[] = [];
@@ -701,11 +759,14 @@ export default function ProfileScreen() {
         apps = await probeInstalledBankingApps();
       }
 
+      // Normalize keys for consistent filtering
+      apps = normalizeApps(apps);
+
       setInstalledBankApps(apps);
     } catch (error) {
       console.error('[Profile] Failed to load installed banking apps:', error);
     }
-  }, [probeInstalledBankingApps]);
+  }, [probeInstalledBankingApps, normalizeApps]);
 
   // Load installed banking apps when Add Source modal opens
   React.useEffect(() => {
@@ -1180,7 +1241,7 @@ export default function ProfileScreen() {
         message={t('tabs.guestModeMessage')}
       />
 
-      {/* Add Source Modal - Inline Dropdown Flow */}
+      {/* Add Source Modal - Single Cascading Dropdown Flow */}
       <Modal
         visible={isAddWalletModalVisible}
         transparent
@@ -1189,7 +1250,7 @@ export default function ProfileScreen() {
       >
         <TouchableOpacity onPress={() => setIsAddWalletModalVisible(false)} className="flex-1">
           <View className="flex-1 bg-black/50 justify-end">
-          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl" style={{ maxHeight: Dimensions.get('window').height * 0.75, width: Math.round(460 * 1.27) }}>
+          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl" style={{ maxHeight: Dimensions.get('window').height * 0.75, width: Dimensions.get('window').width }}>
             <View className="mb-5 items-center">
               <View className="h-1 w-12 rounded-full bg-gray-200" />
             </View>
@@ -1197,75 +1258,58 @@ export default function ProfileScreen() {
               {t('profile.modalAddSourceTitle')}
             </Text>
 
-            {/* Money Source Selector - Inline Dropdown */}
+            {/* Money Source Selector - Single Cascading Dropdown */}
             <Dropdown
               label={t('profile.moneySourceLabel')}
               placeholder={t('profile.selectMoneySource')}
-              value={selectedMoneySource}
+              value={selectedBankApp?.key || selectedMoneySource}
               options={[
                 { value: 'cash', label: t('profile.moneySourceCash'), icon: <Text className="text-xl">💵</Text> },
-                { value: 'bank', label: t('profile.moneySourceBank'), icon: <Text className="text-xl">🏦</Text> },
-                { value: 'wallet', label: t('profile.moneySourceWallet'), icon: <Text className="text-xl">💳</Text> },
                 { value: 'payment_account', label: t('profile.moneySourcePaymentAccount'), icon: <Text className="text-xl">💳</Text> },
+                ...installedBankApps
+                  .filter((app) => !['momo', 'zalopay', 'vnpay', 'moca', 'vnmart', 'smartlink', 'napas', 'onepay', 'vinid', 'samsungpay', 'googlepay', 'applepay'].includes(app.key))
+                  .map((app) => ({
+                    value: app.key,
+                    label: app.name,
+                    icon: (VNLOGOS as Record<string, React.ReactElement>)[app.key] || <Text className="text-xl">🏦</Text>,
+                  })),
+                ...installedBankApps
+                  .filter((app) => ['momo', 'zalopay', 'vnpay', 'moca', 'vnmart', 'smartlink', 'napas', 'onepay', 'vinid', 'samsungpay', 'googlepay', 'applepay'].includes(app.key))
+                  .map((app) => ({
+                    value: app.key,
+                    label: app.name,
+                    icon: (VNLOGOS as Record<string, React.ReactElement>)[app.key] || <Text className="text-xl">💳</Text>,
+                  })),
               ]}
               onChange={(value) => {
-                setSelectedMoneySource(value as 'cash' | 'bank' | 'wallet' | 'payment_account');
-                setSelectedBankApp(null);
+                const app = installedBankApps.find((a) => a.key === value);
+                if (app) {
+                  const isWallet = ['momo', 'zalopay', 'vnpay', 'moca', 'vnmart', 'smartlink', 'napas', 'onepay', 'vinid', 'samsungpay', 'googlepay', 'applepay'].includes(app.key);
+                  setSelectedMoneySource(isWallet ? 'wallet' : 'bank');
+                  setSelectedBankApp(app);
+                } else {
+                  setSelectedMoneySource(value as 'cash' | 'payment_account');
+                  setSelectedBankApp(null);
+                }
               }}
               className="mb-4"
             />
 
-            {/* Bank/Wallet Selection - Inline Dropdown (shows when bank or wallet selected) */}
-            {(selectedMoneySource === 'bank' || selectedMoneySource === 'wallet') && (
-              <>
-                <Dropdown
-                  label={selectedMoneySource === 'bank' ? t('profile.moneySourceBank') : t('profile.moneySourceWallet')}
-                  placeholder={selectedMoneySource === 'bank' ? t('profile.selectBank') : t('profile.selectWallet')}
-                  value={selectedBankApp?.key || null}
-                  options={installedBankApps
-                    .filter((app) => {
-                      const ewalletKeys = ['momo', 'zalopay', 'vnpay', 'moca', 'vnmart', 'smartlink', 'napas', 'onepay', 'vinid', 'samsungpay', 'googlepay', 'applepay'];
-                      if (selectedMoneySource === 'wallet') {
-                        return ewalletKeys.includes(app.key);
-                      }
-                      return !ewalletKeys.includes(app.key);
-                    })
-                    .map((app) => ({
-                      value: app.key,
-                      label: app.name,
-                      icon: VNLOGOS_FALLBACK[app.key] || <Text className="text-xl">🏦</Text>,
-                    }))}
-                  onChange={(key) => {
-                    const app = installedBankApps.find((a) => a.key === key);
-                    if (app) setSelectedBankApp(app);
-                  }}
-                  className="mb-4"
-                />
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setSelectedBankApp(null)}
-                  className="flex-row items-center justify-center gap-x-2 py-3 rounded-2xl border-2 border-gray-200 mb-4"
-                >
-                  <View className="h-10 w-10 rounded-xl bg-gray-100 items-center justify-center">
-                    <Text className="text-xl">{selectedMoneySource === 'bank' ? '🏦' : '💳'}</Text>
-                  </View>
-                  <Text className="text-sm font-bold text-text-main">
-                    {selectedMoneySource === 'bank' ? t('profile.addBankManual') : t('profile.addWalletManual')}
-                  </Text>
-                </TouchableOpacity>
-              </>
-            )}
-
             {/* Account Number (STK) - Only show for bank/wallet */}
             {(selectedMoneySource === 'bank' || selectedMoneySource === 'wallet') && (
-              <Input
-                label={t('profile.accountNumberLabel')}
-                placeholder={t('profile.accountNumberPlaceholder')}
-                value={newWalletAccountNumber}
-                onChangeText={setNewWalletAccountNumber}
-                keyboardType="numeric"
-                className="mb-4"
-              />
+              <>
+                <Input
+                  label={t('profile.accountNumberLabel')}
+                  placeholder={t('profile.accountNumberPlaceholder')}
+                  value={newWalletAccountNumber}
+                  onChangeText={setNewWalletAccountNumber}
+                  keyboardType="numeric"
+                  className="mb-1"
+                />
+                <Text className="text-xs text-text-muted mb-4 font-sans">
+                  {t('profile.accountNumberHelper')}
+                </Text>
+              </>
             )}
 
             {/* Initial Balance */}
