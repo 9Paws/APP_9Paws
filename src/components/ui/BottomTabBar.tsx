@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Platform, Text, Animated } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useSharedValue, withSpring, useAnimatedStyle } from 'react-native-reanimated';
+import { useSharedValue, withSpring, withTiming, useAnimatedStyle } from 'react-native-reanimated';
 
 interface Route {
   key: string;
@@ -52,17 +52,26 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
 
   const iconScale = useSharedValue(isFocused ? 1.1 : 1);
   const iconTranslateY = useSharedValue(isFocused ? -2 : 0);
+  const dotScale = useSharedValue(isFocused ? 1 : 0);
+  const dotOpacity = useSharedValue(isFocused ? 1 : 0);
 
   useEffect(() => {
     iconScale.value = withSpring(isFocused ? 1.1 : 1, { damping: 15, stiffness: 200 });
     iconTranslateY.value = withSpring(isFocused ? -2 : 0, { damping: 15, stiffness: 200 });
-  }, [isFocused]);
+    dotScale.value = withSpring(isFocused ? 1 : 0, { damping: 10, stiffness: 150 });
+    dotOpacity.value = withTiming(isFocused ? 1 : 0, { duration: 200 });
+  }, [isFocused, iconScale, iconTranslateY, dotScale, dotOpacity]);
 
   const iconStyle = useAnimatedStyle(() => ({
     transform: [
       { scale: iconScale.value },
       { translateY: iconTranslateY.value },
     ],
+  })) as any;
+
+  const dotStyle = useAnimatedStyle(() => ({
+    opacity: dotOpacity.value,
+    transform: [{ scale: dotScale.value }],
   })) as any;
 
   if (!tabConfig) return null;
@@ -98,15 +107,7 @@ function TabItem({ routeName, index, isFocused, t, onPress }: TabItemProps) {
             {label}
           </Text>
         )}
-        <Animated.View
-          style={[
-            styles.activeDot,
-            {
-              opacity: isFocused ? 1 : 0,
-              transform: [{ scale: isFocused ? withSpring(1, { damping: 10, stiffness: 150 }) : 0 }],
-            },
-          ]}
-        />
+        <Animated.View style={[styles.activeDot, dotStyle]} />
       </View>
     </TouchableOpacity>
   );
