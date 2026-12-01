@@ -7,12 +7,10 @@ import Svg, {
   Stop,
   Path,
   Circle,
-  Rect,
   G,
   Ellipse,
+  Line,
 } from 'react-native-svg';
-
-// size prop giữ trong interface để tương thích với FloatingTabBar, glyph dùng viewBox cố định 32
 
 export interface GlowIconProps {
   focused?: boolean;
@@ -20,10 +18,11 @@ export interface GlowIconProps {
 }
 
 // =============================================================================
-// BẢNG MÀU SIGNATURE — Duotone Vibrant (giữ nguyên nhận diện thương hiệu)
-// Overview → Coral #FF4081/#C2185B | History → Cyan #00BCD4/#006064
-// Split    → Violet #9C27B0/#3F51B5 | Profile → Lime #00E676/#00897B
-// Phong cách mới: glyph stroke bo tròn đồng nhất + pill gradient khi active
+// BẢNG MÀU SIGNATURE — Vibrant Semantic Colors
+// Overview → Coral/Pink gradient  | History → Cyan/Teal gradient
+// Split    → Violet/Indigo gradient | Profile → Emerald/Green gradient
+// Center Add → Gold/Orange gradient
+// Bolder strokes (3.5), semantic glyphs, vibrant gradients
 // =============================================================================
 
 const INACTIVE = '#9CA3AF';
@@ -62,77 +61,93 @@ function TabGlyph({
 }
 
 const GRADIENTS: Record<string, [string, string]> = {
-  ov: ['#FF6B6B', '#C2185B'],
-  hi: ['#00E5FF', '#0097A7'],
-  sp: ['#CE93D8', '#3F51B5'],
-  pr: ['#76FF03', '#2E7D32'],
+  ov: ['#FF3366', '#E91E63'],
+  hi: ['#00D4FF', '#009688'],
+  sp: ['#AA00FF', '#6200EA'],
+  pr: ['#00FF88', '#00C853'],
 };
 
-// 1. TỔNG QUAN — Wallet glyph bo tròn + sparkline
+// 1. TỔNG QUAN — Pie chart (overview/dashboard) semantic icon
 export function GlowOverviewIcon({ focused }: GlowIconProps) {
   return (
     <TabGlyph focused={focused} activeId="ov" pillStyle={styles.activePillCoral}>
-      <G stroke={`url(#ov)`} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none">
-        <Rect x="4" y="8" width="24" height="18" rx="5" fill={focused ? 'url(#ov)' : 'none'} stroke="url(#ov)" />
-        {focused && <Rect x="4" y="8" width="24" height="18" rx="5" fill="#FFFFFF" opacity="0.18" />}
-        <Path d="M4 13.5H28" strokeWidth={focused ? 0 : 2.4} />
-        <Path d="M9 20.5L13 17L16.5 20L23 14.5" />
-        <Circle cx="23" cy="14.5" r="1.6" fill={`url(#ov)`} stroke="none" />
+      <G stroke={`url(#ov)`} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {/* Pie chart */}
+        <Path d="M16 4A12 12 0 0 1 28 16L16 16Z" fill="url(#ov)" stroke="none" />
+        <Path d="M16 4A12 12 0 0 0 4 16L16 16Z" fill="#FFF" opacity={focused ? 0.3 : 0} stroke="none" />
+        <Path d="M16 16L28 16" strokeWidth={2} />
+        <Path d="M16 16L16 4" strokeWidth={2} />
+        {/* Center dot */}
+        <Circle cx="16" cy="16" r="3" fill="url(#ov)" />
       </G>
     </TabGlyph>
   );
 }
 
-// 2. LỊCH SỬ — Clock glyph bo tròn
+// 2. LỊCH SỬ — Clock with ticks (history/transactions) semantic icon
 export function GlowExpenseIcon({ focused }: GlowIconProps) {
   return (
     <TabGlyph focused={focused} activeId="hi" pillStyle={styles.activePillCyan}>
-      <G stroke={`url(#hi)`} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none">
-        <Circle cx="16" cy="16" r="12" fill={focused ? 'url(#hi)' : 'none'} />
-        {focused && <Circle cx="16" cy="16" r="12" fill="#FFFFFF" opacity="0.18" />}
-        <Path d="M16 9.5V16L21 19" />
+      <G stroke={`url(#hi)`} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {/* Clock face */}
+        <Circle cx="16" cy="16" r="13" />
+        {/* Tick marks - 12, 3, 6, 9 */}
+        <Line x1="16" y1="3.5" x2="16" y2="6" />
+        <Line x1="29.5" y1="16" x2="27" y2="16" />
+        <Line x1="16" y1="29.5" x2="16" y2="27" />
+        <Line x1="3.5" y1="16" x2="6" y2="16" />
+        {/* Hands - pointing to 10:10 (smiling clock) */}
+        <Path d="M16 16L11 10" />
+        <Path d="M16 16L22 13" />
+        {/* Center pin */}
+        <Circle cx="16" cy="16" r="2.5" fill="url(#hi)" />
       </G>
     </TabGlyph>
   );
 }
 
-// 3. CHIA BILL — Hai node liên kết bằng dấu chia
+// 3. CHIA BILL — Split/Share semantic icon (two people sharing)
 export function GlowSplitIcon({ focused }: GlowIconProps) {
   return (
     <TabGlyph focused={focused} activeId="sp" pillStyle={styles.activePillViolet}>
-      <G stroke={`url(#sp)`} strokeWidth={2.4} strokeLinecap="round" fill="none">
-        <Circle cx="9" cy="10" r="4.2" fill={focused ? 'url(#sp)' : 'none'} />
-        <Circle cx="23" cy="10" r="4.2" fill={focused ? 'url(#sp)' : 'none'} />
-        {focused && (
-          <>
-            <Circle cx="9" cy="10" r="4.2" fill="#FFFFFF" opacity="0.2" />
-            <Circle cx="23" cy="10" r="4.2" fill="#FFFFFF" opacity="0.2" />
-          </>
-        )}
-        <Path d="M9 14.5V20C9 23 12 24.5 16 24.5C20 24.5 23 23 23 20V14.5" />
-        <Path d="M13.5 20.5H18.5" />
-        <Circle cx="16" cy="17.8" r="0.9" fill={`url(#sp)`} stroke="none" />
-        <Circle cx="16" cy="23.2" r="0.9" fill={`url(#sp)`} stroke="none" />
+      <G stroke={`url(#sp)`} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {/* Two user silhouettes */}
+        {/* Left user */}
+        <Circle cx="9" cy="9" r="4" />
+        <Path d="M5 20Q5 16 9 16Q13 16 13 20" />
+        {/* Right user */}
+        <Circle cx="23" cy="9" r="4" />
+        <Path d="M19 20Q19 16 23 16Q27 16 27 20" />
+        {/* Split divider line */}
+        <Path d="M16 6V13" strokeWidth={2.5} strokeDasharray="4,3" />
+        <Circle cx="16" cy="13" r="3" fill="url(#sp)" />
+        {/* Arrow indicators for split */}
+        <Path d="M16 13L13 16" />
+        <Path d="M16 13L19 16" />
       </G>
     </TabGlyph>
   );
 }
 
-// 4. TÔI — Paw print (móng 9Paws) bo tròn
+// 4. TÔI — Paw print (9Paws mascot) semantic icon
 export function GlowProfileIcon({ focused }: GlowIconProps) {
-  const fill = 'url(#pr)';
   return (
     <TabGlyph focused={focused} activeId="pr" pillStyle={styles.activePillLime}>
-      <G fill={fill}>
-        <Ellipse cx="16" cy="20.5" rx="6.2" ry="5" opacity={focused ? 1 : 0.9} />
-        <Circle cx="8.8" cy="14" r="2.6" />
-        <Circle cx="13" cy="10.5" r="2.6" />
-        <Circle cx="19" cy="10.5" r="2.6" />
-        <Circle cx="23.2" cy="14" r="2.6" />
+      <G stroke={`url(#pr)`} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" fill="none">
+        {/* Main paw pad */}
+        <Ellipse cx="16" cy="21" rx="7.5" ry="5.5" />
+        {/* Toe beans - 4 circles */}
+        <Circle cx="8" cy="14.5" r="2.8" />
+        <Circle cx="12.5" cy="11" r="2.8" />
+        <Circle cx="19.5" cy="11" r="2.8" />
+        <Circle cx="24" cy="14.5" r="2.8" />
         {focused && (
           <>
-            <Ellipse cx="14" cy="18.5" rx="2.2" ry="1.4" fill="#FFFFFF" opacity="0.35" />
-            <Circle cx="12.2" cy="9.6" r="0.8" fill="#FFFFFF" opacity="0.5" />
+            {/* Inner glow on pad */}
+            <Ellipse cx="16" cy="19.5" rx="3" ry="2" fill="url(#pr)" opacity="0.3" />
+            {/* Shine on toes */}
+            <Circle cx="7.5" cy="14" r="0.8" fill="#FFFFFF" opacity="0.6" />
+            <Circle cx="12" cy="10.5" r="0.8" fill="#FFFFFF" opacity="0.6" />
           </>
         )}
       </G>
@@ -142,11 +157,11 @@ export function GlowProfileIcon({ focused }: GlowIconProps) {
 
 // =============================================================================
 // 5. NÚT THÊM TRUNG TÂM — Molten Sun Orb
-//    Gradient Neon Gold #FFD600 → Blazing Orange #FF6D00  
-//    Nổi hẳn lên trên navbar với hiệu ứng lửa
+//    Gradient Gold → Orange → Pink
+//    Bolder, more vibrant, clear plus symbol
 // =============================================================================
 export function GlowAddCenterButton(_props: any) {
-  const ORB = 68;
+  const ORB = 72;
   return (
     <View style={styles.addOrbOuter} pointerEvents="box-none">
       {/* Pulsing outer ring */}
@@ -154,53 +169,54 @@ export function GlowAddCenterButton(_props: any) {
       {/* Inner glow halo */}
       <View style={styles.addGlowHalo} />
 
-      <Svg width={ORB} height={ORB} viewBox="0 0 68 68">
+      <Svg width={ORB} height={ORB} viewBox="0 0 72 72">
         <Defs>
           <LinearGradient id="addOrbA" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#FFD600" />
-            <Stop offset="40%" stopColor="#FF6D00" />
+            <Stop offset="0%" stopColor="#FFEA00" />
+            <Stop offset="35%" stopColor="#FF6D00" />
+            <Stop offset="70%" stopColor="#FF3366" />
             <Stop offset="100%" stopColor="#E91E63" />
           </LinearGradient>
           <LinearGradient id="addOrbB" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.55" />
-            <Stop offset="60%" stopColor="#FFFFFF" stopOpacity="0" />
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.6" />
+            <Stop offset="55%" stopColor="#FFFFFF" stopOpacity="0" />
           </LinearGradient>
-          <RadialGradient id="addOrbCenter" cx="50%" cy="38%" r="50%">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.25" />
-            <Stop offset="100%" stopColor="#FFD600" stopOpacity="0" />
+          <RadialGradient id="addOrbCenter" cx="50%" cy="35%" r="50%">
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.3" />
+            <Stop offset="100%" stopColor="#FFEA00" stopOpacity="0" />
           </RadialGradient>
         </Defs>
 
         {/* Main sphere */}
-        <Circle cx="34" cy="34" r="32" fill="url(#addOrbA)" />
+        <Circle cx="36" cy="36" r="34" fill="url(#addOrbA)" />
         {/* Inner radial glow */}
-        <Circle cx="34" cy="34" r="32" fill="url(#addOrbCenter)" />
+        <Circle cx="36" cy="36" r="34" fill="url(#addOrbCenter)" />
         {/* Glossy top cap */}
         <Path
-          d="M9 30C9 18 20 9 34 9C48 9 59 18 59 30C50 23 43 21 34 21C25 21 18 23 9 30Z"
+          d="M9 32C9 18.5 21.5 7 36 7C50.5 7 63 18.5 63 32C52 24 43 21.5 36 21.5C29 21.5 20 24 9 32Z"
           fill="url(#addOrbB)"
         />
         {/* Rim light bottom */}
         <Path
-          d="M14 48C18 55 25.5 60 34 60C42.5 60 50 55 54 48C47 51 41 52 34 52C27 52 21 51 14 48Z"
+          d="M16 50C21 58 29 63 36 63C43 63 51 58 56 50C48 54 40 56 36 56C32 56 24 54 16 50Z"
           fill="#FFFFFF"
-          opacity="0.12"
+          opacity="0.15"
         />
 
-        {/* Plus symbol — thick, rounded */}
+        {/* Plus symbol — thick, bold, rounded */}
         <Path
-          d="M34 20V48M20 34H48"
+          d="M36 18V54M18 36H54"
           stroke="#FFFFFF"
-          strokeWidth="6"
+          strokeWidth="7"
           strokeLinecap="round"
         />
-        {/* Plus inner accent */}
+        {/* Plus inner accent - thinner */}
         <Path
-          d="M34 23V45M23 34H45"
-          stroke="#FFD600"
-          strokeWidth="2"
+          d="M36 22V50M22 36H50"
+          stroke="#FFEA00"
+          strokeWidth="2.5"
           strokeLinecap="round"
-          opacity="0.5"
+          opacity="0.6"
         />
       </Svg>
     </View>
@@ -215,50 +231,49 @@ const styles = StyleSheet.create({
     width: 46,
     borderRadius: 22,
   },
-  // Active pills per color
+  // Active pills per color - vibrant semantic colors
   activePillCoral: {
-    backgroundColor: 'rgba(255, 64, 129, 0.1)',
+    backgroundColor: 'rgba(255, 51, 102, 0.12)',
   },
   activePillCyan: {
-    backgroundColor: 'rgba(0, 188, 212, 0.1)',
+    backgroundColor: 'rgba(0, 212, 255, 0.12)',
   },
   activePillViolet: {
-    backgroundColor: 'rgba(156, 39, 176, 0.1)',
+    backgroundColor: 'rgba(170, 0, 255, 0.12)',
   },
   activePillLime: {
-    backgroundColor: 'rgba(0, 230, 118, 0.1)',
+    backgroundColor: 'rgba(0, 255, 136, 0.12)',
   },
 
-  // Center add button — hạ thấp hơn một chút so với trước
+  // Center add button
   addOrbOuter: {
-    width: 68,
-    height: 68,
+    width: 72,
+    height: 72,
     alignItems: 'center',
     justifyContent: 'center',
-    // Nổi lên trên navbar nhưng thấp hơn (trước: 36)
-    marginBottom: 22,
+    marginBottom: 20,
     position: 'relative',
   },
   addPulseRing: {
     position: 'absolute',
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    borderWidth: 2,
+    width: 82,
+    height: 82,
+    borderRadius: 41,
+    borderWidth: 2.5,
     borderColor: '#FF6D00',
     opacity: 0.25,
   },
   addGlowHalo: {
     position: 'absolute',
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: '#FF6D00',
-    opacity: 0.35,
+    opacity: 0.4,
     shadowColor: '#FF6D00',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.7,
-    shadowRadius: 18,
-    elevation: 20,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.8,
+    shadowRadius: 22,
+    elevation: 24,
   },
 });
