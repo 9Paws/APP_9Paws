@@ -119,7 +119,7 @@ export default function RegisterScreen() {
 
   const getRedirectPath = () => {
     if (redirect && redirect.startsWith('/')) {
-      return redirect;
+      return redirect.replace(/^\/tabs(\/|$)/, '/(tabs)$1');
     }
     return '/(tabs)';
   };

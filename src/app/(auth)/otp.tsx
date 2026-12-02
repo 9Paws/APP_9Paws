@@ -41,7 +41,7 @@ export default function OtpScreen() {
 
   const getRedirectPath = () => {
     if (redirect && redirect.startsWith('/')) {
-      return redirect;
+      return redirect.replace(/^\/tabs(\/|$)/, '/(tabs)$1');
     }
     return '/(tabs)';
   };
