@@ -1,4 +1,4 @@
-const { withGradleProperties, withAppBuildGradle } = require('@expo/config-plugins');
+const { withGradleProperties, withAppBuildGradle } = require('expo/config-plugins');
 
 /**
  * Expo Config Plugin tối ưu hóa kích thước APK và đảm bảo tương thích 100% thiết bị Android
@@ -55,6 +55,36 @@ const withAndroidOptimizations = (config) => {
       content = content.replace(
         'defaultConfig {',
         'defaultConfig {\n        resConfigs "vi", "en"'
+      );
+    }
+
+    // Tránh lỗi Ninja MAX_PATH (>260 ký tự) khi build CMake trên Windows
+    if (!content.includes('CMAKE_OBJECT_PATH_MAX')) {
+      content = content.replace(
+        'defaultConfig {',
+        `defaultConfig {
+        if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DCMAKE_OBJECT_PATH_MAX=250"
+                }
+            }
+        }`
+      );
+    }
+
+    if (!content.includes('.9p-cxx') && content.includes('androidResources {')) {
+      content = content.replace(
+        /(\s*androidResources\s*\{[\s\S]*?\n\s*\})/,
+        `$1
+    if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+        def driveRoot = rootDir.toPath().root?.toString() ?: "C:\\\\"
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory new File(driveRoot, ".9p-cxx")
+            }
+        }
+    }`
       );
     }
 

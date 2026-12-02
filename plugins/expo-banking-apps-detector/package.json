@@ -1,0 +1,26 @@
+{
+  "name": "expo-banking-apps-detector",
+  "version": "1.0.0",
+  "description": "Expo config plugin to detect installed banking/finance apps on device",
+  "main": "build/index.js",
+  "types": "build/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "prepare": "npm run build"
+  },
+  "keywords": [
+    "expo",
+    "config-plugin",
+    "banking",
+    "installed-apps",
+    "native-module"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "expo": ">=50.0.0"
+  },
+  "devDependencies": {
+    "@expo/config-plugins": "~8.0.0",
+    "typescript": "~5.3.0"
+  }
+}

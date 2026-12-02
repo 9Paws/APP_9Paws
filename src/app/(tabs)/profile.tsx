@@ -2,57 +2,205 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Modal,
-  Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { SvgXml } from 'react-native-svg';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { requestPushPermissions } from '@/services/notification.service';
 import {
-  Bell,
+  Banknote,
   BellRing,
   Check,
   ChevronRight,
   Clock,
-  Coins,
   CreditCard,
   Fingerprint,
-
+  Globe,
+  GripVertical,
   Heart,
   HelpCircle,
+  Landmark,
+  Layers,
   LogOut,
   MessageSquare,
-  Pencil,
   Plus,
-  QrCode,
-  Send,
-  Sliders,
+  Trash2,
   Wallet,
-  X,
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
-import { useSettingsStore, WalletItem } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
+import { useSettingsStore, type WalletItem } from '@/stores/settings.store';
 import { authService } from '@/services/auth.service';
 import { userService } from '@/services/user.service';
 import { googleAuthService } from '@/services/google-auth.service';
-import { getItem, setItem } from '@/lib/secure-storage';
+import { requestPushPermissions } from '@/services/notification.service';
+import { getItem } from '@/lib/secure-storage';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { changeLanguage, type SupportedLanguage } from '@/i18n';
+import i18n from '@/i18n';
 
-import { GoogleIcon } from '@/components/ui/GoogleIcon';
-import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
 import { ProfileSkeleton } from '@/components/ui/Skeleton';
+import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
+import { GradientIconBadge } from '@/components/ui/CategoryIcon';
+import { DraggableSortableList } from '@/components/ui/DraggableSortableList';
+import { Dropdown, type DropdownOption } from '@/components/ui/Dropdown';
+import { VN_LOGO_SVGS } from '@/constants/vnlogos';
+import {
+  findBankingAppByKey,
+  getInstalledBankingApps,
+  type BankingAppInfo,
+} from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
+
+const CURRENCY_FORMATTERS = new Map<string, Intl.NumberFormat>();
+function getCurrencyFormatter(locale: string): Intl.NumberFormat {
+  let fmt = CURRENCY_FORMATTERS.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale);
+    CURRENCY_FORMATTERS.set(locale, fmt);
+  }
+  return fmt;
+}
 
 const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+
+const CURRENCIES = [
+  { code: 'VND', name: 'profile.currencyVnd', symbol: '₫', flag: '🇻🇳', locale: 'vi-VN' },
+  { code: 'USD', name: 'profile.currencyUsd', symbol: '$', flag: '🇺🇸', locale: 'en-US' },
+  { code: 'EUR', name: 'profile.currencyEur', symbol: '€', flag: '🇪🇺', locale: 'de-DE' },
+  { code: 'JPY', name: 'profile.currencyJpy', symbol: '¥', flag: '🇯🇵', locale: 'ja-JP' },
+  { code: 'KRW', name: 'profile.currencyKrw', symbol: '₩', flag: '🇰🇷', locale: 'ko-KR' },
+  { code: 'CNY', name: 'profile.currencyCny', symbol: '¥', flag: '🇨🇳', locale: 'zh-CN' },
+] as const;
+
+interface PaymentSourceIconProps {
+  type: WalletItem['type'];
+  iconKey?: string;
+  iconBase64?: string;
+  brandColor?: string;
+  size?: number;
+}
+
+const PaymentSourceIcon = React.memo(function PaymentSourceIcon({
+  type,
+  iconKey,
+  iconBase64,
+  brandColor,
+  size = 44,
+}: PaymentSourceIconProps) {
+  const radius = Math.round(size * 0.28);
+
+  if (type === 'cash' || iconKey === 'cash') {
+    return (
+      <View
+        style={{ width: size, height: size, borderRadius: radius, backgroundColor: '#ECFDF5' }}
+        className="items-center justify-center border border-emerald-200/70"
+      >
+        <Banknote size={Math.round(size * 0.5)} color="#059669" strokeWidth={2} />
+      </View>
+    );
+  }
+
+  if (iconBase64) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          borderWidth: 1,
+          borderColor: 'rgba(17, 24, 39, 0.08)',
+          overflow: 'hidden',
+          backgroundColor: '#FFFFFF',
+        }}
+      >
+        <Image
+          source={{ uri: `data:image/png;base64,${iconBase64}` }}
+          style={{ width: '100%', height: '100%' }}
+          resizeMode="cover"
+        />
+      </View>
+    );
+  }
+
+  const catalogMatch = findBankingAppByKey(iconKey);
+  const resolvedKey = catalogMatch?.key ?? iconKey ?? '';
+  const vnLogoSvg = resolvedKey ? VN_LOGO_SVGS[resolvedKey] : undefined;
+
+  if (vnLogoSvg) {
+    const isSquareTile = catalogMatch?.category === 'wallet';
+    const innerSize = isSquareTile ? size : Math.round(size * 0.82);
+
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          backgroundColor: '#FFFFFF',
+          borderWidth: isSquareTile ? 0 : 1,
+          borderColor: '#E5E7EB',
+          overflow: 'hidden',
+        }}
+        className="items-center justify-center"
+      >
+        <SvgXml xml={vnLogoSvg} width={innerSize} height={innerSize} />
+      </View>
+    );
+  }
+
+  const resolvedColor = brandColor || catalogMatch?.brandColor;
+  const shortLabel = catalogMatch?.shortLabel;
+
+  if (resolvedColor && shortLabel) {
+    const fontSize = shortLabel.length >= 4 ? 10 : shortLabel.length === 3 ? 11 : 13;
+    return (
+      <View
+        style={{ width: size, height: size, borderRadius: radius, backgroundColor: resolvedColor }}
+        className="items-center justify-center"
+      >
+        <Text
+          style={{ fontSize, color: '#FFFFFF', fontFamily: 'BeVietnamPro_700Bold' }}
+          numberOfLines={1}
+        >
+          {shortLabel}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={{ width: size, height: size, borderRadius: radius, backgroundColor: '#FFF0EA' }}
+      className="items-center justify-center border border-orange-200/70"
+    >
+      {type === 'wallet' ? (
+        <Wallet size={Math.round(size * 0.48)} color="#F15C22" strokeWidth={2} />
+      ) : (
+        <Landmark size={Math.round(size * 0.48)} color="#F15C22" strokeWidth={2} />
+      )}
+    </View>
+  );
+});
+
+function maskAccountNumber(accountNumber?: string): string {
+  if (!accountNumber) return '';
+  const trimmed = accountNumber.trim();
+  if (trimmed.length <= 4) return trimmed;
+  return `•••• ${trimmed.slice(-4)}`;
+}
 
 const isImageUri = (uri?: string | null) => {
   if (!uri) return false;
@@ -111,84 +259,413 @@ function SettingRow({
   return content;
 }
 
-// WalletItem imported from @/stores/settings.store
-
-interface CurrencyOption {
-  code: string;
-  name: string;
-  symbol: string;
-  flag: string;
-  locale: string;
-}
-
-const CURRENCIES: CurrencyOption[] = [
-  { code: 'VND', name: 'profile.currencyVnd', symbol: '₫', flag: '🇻🇳', locale: 'vi-VN' },
-  { code: 'USD', name: 'profile.currencyUsd', symbol: '$', flag: '🇺🇸', locale: 'en-US' },
-  { code: 'EUR', name: 'profile.currencyEur', symbol: '€', flag: '🇪🇺', locale: 'de-DE' },
-  { code: 'JPY', name: 'profile.currencyJpy', symbol: '¥', flag: '🇯🇵', locale: 'ja-JP' },
-  { code: 'KRW', name: 'profile.currencyKrw', symbol: '₩', flag: '🇰🇷', locale: 'ko-KR' },
-  { code: 'CNY', name: 'profile.currencyCny', symbol: '¥', flag: '🇨🇳', locale: 'zh-CN' },
-];
-
 export default function ProfileScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
-  const { user, logout, updateUser } = useAuthStore();
+  const { t, i18n: i18nInstance } = useTranslation();
+  const isVietnamese = i18nInstance.language.startsWith('vi');
+  const { user, logout, updateUser, isAuthenticated } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
-
-
-
-
-
 
   const [isProfileLoading, setIsProfileLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const {
-    isLoaded: isSettingsLoaded,
-    wallets,
-    currentCurrency,
-    faceIdEnabled,
-    isBiometricSupported,
-    pushNotificationEnabled,
-    reminderEnabled,
-    reminderTime,
-    loadSettings,
-    setFaceIdEnabled,
-    setPushNotificationEnabled,
-    setReminder,
-    setCurrentCurrency,
-    setWallets,
-  } = useSettingsStore();
+  const isSettingsLoaded = useSettingsStore((s) => s.isLoaded);
+  const loadSettings = useSettingsStore((s) => s.loadSettings);
+  const wallets = useSettingsStore((s) => s.wallets);
+  const addWallet = useSettingsStore((s) => s.addWallet);
+  const updateWallet = useSettingsStore((s) => s.updateWallet);
+  const deleteWallet = useSettingsStore((s) => s.deleteWallet);
+  const reorderWallets = useSettingsStore((s) => s.reorderWallets);
+  const faceIdEnabled = useSettingsStore((s) => s.faceIdEnabled);
+  const isBiometricSupported = useSettingsStore((s) => s.isBiometricSupported);
+  const setFaceIdEnabled = useSettingsStore((s) => s.setFaceIdEnabled);
+  const pushNotificationEnabled = useSettingsStore((s) => s.pushNotificationEnabled);
+  const setPushNotificationEnabled = useSettingsStore((s) => s.setPushNotificationEnabled);
+  const currentCurrency = useSettingsStore((s) => s.currentCurrency);
+  const setCurrentCurrency = useSettingsStore((s) => s.setCurrentCurrency);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+
   const [isAddWalletModalVisible, setIsAddWalletModalVisible] = useState(false);
-  const [isReminderModalVisible, setIsReminderModalVisible] = useState(false);
+  const [newWalletBalance, setNewWalletBalance] = useState('');
+  const [newWalletAccountNumber, setNewWalletAccountNumber] = useState('');
+  const [selectedMoneySource, setSelectedMoneySource] = useState<'cash' | 'bank' | 'wallet' | null>(null);
+  const [selectedBankApp, setSelectedBankApp] = useState<BankingAppInfo | null>(null);
+  const [isDefaultSource, setIsDefaultSource] = useState(true);
+  const [installedBankApps, setInstalledBankApps] = useState<BankingAppInfo[]>([]);
+  const [isDetectingApps, setIsDetectingApps] = useState(false);
+
+  const scrollViewRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [editingWallet, setEditingWallet] = useState<WalletItem | null>(null);
+  const [walletPendingDelete, setWalletPendingDelete] = useState<WalletItem | null>(null);
+  const [editWalletName, setEditWalletName] = useState('');
+  const [editWalletAccountNumber, setEditWalletAccountNumber] = useState('');
+  const [editWalletBalance, setEditWalletBalance] = useState('');
+  const [editWalletIsDefault, setEditWalletIsDefault] = useState(false);
+
   const [isCurrencyModalVisible, setIsCurrencyModalVisible] = useState(false);
-  const [isFeedbackModalVisible, setIsFeedbackModalVisible] = useState(false);
+  const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
   const [isGoogleLinkModalVisible, setIsGoogleLinkModalVisible] = useState(false);
   const [isUpdatingGoogleLink, setIsUpdatingGoogleLink] = useState(false);
 
-  const isGoogleLinked = !!user?.isGoogleLinked || user?.authProvider === 'GOOGLE';
+  const handleLoginPress = () => {
+    setShowLoginModal(false);
+    router.push('/(auth)/login?redirect=/(tabs)/profile' as any);
+  };
 
-  // Feedback form state
-  const [feedbackTitle, setFeedbackTitle] = useState('');
-  const [feedbackContent, setFeedbackContent] = useState('');
-  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
+  const handleTogglePushNotification = async (value: boolean) => {
+    if (value && !pushNotificationEnabled) {
+      const granted = await requestPushPermissions();
+      if (!granted) {
+        return;
+      }
+      await setPushNotificationEnabled(true);
+      return;
+    }
+    await setPushNotificationEnabled(false);
+  };
 
-  // New Wallet form state
-  const [newWalletName, setNewWalletName] = useState('');
-  const [newWalletBalance, setNewWalletBalance] = useState('');
-  const [newWalletType, setNewWalletType] = useState<'bank' | 'wallet' | 'cash'>('bank');
+  const handleToggleBiometric = async (value: boolean) => {
+    if (value) {
+      const res = await LocalAuthentication.authenticateAsync({
+        promptMessage: t('profile.biometricPrompt'),
+        fallbackLabel: t('common.cancel'),
+      });
+      if (!res.success) return;
+      await setFaceIdEnabled(true);
+      return;
+    }
+    await setFaceIdEnabled(false);
+  };
+
+  const openModal = (setter: (v: boolean) => void) => {
+    setIsCurrencyModalVisible(false);
+    setIsLanguageModalVisible(false);
+    setIsGoogleLinkModalVisible(false);
+    setter(true);
+  };
+
+  const handleSelectCurrency = async (code: string) => {
+    await setCurrentCurrency(code);
+    setIsCurrencyModalVisible(false);
+  };
+
+  const handleSelectLanguage = async (lang: SupportedLanguage) => {
+    await changeLanguage(lang);
+    setIsLanguageModalVisible(false);
+  };
+
+  const handleConfirmLinkGoogle = async () => {
+    setIsUpdatingGoogleLink(true);
+    try {
+      const { idToken } = await googleAuthService.signIn();
+      const res = await userService.linkGoogle({ idToken });
+      updateUser({ isGoogleLinked: res.data.isGoogleLinked });
+      setIsGoogleLinkModalVisible(false);
+      showToast({ type: 'success', message: t('profile.googleLinkSuccess') });
+    } catch {
+      showToast({ type: 'error', message: t('profile.googleLinkFailed') });
+    } finally {
+      setIsUpdatingGoogleLink(false);
+    }
+  };
+
+  const handleCreateWallet = async () => {
+    if (!isAuthenticated) {
+      setIsAddWalletModalVisible(false);
+      setShowLoginModal(true);
+      return;
+    }
+    if (!selectedMoneySource) {
+      return;
+    }
+    const balanceNum = parseFloat(newWalletBalance.replace(/[^0-9]/g, '')) || 0;
+    const isCash = selectedMoneySource === 'cash';
+    const name = isCash
+      ? t('profile.moneySourceCash')
+      : selectedBankApp?.name || t('profile.moneySourceBank');
+    const type: WalletItem['type'] = isCash
+      ? 'cash'
+      : selectedBankApp?.category === 'wallet'
+        ? 'wallet'
+        : 'bank';
+
+    const newSource: WalletItem = {
+      id: Date.now().toString(),
+      name,
+      type,
+      balance: balanceNum,
+      color: isCash ? '#059669' : selectedBankApp?.brandColor || '#F15C22',
+      icon: isCash ? 'cash' : selectedBankApp?.key,
+      iconBase64: selectedBankApp?.iconBase64,
+      isDefault: isDefaultSource,
+      linkedAppPackage: selectedBankApp?.packageName || undefined,
+      accountNumber: !isCash ? newWalletAccountNumber.trim() || undefined : undefined,
+    };
+
+    await addWallet(newSource);
+
+    setNewWalletBalance('');
+    setNewWalletAccountNumber('');
+    setSelectedMoneySource(null);
+    setSelectedBankApp(null);
+    setIsDefaultSource(true);
+    setIsAddWalletModalVisible(false);
+  };
+
+  const openAddWalletModal = React.useCallback(() => {
+    setIsDefaultSource(true);
+    setSelectedMoneySource(null);
+    setSelectedBankApp(null);
+    setNewWalletBalance('');
+    setNewWalletAccountNumber('');
+    setIsDetectingApps(installedBankApps.length === 0);
+    setIsAddWalletModalVisible(true);
+  }, [installedBankApps.length]);
+
+  const openEditWalletModal = React.useCallback((wallet: WalletItem) => {
+    setEditingWallet(wallet);
+    setEditWalletName(wallet.name);
+    setEditWalletAccountNumber(wallet.accountNumber || '');
+    setEditWalletBalance(wallet.balance ? String(wallet.balance) : '');
+    setEditWalletIsDefault(Boolean(wallet.isDefault));
+  }, []);
+
+  const handleUpdateWallet = async () => {
+    if (!editingWallet) return;
+    const trimmedName = editWalletName.trim();
+    if (!trimmedName) {
+      showToast({ type: 'error', message: t('profile.enterSourceNameNotice') });
+      return;
+    }
+    const balanceNum = parseFloat(editWalletBalance.replace(/[^0-9]/g, '')) || 0;
+    await updateWallet(editingWallet.id, {
+      name: trimmedName,
+      balance: balanceNum,
+      accountNumber:
+        editingWallet.type !== 'cash' ? editWalletAccountNumber.trim() || undefined : undefined,
+      isDefault: editWalletIsDefault,
+    });
+    setEditingWallet(null);
+  };
+
+  const handleDeleteWalletConfirm = () => {
+    if (!editingWallet) return;
+    setWalletPendingDelete(editingWallet);
+    setEditingWallet(null);
+  };
+
+  const handleConfirmDeleteWallet = async () => {
+    if (!walletPendingDelete) return;
+    await deleteWallet(walletPendingDelete.id);
+    setWalletPendingDelete(null);
+  };
+
+  const handleWalletDragStateChange = React.useCallback((isDragging: boolean) => {
+    scrollViewRef.current?.setNativeProps({ scrollEnabled: !isDragging });
+  }, []);
+
+  const handleReorderWallets = React.useCallback(
+    async (fromIndex: number, toIndex: number) => {
+      await reorderWallets(fromIndex, toIndex);
+    },
+    [reorderWallets],
+  );
+
+  useFocusEffect(
+    React.useCallback(() => {
+      let cancelled = false;
+      getInstalledBankingApps()
+        .then((apps) => {
+          if (!cancelled) {
+            setInstalledBankApps(apps);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setIsDetectingApps(false);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
+  React.useEffect(() => {
+    if (!isAddWalletModalVisible) return;
+    let cancelled = false;
+    getInstalledBankingApps()
+      .then((apps) => {
+        if (!cancelled) {
+          setInstalledBankApps(apps);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setInstalledBankApps([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsDetectingApps(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAddWalletModalVisible]);
+
+  const liveIconMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const app of installedBankApps) {
+      if (!app.iconBase64) continue;
+      map.set(app.key, app.iconBase64);
+      if (app.packageName) {
+        map.set(app.packageName, app.iconBase64);
+      }
+    }
+    return map;
+  }, [installedBankApps]);
+
+  const moneySourceOptions = React.useMemo<DropdownOption[]>(() => {
+    const hasCash = wallets.some((w) => w.type === 'cash');
+    const addedKeys = new Set(
+      wallets.flatMap((w) => [w.icon, w.linkedAppPackage].filter(Boolean) as string[]),
+    );
+
+    const options: DropdownOption[] = [];
+
+    if (!hasCash) {
+      options.push({
+        value: 'cash',
+        label: t('profile.moneySourceCash'),
+        subtitle: t('profile.typeCash'),
+        icon: <PaymentSourceIcon type="cash" size={36} />,
+      });
+    }
+
+    for (const app of installedBankApps) {
+      if (addedKeys.has(app.key) || addedKeys.has(app.packageName)) {
+        continue;
+      }
+      const localizedDescription =
+        (isVietnamese ? app.fullNameVi : app.fullNameEn) ||
+        (app.category === 'wallet' ? t('profile.typeWallet') : t('profile.typeBank'));
+
+      options.push({
+        value: app.key,
+        label: app.name,
+        subtitle: localizedDescription,
+        icon: (
+          <PaymentSourceIcon
+            type={app.category}
+            iconKey={app.key}
+            iconBase64={app.iconBase64}
+            brandColor={app.brandColor}
+            size={36}
+          />
+        ),
+      });
+    }
+
+    return options;
+  }, [installedBankApps, wallets, t, isVietnamese]);
+
+  const totalWalletBalance = React.useMemo(
+    () => wallets.reduce((sum, item) => sum + (item.balance || 0), 0),
+    [wallets],
+  );
+
+  const formatBalance = React.useCallback(
+    (amount: number) => {
+      const curr = CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0];
+      return `${getCurrencyFormatter(curr.locale).format(amount)} ${curr.symbol}`;
+    },
+    [currentCurrency],
+  );
+
+  const getWalletTypeLabel = React.useCallback(
+    (type: WalletItem['type']) =>
+      t(
+        type === 'bank'
+          ? 'profile.typeBank'
+          : type === 'wallet'
+            ? 'profile.typeWallet'
+            : type === 'cash'
+              ? 'profile.typeCash'
+              : 'profile.typePaymentAccount',
+      ),
+    [t],
+  );
+
+  const renderWalletRow = React.useCallback(
+    (wallet: WalletItem) => {
+      const typeLabel = getWalletTypeLabel(wallet.type);
+      const maskedAccount = maskAccountNumber(wallet.accountNumber);
+      const liveIcon =
+        liveIconMap.get(wallet.icon ?? '') ??
+        liveIconMap.get(wallet.linkedAppPackage ?? '') ??
+        wallet.iconBase64;
+
+      return (
+        <>
+          <PaymentSourceIcon
+            type={wallet.type}
+            iconKey={wallet.icon || wallet.linkedAppPackage}
+            iconBase64={liveIcon}
+            brandColor={wallet.color}
+            size={44}
+          />
+          <View className="flex-1 min-w-0 ml-3.5">
+            <View className="flex-row items-center gap-x-2">
+              <Text className="text-sm font-bold text-text-main flex-shrink" numberOfLines={1}>
+                {wallet.name}
+              </Text>
+              {wallet.isDefault ? (
+                <View className="rounded-full bg-orange-50 border border-orange-200/80 px-2 py-0.5">
+                  <Text className="text-[10px] font-bold text-brand">
+                    {t('profile.mainBadge')}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Text className="text-xs text-text-muted font-sans mt-0.5" numberOfLines={1}>
+              {maskedAccount ? `${typeLabel} • ${maskedAccount}` : typeLabel}
+            </Text>
+          </View>
+          <View className="flex-row items-center shrink-0 ml-3 gap-x-1.5">
+            <Text
+              className={`text-[15px] font-extrabold ${
+                wallet.isDefault ? 'text-brand' : 'text-text-main'
+              }`}
+              style={{ fontVariant: ['tabular-nums'] }}
+              numberOfLines={1}
+            >
+              {formatBalance(wallet.balance)}
+            </Text>
+            {wallets.length > 1 ? <GripVertical size={16} color="#CBD5E1" /> : null}
+          </View>
+        </>
+      );
+    },
+    [getWalletTypeLabel, formatBalance, t, wallets.length, liveIconMap],
+  );
 
   const onRefresh = React.useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const [res] = await Promise.all([
+      const [res, apps] = await Promise.all([
         userService.getProfile(),
+        getInstalledBankingApps().catch(() => null),
         loadSettings(),
       ]);
+      if (apps) {
+        setInstalledBankApps(apps);
+      }
       if (res?.data) {
         const localAvatar = await getItem(STORAGE_KEYS.AVATAR);
         updateUser({
@@ -198,30 +675,23 @@ export default function ProfileScreen() {
           isGoogleLinked: res.data.isGoogleLinked,
           companionDays: res.data.companionDays,
         });
-        if (res.data.settings?.currency) {
-          setCurrentCurrency(res.data.settings.currency);
-          await setItem(STORAGE_KEYS.CURRENCY, res.data.settings.currency);
-        }
       }
     } catch {
       // ignore
     } finally {
       setIsRefreshing(false);
     }
-  }, [updateUser, user, setCurrentCurrency, loadSettings]);
+  }, [updateUser, user, loadSettings]);
 
-  const fullName = user?.fullName || t('profile.defaultUserName');
+  const fullName = user?.fullName || (isAuthenticated ? t('profile.defaultUserName') : '');
   const email = user?.email || '';
-  const firstName = fullName.split(' ').pop() || t('profile.defaultFirstName');
+  const firstName = fullName.split(' ').pop() || (isAuthenticated ? t('profile.defaultFirstName') : '');
 
   useEffect(() => {
-
-
     if (!isSettingsLoaded) {
       loadSettings();
     }
 
-    // Lấy thông tin người dùng mới nhất từ server
     userService.getProfile().then(async (res) => {
       if (res?.data) {
         const localAvatar = await getItem(STORAGE_KEYS.AVATAR);
@@ -232,264 +702,23 @@ export default function ProfileScreen() {
           isGoogleLinked: res.data.isGoogleLinked,
           companionDays: res.data.companionDays,
         });
-        // Chỉ load dữ liệu currency từ BE, tuyệt đối không đọc Language hay Push notification từ BE
-        if (res.data.settings?.currency) {
-          setCurrentCurrency(res.data.settings.currency);
-          await setItem(STORAGE_KEYS.CURRENCY, res.data.settings.currency);
-        }
       }
     }).catch(() => {})
       .finally(() => {
         setIsProfileLoading(false);
       });
-  }, [updateUser, user, isSettingsLoaded, loadSettings, setCurrentCurrency]);
+  }, [updateUser, user, isSettingsLoaded, loadSettings]);
 
-  const handleToggleBiometric = async (value: boolean) => {
-    if (!isBiometricSupported) {
-      return;
-    }
-
-    if (value) {
-      const res = await LocalAuthentication.authenticateAsync({
-        promptMessage: t('profile.biometricPrompt'),
-        fallbackLabel: t('common.cancel'),
-      });
-
-      if (res.success) {
-        setFaceIdEnabled(true);
-        await setItem(STORAGE_KEYS.BIOMETRIC_ENABLED, 'true');
-        showToast({
-          type: 'success',
-          title: t('common.success'),
-          message: t('profile.biometricEnabledSuccess'),
-        });
-      }
-    } else {
-      setFaceIdEnabled(false);
-      await setItem(STORAGE_KEYS.BIOMETRIC_ENABLED, 'false');
-      showToast({
-        type: 'info',
-        title: t('common.notice'),
-        message: t('profile.biometricDisabledNotice'),
-      });
-    }
-  };
-
-  const handleConfirmLinkGoogle = async () => {
-    setIsUpdatingGoogleLink(true);
-    try {
-      if (!googleAuthService.isAvailable()) {
-        showToast({
-          type: 'info',
-          title: 'Google Sign-In',
-          message: t('common.googleNativeUnavailable'),
-        });
-        setIsGoogleLinkModalVisible(false);
-        return;
-      }
-
-      const { idToken } = await googleAuthService.signIn();
-      const res = await userService.linkGoogle({ idToken });
-
-      updateUser({ isGoogleLinked: res.data?.isGoogleLinked ?? true });
-      setIsGoogleLinkModalVisible(false);
-      showToast({
-        type: 'success',
-        title: t('common.success'),
-        message: t('profile.googleLinkSuccess'),
-      });
-    } catch (err: any) {
-      if (
-        err?.code === 'SIGN_IN_CANCELLED' ||
-        err?.code === '13' ||
-        err?.message?.includes('cancelled') ||
-        err?.message?.includes('CANCELED')
-      ) {
-        setIsGoogleLinkModalVisible(false);
-        return;
-      }
-
-      if (err?.message?.includes('GOOGLE_NATIVE_UNAVAILABLE')) {
-        showToast({
-          type: 'info',
-          title: 'Google Sign-In',
-          message: t('common.googleNativeUnavailable'),
-        });
-        setIsGoogleLinkModalVisible(false);
-        return;
-      }
-
-      const errMsg =
-        err?.response?.data?.message ||
-        err?.message ||
-        t('profile.googleLinkFailed');
-      showToast({
-        type: 'error',
-        title: t('common.error'),
-        message: errMsg,
-      });
-    } finally {
-      setIsUpdatingGoogleLink(false);
-    }
-  };
-
-  const handleTogglePushNotification = async (value: boolean) => {
-    if (value) {
-      if (Platform.OS === 'web') {
-        await setPushNotificationEnabled(true);
-        showToast({
-          type: 'success',
-          title: t('common.success'),
-          message: t('profile.pushNotificationEnabledSuccess'),
-        });
-        return;
-      }
-
-      const granted = await requestPushPermissions();
-      if (granted) {
-        await setPushNotificationEnabled(true);
-        showToast({
-          type: 'success',
-          title: t('common.success'),
-          message: t('profile.pushNotificationEnabledSuccess'),
-        });
-      } else {
-        await setPushNotificationEnabled(false);
-        showToast({
-          type: 'info',
-          title: t('common.notice'),
-          message: t('profile.pushNotificationDisabledNotice'),
-        });
-      }
-    } else {
-      await setPushNotificationEnabled(false);
-      showToast({
-        type: 'info',
-        title: t('common.notice'),
-        message: t('profile.pushNotificationOffNotice'),
-      });
-    }
-  };
-
-  const handleToggleReminder = async (value: boolean) => {
-    if (value && !pushNotificationEnabled) {
-      showToast({
-        type: 'info',
-        title: t('common.notice'),
-        message: t('profile.reminderNeedsPushNotice'),
-      });
-      return;
-    }
-
-    await setReminder(value);
-    if (value) {
-      setIsReminderModalVisible(true);
-    } else {
-      showToast({
-        type: 'info',
-        title: t('common.notice'),
-        message: t('profile.reminderDisabledNotice'),
-      });
-    }
-  };
-
-  const handleSelectReminderTime = async (time: string) => {
-    await setReminder(true, time);
-    setIsReminderModalVisible(false);
-    showToast({
-      type: 'success',
-      title: t('common.success'),
-      message: t('profile.reminderTimeSetSuccess', { time }),
-    });
-  };
-
-  const handleCreateWallet = async () => {
-    if (!newWalletName.trim()) {
-      showToast({
-        type: 'error',
-        title: t('common.notice'),
-        message: t('profile.enterSourceNameNotice'),
-      });
-      return;
-    }
-    const balanceNum = parseFloat(newWalletBalance.replace(/[^0-9]/g, '')) || 0;
-    const newSource: WalletItem = {
-      id: Date.now().toString(),
-      name: newWalletName.trim(),
-      type: newWalletType,
-      balance: balanceNum,
-    };
-    await setWallets([newSource, ...wallets]);
-    setNewWalletName('');
-    setNewWalletBalance('');
-    setIsAddWalletModalVisible(false);
-    showToast({
-      type: 'success',
-      title: t('common.success'),
-      message: t('profile.addSourceSuccess'),
-    });
-  };
-
-  const formatCurrency = (amount: number) => {
-    const curr = CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0];
-    try {
-      return new Intl.NumberFormat(curr.locale, {
-        style: 'currency',
-        currency: curr.code,
-        maximumFractionDigits: curr.code === 'VND' || curr.code === 'JPY' || curr.code === 'KRW' ? 0 : 2,
-      }).format(amount);
-    } catch {
-      return `${new Intl.NumberFormat('vi-VN').format(amount)} ${curr.symbol}`;
-    }
-  };
-
-  const handleSelectCurrency = async (curr: CurrencyOption) => {
-    await setCurrentCurrency(curr.code);
-    setIsCurrencyModalVisible(false);
-
-    // Đồng bộ lên server chỉ trường currency (PATCH)
-    userService.updateSettings({ currency: curr.code }).catch((err) => {
-      console.warn('[Profile] Failed to sync currency setting to server:', err);
-    });
-
-    showToast({
-      type: 'success',
-      title: t('profile.currencyChangedTitle'),
-      message: t('profile.currencyChangedMessage', {
-        name: `${t(curr.name)} (${curr.code} - ${curr.symbol})`,
-      }),
-    });
-  };
-
-  const handleSubmitFeedback = () => {
-    if (!feedbackContent.trim()) {
-      showToast({
-        type: 'error',
-        title: t('common.notice'),
-        message: t('profile.feedbackEmptyNotice'),
-      });
-      return;
-    }
-    setIsSubmittingFeedback(true);
-    setTimeout(() => {
-      setIsSubmittingFeedback(false);
-      setIsFeedbackModalVisible(false);
-      setFeedbackTitle('');
-      setFeedbackContent('');
-      showToast({
-        type: 'success',
-        title: t('common.success'),
-        message: t('profile.feedbackSubmittedSuccess'),
-      });
-    }, 400);
-  };
-  const activeCurrencyObj =
-    CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0];
   const handleLogout = () => {
     setIsLogoutModalVisible(true);
   };
 
   const handleConfirmLogout = async () => {
+    if (!isAuthenticated) {
+      setIsLogoutModalVisible(false);
+      router.push('/(auth)/login?redirect=/(tabs)/profile' as any);
+      return;
+    }
     setIsLoggingOut(true);
     try {
       const refreshToken = await getItem(STORAGE_KEYS.REFRESH_TOKEN);
@@ -497,7 +726,6 @@ export default function ProfileScreen() {
         await authService.logout(refreshToken);
       }
     } catch {
-      // Vẫn logout ở client ngay cả khi gọi API thất bại
     } finally {
       await logout();
       setIsLoggingOut(false);
@@ -513,261 +741,316 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background-warm font-sans">
       <ScrollView
+        ref={scrollViewRef}
         contentContainerStyle={{ flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
         className="px-5 pt-3 pb-12"
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#F15C22" colors={["#F15C22"]} />}
       >
-        {/* Top bar */}
-        <View className="flex-row items-center justify-between mb-5">
+        {/* Top bar - Greeting */}
+        <View className="flex-row items-center justify-between mb-6">
           <View>
-            <Text className="text-lg font-extrabold text-text-main">
-              {t('profile.greeting', { name: firstName })}
-            </Text>
-            <Text className="mt-0.5 text-xs text-text-muted font-medium">
-              {t('profile.subtitle')}
-            </Text>
-          </View>
-
-          <View className="flex-row items-center gap-x-2.5">
-            <TouchableOpacity className="h-10 w-10 items-center justify-center rounded-full bg-white border border-gray-100 shadow-sm">
-              <Bell size={18} color="#1F2937" />
-            </TouchableOpacity>
-            <View className="h-10 w-10 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
-              {isImageUri(user?.avatarUrl) ? (
-                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 40, height: 40, borderRadius: 20 }} resizeMode="cover" />
-              ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
-                <Text className="text-xl">{user.avatarUrl}</Text>
-              ) : (
-                <Image source={MIU_MIU_IMAGE} style={{ width: 32, height: 32 }} resizeMode="contain" />
-              )}
-            </View>
-          </View>
-        </View>
-
-        {/* Profile Card */}
-        <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm flex-row items-center mb-6">
-          <View className="h-16 w-16 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-3.5">
-            {isImageUri(user?.avatarUrl) ? (
-              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 64, height: 64, borderRadius: 32 }} resizeMode="cover" />
-            ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
-              <Text className="text-3xl">{user.avatarUrl}</Text>
+            {isAuthenticated ? (
+              <>
+                <Text className="text-xl font-extrabold text-text-main">
+                  {t('profile.greeting', { name: firstName })}
+                </Text>
+                <Text className="mt-1 text-sm text-text-muted font-medium">
+                  {t('profile.subtitle')}
+                </Text>
+              </>
             ) : (
-              <Image source={MIU_MIU_IMAGE} style={{ width: 50, height: 50 }} resizeMode="contain" />
+              <Text className="text-xl font-extrabold text-text-main">
+                {t('tabs.guestModeTitle')}
+              </Text>
             )}
           </View>
 
-          <View className="flex-1">
-            <Text className="text-base font-bold text-text-main">{fullName}</Text>
-            <Text className="text-xs text-text-muted mt-0.5 font-sans">{email}</Text>
+          {/* Avatar in top bar */}
+          <View className="h-12 w-12 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
+            {isImageUri(user?.avatarUrl) ? (
+              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 48, height: 48, borderRadius: 24 }} resizeMode="cover" />
+            ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
+              <Text className="text-2xl">{user.avatarUrl}</Text>
+            ) : (
+              <Image source={MIU_MIU_IMAGE} style={{ width: 40, height: 40 }} resizeMode="contain" />
+            )}
           </View>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => router.push('/edit-profile' as any)}
-            className="h-9 w-9 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
-          >
-            <Pencil size={16} color="#6B7280" />
-          </TouchableOpacity>
         </View>
 
-        {/* Section: Nguồn tiền */}
-        <View className="mb-6">
-          <View className="flex-row items-center justify-between mb-3 px-1">
-            <View className="flex-row items-center gap-x-2">
-              <View className="h-6 w-6 items-center justify-center rounded-md bg-orange-100">
-                <Wallet size={14} color="#F15C22" />
-              </View>
-              <Text className="text-sm font-bold text-text-main">
-                {t('profile.walletsSection')}
+        {/* Profile Card - Only for authenticated */}
+        {isAuthenticated && (
+          <View className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm flex-row items-center mb-6">
+            <View className="h-20 w-20 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-4">
+              {isImageUri(user?.avatarUrl) ? (
+                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 80, height: 80, borderRadius: 40 }} resizeMode="cover" />
+              ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
+                <Text className="text-4xl">{user.avatarUrl}</Text>
+              ) : (
+                <Image source={MIU_MIU_IMAGE} style={{ width: 60, height: 60 }} resizeMode="contain" />
+              )}
+            </View>
+
+            <View className="flex-1">
+              <Text className="text-lg font-bold text-text-main">{fullName}</Text>
+              <Text className="text-sm text-text-muted mt-1 font-sans">{email}</Text>
+              <Text className="mt-2 text-xs text-text-muted font-sans">
+                {t('profile.companionWithMiuMiu', { days: user?.companionDays || 142 })}
               </Text>
             </View>
 
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => setIsAddWalletModalVisible(true)}
-              className="flex-row items-center gap-x-1 rounded-full bg-orange-50 border border-orange-200/80 px-3 py-1"
+              onPress={() => router.push('/edit-profile' as any)}
+              className="h-10 w-10 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
             >
-              <Plus size={13} color="#F15C22" />
-              <Text className="text-xs font-bold text-brand">{t('profile.addWallet')}</Text>
+              <ChevronRight size={20} color="#6B7280" />
             </TouchableOpacity>
           </View>
+        )}
 
-          {wallets.length === 0 ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setIsAddWalletModalVisible(true)}
-              className="bg-white rounded-3xl p-5 border border-dashed border-gray-200 items-center justify-center shadow-sm"
-            >
-              <View className="h-12 w-12 rounded-full bg-orange-50 items-center justify-center mb-2.5">
-                <Wallet size={22} color="#F15C22" />
+        {!isAuthenticated && (
+          <View className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm items-center mb-6">
+            <View className="h-24 w-24 rounded-full bg-amber-100 items-center justify-center border-2 border-amber-200 mb-4">
+              <Image source={MIU_MIU_IMAGE} style={{ width: 80, height: 80 }} resizeMode="contain" />
+            </View>
+            <Text className="text-lg font-bold text-text-main text-center mb-2">
+              {t('tabs.guestModeTitle')}
+            </Text>
+            <Text className="text-sm text-text-muted text-center mb-4 px-4">
+              {t('tabs.guestModeMessage')}
+            </Text>
+            <Button
+              title={t('tabs.guestLoginButton')}
+              onPress={handleLoginPress}
+              variant="primary"
+              className="w-auto min-w-[200px]"
+            />
+          </View>
+        )}
+
+        {/* Wallets / Sources of funds - authenticated only */}
+        {isAuthenticated && (
+          <View className="mb-6">
+            <View className="flex-row items-center justify-between mb-3 px-1">
+              <View className="flex-row items-center gap-x-2">
+                <View className="h-7 w-7 items-center justify-center rounded-lg bg-brand-light">
+                  <Wallet size={15} color="#F15C22" />
+                </View>
+                <Text className="text-sm font-bold text-text-main">
+                  {t('profile.walletsSection')}
+                </Text>
+                {wallets.length > 0 && (
+                  <View className="rounded-full bg-gray-100 px-2 py-0.5">
+                    <Text className="text-[11px] font-bold text-text-muted">
+                      {wallets.length}
+                    </Text>
+                  </View>
+                )}
               </View>
-              <Text className="text-sm font-bold text-text-main">
-                {t('profile.emptyWalletsTitle')}
-              </Text>
-              <Text className="text-xs text-text-muted mt-1 text-center font-sans">
-                {t('profile.emptyWalletsSub')}
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
-              {wallets.map((wallet) => (
-                <View
-                  key={wallet.id}
-                  className="w-40 bg-white rounded-2xl p-4 border border-gray-100 shadow-sm mr-3"
+              <Pressable
+                onPress={openAddWalletModal}
+                hitSlop={8}
+                className="flex-row items-center gap-x-1 rounded-full bg-brand-light px-3 py-1.5 active:opacity-80"
+              >
+                <Plus size={14} color="#F15C22" strokeWidth={2.5} />
+                <Text className="text-xs font-bold text-brand">{t('profile.addWallet')}</Text>
+              </Pressable>
+            </View>
+
+            <View className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+              {wallets.length === 0 ? (
+                <Pressable
+                  onPress={openAddWalletModal}
+                  className="items-center px-5 py-6 active:opacity-80"
                 >
-                  <View className="flex-row items-center justify-between mb-3">
-                    {wallet.type === 'bank' && <CreditCard size={18} color="#92400E" />}
-                    {wallet.type === 'wallet' && <QrCode size={18} color="#BE185D" />}
-                    {wallet.type === 'cash' && (
-                      <View className="h-5 w-5 items-center justify-center rounded-md bg-emerald-100">
-                        <Text className="text-xs">💵</Text>
-                      </View>
-                    )}
-                    <View className="rounded-full bg-orange-50 px-2 py-0.5">
-                      <Text className="text-[10px] font-bold text-brand">
-                        {wallet.type === 'bank'
-                          ? t('profile.typeBank')
-                          : wallet.type === 'wallet'
-                            ? t('profile.typeWallet')
-                            : t('profile.typeCash')}
+                  <View className="h-12 w-12 rounded-2xl bg-brand-light items-center justify-center mb-3">
+                    <Wallet size={22} color="#F15C22" />
+                  </View>
+                  <Text className="text-sm font-bold text-text-main">{t('profile.emptyWalletsTitle')}</Text>
+                  <Text className="text-xs text-text-muted mt-1 text-center font-sans px-4">
+                    {t('profile.emptyWalletsSub')}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View>
+                  <View className="flex-row items-center justify-between bg-[#FFF9F5] px-4 py-3 border-b border-orange-100/70">
+                    <Text className="text-xs font-semibold text-text-muted">
+                      {t('profile.totalBalance')}
+                    </Text>
+                    <Text
+                      className="text-base font-extrabold text-brand"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      numberOfLines={1}
+                    >
+                      {formatBalance(totalWalletBalance)}
+                    </Text>
+                  </View>
+
+                  <DraggableSortableList
+                    items={wallets}
+                    rowHeight={72}
+                    renderContent={renderWalletRow}
+                    onPressItem={openEditWalletModal}
+                    onDragStateChange={handleWalletDragStateChange}
+                    onReorder={handleReorderWallets}
+                  />
+
+                  {wallets.length > 1 && (
+                    <View className="bg-gray-50/70 px-4 py-2 border-t border-gray-100">
+                      <Text className="text-[11px] text-text-muted text-center font-sans">
+                        {t('profile.dragReorderHint')}
                       </Text>
                     </View>
-                  </View>
-                  <Text
-                    numberOfLines={1}
-                    className="text-xs text-text-muted font-medium font-sans"
-                  >
-                    {wallet.name}
-                  </Text>
-                  <Text numberOfLines={1} className="mt-1 text-sm font-extrabold text-text-main">
-                    {formatCurrency(wallet.balance)}
-                  </Text>
+                  )}
                 </View>
-              ))}
-            </ScrollView>
-          )}
-        </View>
-
-        {/* Section: Cài đặt & Bảo mật */}
-        <View className="mb-6">
-          <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
-            <Sliders size={16} color="#F15C22" />
-            <Text className="text-sm font-bold text-text-main">
-              {t('profile.securitySection')}
-            </Text>
+              )}
+            </View>
           </View>
+        )}
 
-          <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
-            {/* Quyền Push Notification */}
-            <SettingRow
-              icon={<BellRing size={20} color="#F97316" />}
-              iconBgColor="bg-orange-50"
-              title={t('profile.pushNotification')}
-              subtitle={t('profile.pushNotificationSub')}
-              rightElement={
-                <AnimatedSwitch
-                  value={pushNotificationEnabled}
-                  onValueChange={handleTogglePushNotification}
-                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                  thumbColor="#FFFFFF"
-                />
-              }
-            />
-            <View className="h-px bg-gray-100 my-1" />
+        {/* Common Section - Financial Tools */}
+        {isAuthenticated && (
+          <View className="mb-6">
+            <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
+              <View className="h-6 w-6 items-center justify-center rounded-md bg-blue-100">
+                <Plus size={14} color="#3B82F6" />
+              </View>
+              <Text className="text-sm font-bold text-text-main">
+                {t('profile.commonSection')}
+              </Text>
+            </View>
 
-            {/* Khóa Face ID / Vân tay */}
-            <View style={{ opacity: isBiometricSupported ? 1 : 0.55 }}>
+            <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
               <SettingRow
-                icon={<Fingerprint size={20} color={isBiometricSupported ? '#8B5CF6' : '#9CA3AF'} />}
-                iconBgColor={isBiometricSupported ? 'bg-purple-50' : 'bg-gray-100'}
-                title={t('profile.biometric')}
-                subtitle={
-                  isBiometricSupported
-                    ? t('profile.biometricSub')
-                    : t('profile.biometricUnsupported')
+                icon={
+                  <GradientIconBadge colors={['#38BDF8', '#0284C7']} size={42}>
+                    <Clock size={20} color="#FFFFFF" strokeWidth={2.2} />
+                  </GradientIconBadge>
                 }
+                iconBgColor="bg-transparent"
+                title={t('profile.recurringTransactionsTitle')}
+                subtitle={t('profile.recurringTransactionsSub')}
+                onPress={() => router.push('/recurring-transactions' as any)}
+              />
+              <View className="h-px bg-gray-100 my-1" />
+
+              <SettingRow
+                icon={
+                  <GradientIconBadge colors={['#C084FC', '#7C3AED']} size={42}>
+                    <Layers size={20} color="#FFFFFF" strokeWidth={2.2} />
+                  </GradientIconBadge>
+                }
+                iconBgColor="bg-transparent"
+                title={t('profile.categoriesTitle')}
+                subtitle={t('profile.categoriesSub')}
+                onPress={() => router.push('/categories' as any)}
+              />
+            </View>
+          </View>
+        )}
+
+        {/* Settings & Security - authenticated only */}
+        {isAuthenticated && (
+          <View className="mb-6">
+            <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
+              <Fingerprint size={16} color="#F15C22" />
+              <Text className="text-sm font-bold text-text-main">
+                {t('profile.securitySection')}
+              </Text>
+            </View>
+
+            <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
+              <SettingRow
+                icon={
+                  <GradientIconBadge colors={['#FF8547', '#E14710']} size={42}>
+                    <BellRing size={20} color="#FFFFFF" strokeWidth={2.2} />
+                  </GradientIconBadge>
+                }
+                iconBgColor="bg-transparent"
+                title={t('profile.pushNotification')}
+                subtitle={t('profile.pushNotificationSub')}
                 rightElement={
                   <AnimatedSwitch
-                    value={isBiometricSupported && faceIdEnabled}
-                    onValueChange={handleToggleBiometric}
-                    disabled={!isBiometricSupported}
+                    value={pushNotificationEnabled}
+                    onValueChange={handleTogglePushNotification}
                     trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
                     thumbColor="#FFFFFF"
                   />
                 }
               />
-            </View>
-            <View className="h-px bg-gray-100 my-1" />
+              <View className="h-px bg-gray-100 my-1" />
 
-            {/* Liên kết tài khoản Google: Ẩn hoàn toàn khi đã liên kết xong */}
-            {!isGoogleLinked && (
-              <>
+              <View style={{ opacity: isBiometricSupported ? 1 : 0.55 }}>
                 <SettingRow
-                  icon={<GoogleIcon size={20} />}
-                  iconBgColor="bg-red-50"
-                  title={t('profile.googleAccount')}
-                  subtitle={t('profile.googleAccountUnlinked')}
-                  onPress={() => setIsGoogleLinkModalVisible(true)}
-                  rightElement={
-                    <TouchableOpacity
-                      activeOpacity={0.7}
-                      onPress={() => setIsGoogleLinkModalVisible(true)}
-                      className="bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-full"
+                  icon={
+                    <GradientIconBadge
+                      colors={isBiometricSupported ? ['#A78BFA', '#6D28D9'] : ['#9CA3AF', '#6B7280']}
+                      size={42}
                     >
-                      <Text className="text-xs font-bold text-brand">
-                        {t('profile.linkGoogleNow')}
-                      </Text>
-                    </TouchableOpacity>
+                      <Fingerprint size={20} color="#FFFFFF" strokeWidth={2.2} />
+                    </GradientIconBadge>
+                  }
+                  iconBgColor="bg-transparent"
+                  title={t('profile.biometric')}
+                  subtitle={isBiometricSupported ? t('profile.biometricSub') : t('profile.biometricUnsupported')}
+                  rightElement={
+                    <AnimatedSwitch
+                      value={isBiometricSupported && faceIdEnabled}
+                      onValueChange={handleToggleBiometric}
+                      disabled={!isBiometricSupported}
+                      trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                      thumbColor="#FFFFFF"
+                    />
                   }
                 />
-                <View className="h-px bg-gray-100 my-1" />
-              </>
+              </View>
+              <View className="h-px bg-gray-100 my-1" />
+
+              <SettingRow
+                icon={
+                  <GradientIconBadge colors={['#34D399', '#059669']} size={42}>
+                    <CreditCard size={20} color="#FFFFFF" strokeWidth={2.2} />
+                  </GradientIconBadge>
+                }
+                iconBgColor="bg-transparent"
+                title={t('profile.currency')}
+                subtitle={`${t((CURRENCIES.find((c) => c.code === currentCurrency) || CURRENCIES[0]).name)} (${currentCurrency})`}
+                onPress={() => openModal(setIsCurrencyModalVisible)}
+              />
+              <View className="h-px bg-gray-100 my-1" />
+
+              <SettingRow
+                icon={
+                  <GradientIconBadge colors={['#818CF8', '#4F46E5']} size={42}>
+                    <Globe size={20} color="#FFFFFF" strokeWidth={2.2} />
+                  </GradientIconBadge>
+                }
+                iconBgColor="bg-transparent"
+                title={t('profile.language')}
+                subtitle={i18n.language === 'vi' ? t('profile.languageVi') : t('profile.languageEn')}
+                onPress={() => openModal(setIsLanguageModalVisible)}
+              />
+              <View className="h-px bg-gray-100 my-1" />
+
+              {!user?.isGoogleLinked && (
+              <SettingRow
+                icon={
+                  <GradientIconBadge colors={['#FB923C', '#EA580C']} size={42}>
+                    <Globe size={20} color="#FFFFFF" strokeWidth={2.2} />
+                  </GradientIconBadge>
+                }
+                iconBgColor="bg-transparent"
+                title={t('profile.googleAccount')}
+                subtitle={t('profile.googleAccountUnlinked')}
+                onPress={() => openModal(setIsGoogleLinkModalVisible)}
+              />
             )}
-
-            <SettingRow
-              icon={<Bell size={20} color="#3B82F6" />}
-              iconBgColor="bg-blue-50"
-              title={t('profile.reminder')}
-              subtitle={
-                pushNotificationEnabled
-                  ? t('profile.reminderSub', { time: reminderTime })
-                  : t('profile.reminderNeedsPushNotice')
-              }
-              onPress={() => {
-                if (reminderEnabled) setIsReminderModalVisible(true);
-              }}
-              rightElement={
-                <AnimatedSwitch
-                  value={reminderEnabled}
-                  onValueChange={handleToggleReminder}
-                  disabled={!pushNotificationEnabled}
-                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                  thumbColor="#FFFFFF"
-                />
-              }
-            />
-            <View className="h-px bg-gray-100 my-1" />
-
-            <SettingRow
-              icon={<Coins size={20} color="#E11D48" />}
-              iconBgColor="bg-rose-50"
-              title={t('profile.currency')}
-              subtitle={t('profile.currencySub')}
-              rightElement={
-                <View className="flex-row items-center">
-                  <Text className="text-xs font-semibold text-text-muted mr-1.5 font-sans">
-                    {activeCurrencyObj.flag} {activeCurrencyObj.code} ({activeCurrencyObj.symbol})
-                  </Text>
-                  <ChevronRight size={16} color="#9CA3AF" />
-                </View>
-              }
-              onPress={() => setIsCurrencyModalVisible(true)}
-            />
+            </View>
           </View>
-        </View>
+        )}
 
-        {/* Section: Hỗ trợ & Thông tin */}
+        {/* Support Section */}
         <View className="mb-6">
           <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
             <HelpCircle size={16} color="#F15C22" />
@@ -778,17 +1061,25 @@ export default function ProfileScreen() {
 
           <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
             <SettingRow
-              icon={<MessageSquare size={20} color="#F59E0B" />}
-              iconBgColor="bg-amber-50"
+              icon={
+                <GradientIconBadge colors={['#FBBF24', '#D97706']} size={42}>
+                  <MessageSquare size={20} color="#FFFFFF" strokeWidth={2.2} />
+                </GradientIconBadge>
+              }
+              iconBgColor="bg-transparent"
               title={t('profile.feedback')}
               subtitle={t('profile.feedbackSub')}
-              onPress={() => setIsFeedbackModalVisible(true)}
+              onPress={() => router.push('/feedback' as any)}
             />
             <View className="h-px bg-gray-100 my-1" />
 
             <SettingRow
-              icon={<Heart size={20} color="#EC4899" />}
-              iconBgColor="bg-pink-50"
+              icon={
+                <GradientIconBadge colors={['#F472B6', '#DB2777']} size={42}>
+                  <Heart size={20} color="#FFFFFF" strokeWidth={2.2} />
+                </GradientIconBadge>
+              }
+              iconBgColor="bg-transparent"
               title={t('profile.about')}
               subtitle={t('profile.aboutSub')}
               onPress={() => router.push('/about' as any)}
@@ -796,21 +1087,23 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* Đăng xuất button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleLogout}
-          disabled={isLoggingOut}
-          className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-4"
-        >
-          <LogOut size={18} color="#EF4444" />
-          <Text className="text-base font-bold text-red-500">
-            {isLoggingOut ? '...' : t('profile.logoutButton')}
-          </Text>
-        </TouchableOpacity>
+        {/* Authenticated: Logout button | Guest: Login button already shown above */}
+        {isAuthenticated && (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleLogout}
+            disabled={isLoggingOut}
+            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-16"
+          >
+            <LogOut size={18} color="#EF4444" />
+            <Text className="text-base font-bold text-red-500">
+              {isLoggingOut ? '...' : t('profile.logoutButton')}
+            </Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
-      {/* Modal Xác nhận Đăng xuất */}
+      {/* Logout Confirmation Modal */}
       <Modal
         visible={isLogoutModalVisible}
         transparent
@@ -860,143 +1153,297 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
-      {/* Modal Thêm Nguồn Tiền Mới */}
+
+      {/* Login Modal for Guest */}
+      <LoginRequiredModal
+        visible={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        redirect="/(tabs)/profile"
+        title={t('tabs.guestModeTitle')}
+        message={t('tabs.guestModeMessage')}
+      />
+
+      {/* Add Source Modal - Cash fixed first + dynamically detected banks/e-wallets */}
       <Modal
         visible={isAddWalletModalVisible}
         transparent
-        animationType="fade"
+        animationType="slide"
         onRequestClose={() => setIsAddWalletModalVisible(false)}
       >
-        <View className="flex-1 justify-end bg-black/40">
-          <TouchableOpacity
+        <KeyboardAvoidingView
+          behavior="padding"
+          className="flex-1 justify-end bg-black/50"
+        >
+          <Pressable
             className="flex-1"
-            activeOpacity={1}
             onPress={() => setIsAddWalletModalVisible(false)}
           />
-          <View className="bg-white rounded-t-3xl px-6 pt-5 pb-8 shadow-2xl">
-            <View className="flex-row items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <Text className="text-lg font-bold text-text-main">
-                {t('profile.modalAddSourceTitle')}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setIsAddWalletModalVisible(false)}
-                className="p-1"
-              >
-                <X size={20} color="#6B7280" />
-              </TouchableOpacity>
+          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-8 shadow-2xl max-h-[85%]">
+            <View className="mb-4 items-center">
+              <View className="h-1 w-12 rounded-full bg-gray-200" />
             </View>
-
-            {/* Chọn loại nguồn tiền */}
-            <Text className="text-xs font-semibold text-text-muted mb-2 font-sans">
-              {t('profile.sourceTypeLabel')}
+            <Text className="text-lg font-extrabold text-text-main text-center mb-4">
+              {t('profile.modalAddSourceTitle')}
             </Text>
-            <View className="flex-row gap-2 mb-4">
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setNewWalletType('bank')}
-                className={`flex-1 flex-row items-center justify-center py-2.5 rounded-xl border ${
-                  newWalletType === 'bank'
-                    ? 'border-brand bg-orange-50'
-                    : 'border-gray-200 bg-white'
-                }`}
-              >
-                <CreditCard size={15} color={newWalletType === 'bank' ? '#F15C22' : '#6B7280'} />
-                <Text
-                  className={`ml-1.5 text-xs font-bold ${
-                    newWalletType === 'bank' ? 'text-brand' : 'text-text-main'
-                  }`}
-                >
-                  {t('profile.typeBank')}
-                </Text>
-              </TouchableOpacity>
 
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setNewWalletType('wallet')}
-                className={`flex-1 flex-row items-center justify-center py-2.5 rounded-xl border ${
-                  newWalletType === 'wallet'
-                    ? 'border-brand bg-orange-50'
-                    : 'border-gray-200 bg-white'
-                }`}
-              >
-                <QrCode size={15} color={newWalletType === 'wallet' ? '#F15C22' : '#6B7280'} />
-                <Text
-                  className={`ml-1.5 text-xs font-bold ${
-                    newWalletType === 'wallet' ? 'text-brand' : 'text-text-main'
-                  }`}
-                >
-                  {t('profile.typeWallet')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setNewWalletType('cash')}
-                className={`flex-1 flex-row items-center justify-center py-2.5 rounded-xl border ${
-                  newWalletType === 'cash'
-                    ? 'border-brand bg-orange-50'
-                    : 'border-gray-200 bg-white'
-                }`}
-              >
-                <Text className="text-sm">💵</Text>
-                <Text
-                  className={`ml-1 text-xs font-bold ${
-                    newWalletType === 'cash' ? 'text-brand' : 'text-text-main'
-                  }`}
-                >
-                  {t('profile.typeCash')}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Nhập tên nguồn tiền */}
-            <Text className="text-xs font-semibold text-text-muted mb-1.5 font-sans">
-              {t('profile.sourceNameLabel')}
-            </Text>
-            <View className="h-12 w-full rounded-2xl bg-gray-50 border border-gray-200 px-4 justify-center mb-4">
-              <TextInput
-                value={newWalletName}
-                onChangeText={setNewWalletName}
-                placeholder={t('profile.sourceNamePlaceholder')}
-                placeholderTextColor="#9CA3AF"
-                className="text-sm text-text-main font-sans"
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              nestedScrollEnabled
+            >
+              <Dropdown
+                label={t('profile.moneySourceLabel')}
+                placeholder={
+                  !isDetectingApps && moneySourceOptions.length === 0
+                    ? t('profile.allSourcesAdded')
+                    : t('profile.selectMoneySource')
+                }
+                value={selectedBankApp?.key || selectedMoneySource}
+                options={moneySourceOptions}
+                disabled={!isDetectingApps && moneySourceOptions.length === 0}
+                onChange={(value) => {
+                  if (value === 'cash') {
+                    setSelectedMoneySource('cash');
+                    setSelectedBankApp(null);
+                    return;
+                  }
+                  const app = installedBankApps.find((a) => a.key === value);
+                  if (app) {
+                    setSelectedMoneySource(app.category);
+                    setSelectedBankApp(app);
+                  }
+                }}
+                required
+                className="mb-2"
               />
-            </View>
 
-            {/* Nhập số dư ban đầu */}
-            <Text className="text-xs font-semibold text-text-muted mb-1.5 font-sans">
-              {t('profile.initialBalanceLabel')}
-            </Text>
-            <View className="h-12 w-full rounded-2xl bg-gray-50 border border-gray-200 px-4 justify-center mb-6">
-              <TextInput
+              <View className="flex-row items-center gap-x-2 mb-4">
+                {isDetectingApps && <ActivityIndicator size="small" color="#F15C22" />}
+                <Text className="text-xs text-text-muted font-sans flex-1">
+                  {isDetectingApps
+                    ? t('profile.loadingInstalledApps')
+                    : moneySourceOptions.length === 0
+                      ? t('profile.allSourcesAdded')
+                      : t('profile.detectedAppsHint')}
+                </Text>
+              </View>
+
+              {(selectedMoneySource === 'bank' || selectedMoneySource === 'wallet') && (
+                <>
+                  <Input
+                    label={t('profile.accountNumberLabel')}
+                    placeholder={t('profile.accountNumberPlaceholder')}
+                    value={newWalletAccountNumber}
+                    onChangeText={setNewWalletAccountNumber}
+                    keyboardType="numeric"
+                    className="mb-1"
+                  />
+                  <Text className="text-xs text-text-muted mb-4 font-sans">
+                    {t('profile.accountNumberHelper')}
+                  </Text>
+                </>
+              )}
+
+              <Input
+                label={t('profile.initialBalanceLabel')}
+                placeholder={t('profile.initialBalancePlaceholder')}
+                keyboardType="numeric"
                 value={newWalletBalance}
                 onChangeText={setNewWalletBalance}
-                keyboardType="numeric"
-                placeholder={t('profile.initialBalancePlaceholder')}
-                placeholderTextColor="#9CA3AF"
-                className="text-sm text-text-main font-sans font-bold"
+                className="mb-4"
               />
+
+              <View className="flex-row items-center justify-between mb-6">
+                <Text className="text-sm font-bold text-text-main">{t('profile.setAsDefault')}</Text>
+                <AnimatedSwitch
+                  value={isDefaultSource}
+                  onValueChange={setIsDefaultSource}
+                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <Button
+                title={t('profile.confirmAddSource')}
+                onPress={handleCreateWallet}
+                disabled={!selectedMoneySource}
+                variant="primary"
+              />
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Edit / Delete Source Modal */}
+      <Modal
+        visible={Boolean(editingWallet)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditingWallet(null)}
+      >
+        <KeyboardAvoidingView
+          behavior="padding"
+          className="flex-1 justify-end bg-black/50"
+        >
+          <Pressable
+            className="flex-1"
+            onPress={() => setEditingWallet(null)}
+          />
+          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-8 shadow-2xl max-h-[85%]">
+            <View className="mb-4 items-center">
+              <View className="h-1 w-12 rounded-full bg-gray-200" />
+            </View>
+            <Text className="text-lg font-extrabold text-text-main text-center mb-4">
+              {t('profile.editSourceTitle')}
+            </Text>
+
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              {editingWallet && (
+                <View className="flex-row items-center gap-x-3 bg-[#FFF9F5] rounded-2xl p-3 border border-orange-100 mb-4">
+                  <PaymentSourceIcon
+                    type={editingWallet.type}
+                    iconKey={editingWallet.icon || editingWallet.linkedAppPackage}
+                    iconBase64={
+                      liveIconMap.get(editingWallet.icon ?? '') ??
+                      liveIconMap.get(editingWallet.linkedAppPackage ?? '') ??
+                      editingWallet.iconBase64
+                    }
+                    brandColor={editingWallet.color}
+                    size={40}
+                  />
+                  <Text className="text-sm font-bold text-text-main flex-1" numberOfLines={1}>
+                    {editingWallet.name}
+                  </Text>
+                </View>
+              )}
+
+              <Input
+                label={t('profile.sourceNameLabel')}
+                placeholder={t('profile.sourceNamePlaceholder')}
+                value={editWalletName}
+                onChangeText={setEditWalletName}
+                className="mb-4"
+              />
+
+              {editingWallet && editingWallet.type !== 'cash' && (
+                <Input
+                  label={t('profile.accountNumberLabel')}
+                  placeholder={t('profile.accountNumberPlaceholder')}
+                  value={editWalletAccountNumber}
+                  onChangeText={setEditWalletAccountNumber}
+                  keyboardType="numeric"
+                  className="mb-4"
+                />
+              )}
+
+              <Input
+                label={t('profile.initialBalanceLabel')}
+                placeholder={t('profile.initialBalancePlaceholder')}
+                keyboardType="numeric"
+                value={editWalletBalance}
+                onChangeText={setEditWalletBalance}
+                className="mb-4"
+              />
+
+              <View className="flex-row items-center justify-between mb-6">
+                <Text className="text-sm font-bold text-text-main">{t('profile.setAsDefault')}</Text>
+                <AnimatedSwitch
+                  value={editWalletIsDefault}
+                  onValueChange={setEditWalletIsDefault}
+                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              <Button
+                title={t('profile.saveProfileChanges')}
+                onPress={handleUpdateWallet}
+                variant="primary"
+                className="mb-3"
+              />
+
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={handleDeleteWalletConfirm}
+                className="h-12 flex-row items-center justify-center gap-x-2 rounded-2xl bg-red-50 border border-red-200/70"
+              >
+                <Trash2 size={16} color="#EF4444" />
+                <Text className="text-sm font-bold text-red-500">{t('profile.deleteSource')}</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Custom Polished Delete Source Confirmation Modal */}
+      <Modal
+        visible={Boolean(walletPendingDelete)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWalletPendingDelete(null)}
+      >
+        <View className="flex-1 items-center justify-center bg-black/55 px-6">
+          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
+            <View className="h-16 w-16 rounded-full bg-red-50 border-2 border-red-100 items-center justify-center mb-4">
+              <Trash2 size={28} color="#EF4444" strokeWidth={2.2} />
             </View>
 
-            {/* Nút lưu */}
-            <View className="flex-row gap-3">
+            <Text className="text-lg font-extrabold text-text-main text-center mb-1.5">
+              {t('profile.deleteSourceConfirmTitle')}
+            </Text>
+
+            <Text className="text-xs text-text-muted text-center font-sans leading-5 mb-4 px-2">
+              {t('profile.deleteSourceConfirmMessage')}
+            </Text>
+
+            {walletPendingDelete && (
+              <View className="w-full flex-row items-center gap-x-3 bg-[#FFF9F5] border border-orange-100 rounded-2xl p-3 mb-6">
+                <PaymentSourceIcon
+                  type={walletPendingDelete.type}
+                  iconKey={walletPendingDelete.icon || walletPendingDelete.linkedAppPackage}
+                  iconBase64={
+                    liveIconMap.get(walletPendingDelete.icon ?? '') ??
+                    liveIconMap.get(walletPendingDelete.linkedAppPackage ?? '') ??
+                    walletPendingDelete.iconBase64
+                  }
+                  brandColor={walletPendingDelete.color}
+                  size={40}
+                />
+                <View className="flex-1 min-w-0">
+                  <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
+                    {walletPendingDelete.name}
+                  </Text>
+                  <Text
+                    className="text-xs font-extrabold text-brand mt-0.5"
+                    style={{ fontVariant: ['tabular-nums'] }}
+                  >
+                    {formatBalance(walletPendingDelete.balance)}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            <View className="w-full flex-row gap-3">
               <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setIsAddWalletModalVisible(false)}
+                activeOpacity={0.75}
+                onPress={() => setWalletPendingDelete(null)}
                 className="flex-1 h-12 rounded-2xl bg-gray-100 items-center justify-center"
               >
-                <Text className="text-sm font-semibold text-text-main">
-                  {t('common.cancel')}
-                </Text>
+                <Text className="text-sm font-bold text-text-main">{t('common.cancel')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={handleCreateWallet}
-                className="flex-1 h-12 rounded-2xl bg-brand items-center justify-center shadow-sm"
+                onPress={handleConfirmDeleteWallet}
+                className="flex-1 h-12 rounded-2xl bg-red-500 items-center justify-center shadow-sm"
               >
                 <Text className="text-sm font-bold text-white">
-                  {t('profile.confirmAddSource')}
+                  {t('profile.deleteSource')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1004,263 +1451,118 @@ export default function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* Modal Cài Đặt Giờ Nhắc Nhở Ghi Chép */}
-      <Modal
-        visible={isReminderModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsReminderModalVisible(false)}
-      >
-        <View className="flex-1 items-center justify-center bg-black/50 px-6">
-          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
-            <View className="h-16 w-16 rounded-full bg-blue-50 border border-blue-100 items-center justify-center mb-3">
-              <Clock size={28} color="#3B82F6" />
-            </View>
-
-            <Text className="text-lg font-bold text-text-main text-center mb-1">
-              {t('profile.reminderModalTitle')}
-            </Text>
-
-            <Text className="text-xs text-text-muted text-center font-sans mb-5">
-              {t('profile.reminderModalDesc')}
-            </Text>
-
-            {/* Quick time selection pills */}
-            <View className="w-full flex-row flex-wrap gap-2 justify-center mb-6">
-              {['20:00', '20:30', '21:00', '21:30', '22:00', '22:30'].map((time) => (
-                <TouchableOpacity
-                  key={time}
-                  activeOpacity={0.7}
-                  onPress={() => handleSelectReminderTime(time)}
-                  className={`px-4 py-2.5 rounded-xl border ${
-                    reminderTime === time
-                      ? 'border-blue-500 bg-blue-50'
-                      : 'border-gray-200 bg-gray-50'
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-bold ${
-                      reminderTime === time ? 'text-blue-600' : 'text-text-main'
-                    }`}
-                  >
-                    {time}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => setIsReminderModalVisible(false)}
-              className="w-full h-12 rounded-2xl bg-gray-100 items-center justify-center"
-            >
-              <Text className="text-sm font-semibold text-text-main">
-                {t('common.cancel')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal Chọn Đơn vị tiền tệ (Currency Switcher Sheet) */}
+      {/* Currency Modal */}
       <Modal
         visible={isCurrencyModalVisible}
         transparent
         animationType="fade"
         onRequestClose={() => setIsCurrencyModalVisible(false)}
       >
-        <View className="flex-1 justify-end bg-black/40">
-          <TouchableOpacity
-            className="flex-1"
-            activeOpacity={1}
-            onPress={() => setIsCurrencyModalVisible(false)}
-          />
-          <View className="bg-white rounded-t-3xl px-6 pt-5 pb-8 shadow-2xl">
-            <View className="flex-row items-center justify-between pb-4 border-b border-gray-100 mb-2">
-              <Text className="text-lg font-bold text-text-main">
-                {t('profile.currencyModalTitle')}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setIsCurrencyModalVisible(false)}
-                className="p-1"
-              >
-                <X size={20} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
-
-            {CURRENCIES.map((curr) => {
-              const isSelected = currentCurrency === curr.code;
-              return (
-                <TouchableOpacity
-                  key={curr.code}
-                  activeOpacity={0.7}
-                  onPress={() => handleSelectCurrency(curr)}
-                  className={`flex-row items-center justify-between py-3.5 border-b border-gray-50 ${
-                    isSelected ? 'bg-orange-50/50 rounded-xl px-3' : 'px-3'
-                  }`}
-                >
-                  <View className="flex-row items-center">
-                    <Text className="text-2xl mr-3">{curr.flag}</Text>
-                    <View>
-                      <Text className="text-sm font-bold text-text-main">
-                        {t(curr.name)} ({curr.code})
-                      </Text>
-                      <Text className="text-xs text-text-muted font-sans">
-                        {curr.symbol} • {curr.locale}
-                      </Text>
-                    </View>
-                  </View>
-                  {isSelected && <Check size={20} color="#F15C22" strokeWidth={2.5} />}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      </Modal>
-
-      {/* Modal Góp ý & Báo lỗi (Feedback & Bug Report Modal) */}
-      <Modal
-        visible={isFeedbackModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsFeedbackModalVisible(false)}
-      >
-        <View className="flex-1 justify-end bg-black/40">
-          <TouchableOpacity
-            className="flex-1"
-            activeOpacity={1}
-            onPress={() => setIsFeedbackModalVisible(false)}
-          />
-          <View className="bg-white rounded-t-3xl px-6 pt-5 pb-8 shadow-2xl">
-            <View className="flex-row items-center justify-between pb-4 border-b border-gray-100 mb-3">
-              <Text className="text-lg font-bold text-text-main">
-                {t('profile.feedbackModalTitle')}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setIsFeedbackModalVisible(false)}
-                className="p-1"
-              >
-                <X size={20} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Subject input */}
-            <Text className="text-xs font-semibold text-text-muted mb-1.5 font-sans">
-              {t('profile.feedbackTitleLabel')}
+        <TouchableOpacity onPress={() => setIsCurrencyModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
+            <Text className="text-lg font-bold text-text-main text-center mb-5">
+              {t('profile.currencyModalTitle')}
             </Text>
-            <View className="h-11 w-full rounded-2xl bg-gray-50 border border-gray-200 px-4 justify-center mb-3">
-              <TextInput
-                value={feedbackTitle}
-                onChangeText={setFeedbackTitle}
-                placeholder={t('profile.feedbackTitlePlaceholder')}
-                placeholderTextColor="#9CA3AF"
-                className="text-xs text-text-main font-sans"
-              />
-            </View>
-
-            {/* Content input */}
-            <Text className="text-xs font-semibold text-text-muted mb-1.5 font-sans">
-              {t('profile.feedbackContentLabel')} *
-            </Text>
-            <View className="h-28 w-full rounded-2xl bg-gray-50 border border-gray-200 p-3 mb-5">
-              <TextInput
-                value={feedbackContent}
-                onChangeText={setFeedbackContent}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-                placeholder={t('profile.feedbackContentPlaceholder')}
-                placeholderTextColor="#9CA3AF"
-                className="text-xs text-text-main font-sans flex-1"
-              />
-            </View>
-
-            {/* Action buttons */}
-            <View className="flex-row gap-3">
+            {CURRENCIES.map((curr) => (
               <TouchableOpacity
+                key={curr.code}
                 activeOpacity={0.7}
-                onPress={() => setIsFeedbackModalVisible(false)}
-                className="flex-1 h-12 rounded-2xl bg-gray-100 items-center justify-center"
+                onPress={() => handleSelectCurrency(curr.code)}
+                className={`flex-row items-center justify-between py-3.5 border-b border-gray-50 ${
+                  currentCurrency === curr.code ? 'bg-orange-50/50 rounded-xl px-3' : 'px-3'
+                }`}
               >
-                <Text className="text-sm font-semibold text-text-main">
-                  {t('common.cancel')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={handleSubmitFeedback}
-                disabled={isSubmittingFeedback}
-                className="flex-1 h-12 rounded-2xl bg-brand items-center justify-center shadow-sm flex-row gap-1.5"
-              >
-                {isSubmittingFeedback ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <>
-                    <Send size={15} color="#FFFFFF" />
-                    <Text className="text-sm font-bold text-white">
-                      {t('profile.feedbackSubmitButton')}
+                <View className="flex-row items-center">
+                  <Text className="text-2xl mr-3">{curr.flag}</Text>
+                  <View>
+                    <Text className="text-sm font-bold text-text-main">
+                      {t(curr.name)} ({curr.code})
                     </Text>
-                  </>
-                )}
+                    <Text className="text-xs text-text-muted font-sans">
+                      {curr.symbol} • {curr.locale}
+                    </Text>
+                  </View>
+                </View>
+                {currentCurrency === curr.code && <Check size={20} color="#F15C22" strokeWidth={2.5} />}
               </TouchableOpacity>
-            </View>
+            ))}
           </View>
         </View>
+        </TouchableOpacity>
       </Modal>
 
-      {/* Modal Xác nhận Liên kết Google */}
+      {/* Language Modal */}
       <Modal
-        visible={isGoogleLinkModalVisible}
+        visible={isLanguageModalVisible}
         transparent
         animationType="fade"
-        onRequestClose={() => {
-          if (!isUpdatingGoogleLink) setIsGoogleLinkModalVisible(false);
-        }}
+        onRequestClose={() => setIsLanguageModalVisible(false)}
       >
-        <View className="flex-1 items-center justify-center bg-black/50 px-6">
-          <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center">
-            <View className="h-16 w-16 rounded-full bg-red-50 border border-red-100 items-center justify-center mb-4">
-              <GoogleIcon size={30} />
-            </View>
+        <TouchableOpacity onPress={() => setIsLanguageModalVisible(false)} className="flex-1">
+          <View className="flex-1 bg-black/50 items-center justify-center px-6">
+            <View className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl">
+            <Text className="text-lg font-bold text-text-main text-center mb-5">
+              {t('profile.language')}
+            </Text>
+            {(['vi', 'en'] as const).map((lang) => (
+              <TouchableOpacity
+                key={lang}
+                activeOpacity={0.7}
+                onPress={() => handleSelectLanguage(lang)}
+                className={`flex-row items-center justify-between py-3.5 border-b border-gray-50 ${
+                  i18n.language === lang ? 'bg-orange-50/50 rounded-xl px-3' : 'px-3'
+                }`}
+              >
+                <Text className={`text-sm font-bold ${i18n.language === lang ? 'text-brand' : 'text-text-main'}`}>
+                  {lang === 'vi' ? t('profile.languageVi') : t('profile.languageEn')}
+                </Text>
+                {i18n.language === lang && <Check size={20} color="#F15C22" strokeWidth={2.5} />}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+        </TouchableOpacity>
+      </Modal>
 
+      {/* Google Link Modal */}
+      <Modal
+        visible={isGoogleLinkModalVisible && !user?.isGoogleLinked}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsGoogleLinkModalVisible(false)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setIsGoogleLinkModalVisible(false)}
+          className="flex-1 bg-black/50 items-center justify-center px-6"
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl items-center"
+          >
             <Text className="text-lg font-bold text-text-main text-center mb-2">
               {t('profile.googleLinkModalTitle')}
             </Text>
-
             <Text className="text-sm text-text-muted text-center font-sans mb-6">
-              {t('profile.googleLinkModalDesc', { email })}
+              {t('profile.googleLinkModalDesc', { email: user?.email || t('profile.emailNotSet') })}
             </Text>
-
-            <View className="w-full flex-row gap-3">
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setIsGoogleLinkModalVisible(false)}
-                disabled={isUpdatingGoogleLink}
-                className="flex-1 h-12 rounded-2xl bg-gray-100 items-center justify-center"
-              >
-                <Text className="text-sm font-semibold text-text-main">
-                  {t('common.cancel')}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.8}
+            <View className="w-full gap-y-3">
+              <Button
+                title={t('profile.googleLinkConfirm')}
                 onPress={handleConfirmLinkGoogle}
-                disabled={isUpdatingGoogleLink}
-                className="flex-1 h-12 rounded-2xl bg-brand items-center justify-center shadow-sm"
-              >
-                {isUpdatingGoogleLink ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text className="text-sm font-bold text-white">
-                    {t('profile.googleLinkConfirm')}
-                  </Text>
-                )}
-              </TouchableOpacity>
+                isLoading={isUpdatingGoogleLink}
+                variant="primary"
+              />
+              <Button
+                title={t('common.cancel')}
+                onPress={() => setIsGoogleLinkModalVisible(false)}
+                variant="outline"
+              />
             </View>
-          </View>
-        </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
     </SafeAreaView>
   );

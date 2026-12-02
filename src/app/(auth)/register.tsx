@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -92,6 +92,7 @@ function PasswordStrengthBar({ password = '' }: PasswordStrengthProps) {
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { t } = useTranslation();
   const showToast = useToastStore((state) => state.showToast);
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -116,9 +117,17 @@ export default function RegisterScreen() {
 
   const passwordValue = useWatch({ control, name: 'password' });
 
+  const getRedirectPath = () => {
+    if (redirect && redirect.startsWith('/')) {
+      return redirect.replace(/^\/tabs(\/|$)/, '/(tabs)$1');
+    }
+    return '/(tabs)';
+  };
+
   const onSubmit = async (data: RegisterFormData) => {
     setIsLoading(true);
     try {
+      // Step 1: Register the account
       await authService.register({
         fullName: data.fullName,
         email: data.email,
@@ -130,7 +139,14 @@ export default function RegisterScreen() {
         title: t('common.notice'),
         message: t('auth.register.registerSuccess'),
       });
-      router.push({ pathname: '/(auth)/otp' as any, params: { email: data.email } });
+
+      // Step 2: Auto-login with the same credentials (skip OTP screen)
+      const loginRes = await authService.login({
+        email: data.email,
+        password: data.password,
+      });
+      await setAuth(loginRes.data);
+      router.replace(getRedirectPath() as any);
     } catch (err) {
       const error = err as AxiosError<{ message?: string }>;
       showToast({
@@ -149,8 +165,7 @@ export default function RegisterScreen() {
       const { idToken } = await googleAuthService.signIn();
       const res = await authService.googleLogin({ idToken });
       await setAuth(res.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
-      router.replace('/(tabs)' as any);
+      router.replace(getRedirectPath() as any);
     } catch (err: any) {
       if (err?.message?.includes('GOOGLE_NATIVE_UNAVAILABLE')) {
         showToast({
@@ -317,7 +332,7 @@ export default function RegisterScreen() {
             <Text className="text-xs sm:text-sm text-text-muted font-sans">
               {t('auth.register.hasAccount')}
             </Text>
-            <TouchableOpacity onPress={() => router.back()}>
+            <TouchableOpacity onPress={() => router.push({ pathname: '/(auth)/login' as any, params: { redirect: getRedirectPath() } })}>
               <Text className="text-xs sm:text-sm font-bold text-brand">
                 {t('auth.register.loginNow')}
               </Text>

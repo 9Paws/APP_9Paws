@@ -19,4 +19,6 @@ export const STORAGE_KEYS = {
   WALLETS: 'ninepaws_wallets',
   CURRENCY: 'ninepaws_currency',
   AVATAR: 'ninepaws_avatar',
+  CATEGORIES: 'ninepaws_categories',
+  RECURRING_TRANSACTIONS: 'ninepaws_recurring_transactions',
 } as const;

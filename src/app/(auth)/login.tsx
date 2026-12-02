@@ -8,11 +8,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Lock, Mail, X } from 'lucide-react-native';
+import { AlertCircle, Lock, Mail, X, UserPlus } from 'lucide-react-native';
 
 import { loginSchema, type LoginFormData } from '@/lib/validators';
 import { useAuthStore } from '@/stores/auth.store';
@@ -30,6 +30,7 @@ const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { t } = useTranslation();
   const setAuth = useAuthStore((state) => state.setAuth);
   const showToast = useToastStore((state) => state.showToast);
@@ -51,6 +52,13 @@ export default function LoginScreen() {
     },
   });
 
+  const getRedirectPath = () => {
+    if (redirect && redirect.startsWith('/')) {
+      return redirect.replace(/^\/tabs(\/|$)/, '/(tabs)$1');
+    }
+    return '/(tabs)';
+  };
+
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -58,8 +66,7 @@ export default function LoginScreen() {
       const res = await authService.login(data);
       await setItem(STORAGE_KEYS.SAVED_EMAIL, data.email);
       await setAuth(res.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
-      router.replace('/(tabs)' as any);
+      router.replace(getRedirectPath() as any);
     } catch (err: any) {
       const serverMessage =
         err?.response?.data?.message ||
@@ -79,8 +86,7 @@ export default function LoginScreen() {
       const { idToken } = await googleAuthService.signIn();
       const res = await authService.googleLogin({ idToken });
       await setAuth(res.data);
-      showToast({ type: 'success', message: t('auth.login.loginSuccess') });
-      router.replace('/(tabs)' as any);
+      router.replace(getRedirectPath() as any);
     } catch (err: any) {
       if (err?.message?.includes('GOOGLE_NATIVE_UNAVAILABLE')) {
         showToast({
@@ -248,6 +254,18 @@ export default function LoginScreen() {
             isLoading={isGoogleLoading}
             onPress={handleGoogleLogin}
           />
+
+          {/* Continue as Guest button */}
+          <TouchableOpacity
+            className="mt-4 w-full flex-row items-center justify-center gap-x-2 rounded-2xl bg-gray-50 border border-gray-200 py-3.5"
+            onPress={() => router.replace(getRedirectPath() as any)}
+            accessibilityLabel={t('auth.login.continueAsGuest')}
+          >
+            <UserPlus size={18} color="#6B7280" />
+            <Text className="text-sm font-semibold text-text-muted">
+              {t('auth.login.continueAsGuest')}
+            </Text>
+          </TouchableOpacity>
 
           {/* Footer */}
           <View className="mt-8 sm:mt-10 flex-row items-center justify-center pb-2">
