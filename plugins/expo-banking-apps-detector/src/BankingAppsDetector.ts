@@ -5,6 +5,8 @@ export type PaymentSourceCategory = 'bank' | 'wallet';
 export interface BankingAppCatalogEntry {
   key: string;
   name: string;
+  fullNameVi: string;
+  fullNameEn: string;
   shortLabel: string;
   brandColor: string;
   category: PaymentSourceCategory;
@@ -15,6 +17,8 @@ export interface BankingAppCatalogEntry {
 export interface BankingAppInfo {
   packageName: string;
   name: string;
+  fullNameVi: string;
+  fullNameEn: string;
   iconBase64?: string;
   key: string;
   category: PaymentSourceCategory;
@@ -38,6 +42,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'momo',
     name: 'MoMo',
+    fullNameVi: 'Ví điện tử MoMo (M_Service)',
+    fullNameEn: 'MoMo E-Wallet (M_Service)',
     shortLabel: 'MoMo',
     brandColor: '#AE2070',
     category: 'wallet',
@@ -47,6 +53,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'zalopay',
     name: 'ZaloPay',
+    fullNameVi: 'Ví điện tử ZaloPay (ZION)',
+    fullNameEn: 'ZaloPay E-Wallet (ZION)',
     shortLabel: 'ZP',
     brandColor: '#0068FF',
     category: 'wallet',
@@ -56,6 +64,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'vnpay',
     name: 'VNPAY',
+    fullNameVi: 'Ví điện tử VNPAY',
+    fullNameEn: 'VNPAY E-Wallet',
     shortLabel: 'VNP',
     brandColor: '#005BAA',
     category: 'wallet',
@@ -65,6 +75,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'viettelmoney',
     name: 'Viettel Money',
+    fullNameVi: 'Hệ sinh thái tài chính số Viettel Money',
+    fullNameEn: 'Viettel Money Digital Finance',
     shortLabel: 'VTM',
     brandColor: '#EE0033',
     category: 'wallet',
@@ -74,6 +86,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'shopeepay',
     name: 'ShopeePay',
+    fullNameVi: 'Ví điện tử ShopeePay',
+    fullNameEn: 'ShopeePay E-Wallet',
     shortLabel: 'SPP',
     brandColor: '#EE4D2D',
     category: 'wallet',
@@ -83,6 +97,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'vnptmoney',
     name: 'VNPT Money',
+    fullNameVi: 'Hệ sinh thái tài chính số VNPT Money',
+    fullNameEn: 'VNPT Money Digital Finance',
     shortLabel: 'VNPT',
     brandColor: '#0066B3',
     category: 'wallet',
@@ -92,6 +108,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'samsungpay',
     name: 'Samsung Pay',
+    fullNameVi: 'Ví thanh toán Samsung Pay',
+    fullNameEn: 'Samsung Pay Digital Wallet',
     shortLabel: 'SPay',
     brandColor: '#1428A0',
     category: 'wallet',
@@ -101,6 +119,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'googlepay',
     name: 'Google Wallet',
+    fullNameVi: 'Ví điện tử Google Wallet',
+    fullNameEn: 'Google Wallet',
     shortLabel: 'GPay',
     brandColor: '#4285F4',
     category: 'wallet',
@@ -110,6 +130,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'applepay',
     name: 'Apple Pay',
+    fullNameVi: 'Ví thanh toán Apple Pay',
+    fullNameEn: 'Apple Pay',
     shortLabel: 'APay',
     brandColor: '#111827',
     category: 'wallet',
@@ -120,6 +142,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'vietcombank',
     name: 'Vietcombank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Ngoại thương Việt Nam',
+    fullNameEn: 'Joint Stock Commercial Bank for Foreign Trade of Vietnam',
     shortLabel: 'VCB',
     brandColor: '#00703C',
     category: 'bank',
@@ -129,6 +153,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'techcombank',
     name: 'Techcombank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Kỹ thương Việt Nam',
+    fullNameEn: 'Vietnam Technological and Commercial Joint Stock Bank',
     shortLabel: 'TCB',
     brandColor: '#E11D48',
     category: 'bank',
@@ -143,6 +169,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'bidv',
     name: 'BIDV',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Đầu tư và Phát triển Việt Nam',
+    fullNameEn: 'Joint Stock Commercial Bank for Investment and Development of Vietnam',
     shortLabel: 'BIDV',
     brandColor: '#00529C',
     category: 'bank',
@@ -152,6 +180,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'vietinbank',
     name: 'VietinBank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Công Thương Việt Nam',
+    fullNameEn: 'Vietnam Joint Stock Commercial Bank for Industry and Trade',
     shortLabel: 'CTG',
     brandColor: '#00599C',
     category: 'bank',
@@ -161,6 +191,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'mbbank',
     name: 'MB Bank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Quân đội',
+    fullNameEn: 'Military Commercial Joint Stock Bank',
     shortLabel: 'MB',
     brandColor: '#1D4ED8',
     category: 'bank',
@@ -170,6 +202,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'tpbank',
     name: 'TPBank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Tiên Phong',
+    fullNameEn: 'Tien Phong Commercial Joint Stock Bank',
     shortLabel: 'TPB',
     brandColor: '#6D28D9',
     category: 'bank',
@@ -179,6 +213,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'acb',
     name: 'ACB',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Á Châu',
+    fullNameEn: 'Asia Commercial Joint Stock Bank',
     shortLabel: 'ACB',
     brandColor: '#0284C7',
     category: 'bank',
@@ -188,6 +224,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'vpbank',
     name: 'VPBank NEO',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Việt Nam Thịnh Vượng',
+    fullNameEn: 'Vietnam Prosperity Joint Stock Commercial Bank',
     shortLabel: 'VPB',
     brandColor: '#009E49',
     category: 'bank',
@@ -197,6 +235,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'sacombank',
     name: 'Sacombank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Sài Gòn Thương Tín',
+    fullNameEn: 'Saigon Thuong Tin Commercial Joint Stock Bank',
     shortLabel: 'STB',
     brandColor: '#004B87',
     category: 'bank',
@@ -206,6 +246,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'agribank',
     name: 'Agribank',
+    fullNameVi: 'Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam',
+    fullNameEn: 'Vietnam Bank for Agriculture and Rural Development',
     shortLabel: 'AGRI',
     brandColor: '#991B1B',
     category: 'bank',
@@ -215,6 +257,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'hdbank',
     name: 'HDBank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Phát triển Thành phố Hồ Chí Minh',
+    fullNameEn: 'Ho Chi Minh City Development Joint Stock Commercial Bank',
     shortLabel: 'HDB',
     brandColor: '#DC2626',
     category: 'bank',
@@ -224,6 +268,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'vib',
     name: 'VIB',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Quốc tế Việt Nam',
+    fullNameEn: 'Vietnam International Commercial Joint Stock Bank',
     shortLabel: 'VIB',
     brandColor: '#F59E0B',
     category: 'bank',
@@ -233,6 +279,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'shb',
     name: 'SHB',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Sài Gòn - Hà Nội',
+    fullNameEn: 'Saigon - Hanoi Commercial Joint Stock Bank',
     shortLabel: 'SHB',
     brandColor: '#F97316',
     category: 'bank',
@@ -242,6 +290,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'ocb',
     name: 'OCB OMNI',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Phương Đông',
+    fullNameEn: 'Orient Commercial Joint Stock Bank',
     shortLabel: 'OCB',
     brandColor: '#15803D',
     category: 'bank',
@@ -251,6 +301,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'msb',
     name: 'MSB',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Hàng Hải Việt Nam',
+    fullNameEn: 'Vietnam Maritime Commercial Joint Stock Bank',
     shortLabel: 'MSB',
     brandColor: '#EA580C',
     category: 'bank',
@@ -260,6 +312,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'seabank',
     name: 'SeABank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Đông Nam Á',
+    fullNameEn: 'Southeast Asia Commercial Joint Stock Bank',
     shortLabel: 'SEA',
     brandColor: '#B91C1C',
     category: 'bank',
@@ -269,6 +323,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'eximbank',
     name: 'Eximbank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Xuất Nhập khẩu Việt Nam',
+    fullNameEn: 'Vietnam Export Import Commercial Joint Stock Bank',
     shortLabel: 'EIB',
     brandColor: '#0369A1',
     category: 'bank',
@@ -278,6 +334,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'namabank',
     name: 'Nam A Bank',
+    fullNameVi: 'Ngân hàng Thương mại cổ phần Nam Á',
+    fullNameEn: 'Nam A Commercial Joint Stock Bank',
     shortLabel: 'NAB',
     brandColor: '#CA8A04',
     category: 'bank',
@@ -287,6 +345,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'timo',
     name: 'Timo',
+    fullNameVi: 'Ngân hàng số Timo by BVBank',
+    fullNameEn: 'Timo Digital Bank by BVBank',
     shortLabel: 'Timo',
     brandColor: '#4F46E5',
     category: 'bank',
@@ -296,6 +356,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
   {
     key: 'cake',
     name: 'Cake by VPBank',
+    fullNameVi: 'Ngân hàng số Cake by VPBank',
+    fullNameEn: 'Cake Digital Bank by VPBank',
     shortLabel: 'CAKE',
     brandColor: '#DB2777',
     category: 'bank',
@@ -342,6 +404,8 @@ function toBankingAppInfo(
   return {
     packageName,
     name: entry.name,
+    fullNameVi: entry.fullNameVi,
+    fullNameEn: entry.fullNameEn,
     iconBase64,
     key: entry.key,
     category: entry.category,
@@ -410,6 +474,8 @@ export const getInstalledBankingApps = async (): Promise<BankingAppInfo[]> => {
             combined.push({
               packageName: pkg,
               name: label,
+              fullNameVi: label,
+              fullNameEn: label,
               iconBase64: raw.iconBase64,
               key: resolvedKey,
               category: 'bank',

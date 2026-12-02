@@ -27,14 +27,15 @@ interface DropdownProps {
   value: string | null;
   options: DropdownOption[];
   onChange: (value: string) => void;
+  onOpenChange?: (isOpen: boolean) => void;
   className?: string;
   disabled?: boolean;
   required?: boolean;
   error?: string;
 }
 
-const ITEM_HEIGHT = 60;
-const MAX_MENU_HEIGHT = 240;
+const ITEM_HEIGHT = 72;
+const MAX_MENU_HEIGHT = 288;
 
 export const Dropdown: React.FC<DropdownProps> = ({
   label,
@@ -42,6 +43,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   value,
   options,
   onChange,
+  onOpenChange,
   className = '',
   disabled = false,
   required = false,
@@ -55,6 +57,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
 
   const setOpenState = (nextOpen: boolean) => {
     setIsOpen(nextOpen);
+    onOpenChange?.(nextOpen);
 
     if (nextOpen) {
       const targetHeight = Math.min(options.length * ITEM_HEIGHT, MAX_MENU_HEIGHT);
@@ -128,7 +131,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
               {selectedOption ? selectedOption.label : placeholder}
             </Text>
             {selectedOption?.subtitle ? (
-              <Text numberOfLines={1} style={styles.triggerSubtitle}>
+              <Text numberOfLines={2} style={styles.triggerSubtitle}>
                 {selectedOption.subtitle}
               </Text>
             ) : null}
@@ -187,7 +190,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
                       {option.label}
                     </Text>
                     {option.subtitle ? (
-                      <Text numberOfLines={1} style={styles.menuItemSubtitle}>
+                      <Text numberOfLines={2} style={styles.menuItemSubtitle}>
                         {option.subtitle}
                       </Text>
                     ) : null}
@@ -226,7 +229,7 @@ const styles = StyleSheet.create({
     color: '#EF4444',
   },
   trigger: {
-    height: 58,
+    minHeight: 62,
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
@@ -235,6 +238,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
+    paddingVertical: 10,
     shadowColor: '#1F2937',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -266,9 +270,10 @@ const styles = StyleSheet.create({
   },
   triggerSubtitle: {
     fontSize: 11,
+    lineHeight: 15,
     color: '#6B7280',
     fontFamily: 'BeVietnamPro_400Regular',
-    marginTop: 1,
+    marginTop: 2,
   },
   iconBox: {
     width: 38,
@@ -338,9 +343,10 @@ const styles = StyleSheet.create({
   },
   menuItemSubtitle: {
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: 'BeVietnamPro_400Regular',
     color: '#6B7280',
-    marginTop: 1,
+    marginTop: 2,
   },
   errorText: {
     marginTop: 6,

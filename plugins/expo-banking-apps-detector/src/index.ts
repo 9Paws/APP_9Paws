@@ -98,7 +98,7 @@ import com.facebook.react.bridge.WritableMap;
 import java.io.ByteArrayOutputStream;
 
 public class BankingAppsDetectorModule extends ReactContextBaseJavaModule {
-  private static final int ICON_SIZE_PX = 96;
+  private static final int ICON_SIZE_PX = 144;
   private static final String[] BANKING_PACKAGES = {
 ${packages.map((pkg) => `    "${pkg}"`).join(',\n')}
   };

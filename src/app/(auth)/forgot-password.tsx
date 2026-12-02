@@ -49,7 +49,7 @@ export default function ForgotPasswordScreen() {
 
   const getRedirectPath = () => {
     if (redirect && redirect.startsWith('/')) {
-      return redirect;
+      return redirect.replace(/^\/tabs(\/|$)/, '/(tabs)$1');
     }
     return '/(auth)/login';
   };

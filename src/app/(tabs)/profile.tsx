@@ -4,7 +4,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
@@ -114,6 +113,28 @@ const PaymentSourceIcon = React.memo(function PaymentSourceIcon({
     );
   }
 
+  if (iconBase64) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: radius,
+          borderWidth: 1,
+          borderColor: 'rgba(17, 24, 39, 0.08)',
+          overflow: 'hidden',
+          backgroundColor: '#FFFFFF',
+        }}
+      >
+        <Image
+          source={{ uri: `data:image/png;base64,${iconBase64}` }}
+          style={{ width: '100%', height: '100%' }}
+          resizeMode="cover"
+        />
+      </View>
+    );
+  }
+
   const catalogMatch = findBankingAppByKey(iconKey);
   const resolvedKey = catalogMatch?.key ?? iconKey ?? '';
   const vnLogoSvg = resolvedKey ? VN_LOGO_SVGS[resolvedKey] : undefined;
@@ -137,16 +158,6 @@ const PaymentSourceIcon = React.memo(function PaymentSourceIcon({
       >
         <SvgXml xml={vnLogoSvg} width={innerSize} height={innerSize} />
       </View>
-    );
-  }
-
-  if (iconBase64) {
-    return (
-      <Image
-        source={{ uri: `data:image/png;base64,${iconBase64}` }}
-        style={{ width: size, height: size, borderRadius: radius }}
-        resizeMode="cover"
-      />
     );
   }
 
@@ -250,7 +261,8 @@ function SettingRow({
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n: i18nInstance } = useTranslation();
+  const isVietnamese = i18nInstance.language.startsWith('vi');
   const { user, logout, updateUser, isAuthenticated } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
 
@@ -300,7 +312,7 @@ export default function ProfileScreen() {
 
   const handleLoginPress = () => {
     setShowLoginModal(false);
-    router.push('/(auth)/login?redirect=/tabs/profile' as any);
+    router.push('/(auth)/login?redirect=/(tabs)/profile' as any);
   };
 
   const handleTogglePushNotification = async (value: boolean) => {
@@ -409,9 +421,9 @@ export default function ProfileScreen() {
     setSelectedBankApp(null);
     setNewWalletBalance('');
     setNewWalletAccountNumber('');
-    setIsDetectingApps(true);
+    setIsDetectingApps(installedBankApps.length === 0);
     setIsAddWalletModalVisible(true);
-  }, []);
+  }, [installedBankApps.length]);
 
   const openEditWalletModal = React.useCallback((wallet: WalletItem) => {
     setEditingWallet(wallet);
@@ -462,6 +474,27 @@ export default function ProfileScreen() {
     [reorderWallets],
   );
 
+  useFocusEffect(
+    React.useCallback(() => {
+      let cancelled = false;
+      getInstalledBankingApps()
+        .then((apps) => {
+          if (!cancelled) {
+            setInstalledBankApps(apps);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setIsDetectingApps(false);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
   React.useEffect(() => {
     if (!isAddWalletModalVisible) return;
     let cancelled = false;
@@ -486,6 +519,18 @@ export default function ProfileScreen() {
     };
   }, [isAddWalletModalVisible]);
 
+  const liveIconMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const app of installedBankApps) {
+      if (!app.iconBase64) continue;
+      map.set(app.key, app.iconBase64);
+      if (app.packageName) {
+        map.set(app.packageName, app.iconBase64);
+      }
+    }
+    return map;
+  }, [installedBankApps]);
+
   const moneySourceOptions = React.useMemo<DropdownOption[]>(() => {
     const hasCash = wallets.some((w) => w.type === 'cash');
     const addedKeys = new Set(
@@ -507,10 +552,14 @@ export default function ProfileScreen() {
       if (addedKeys.has(app.key) || addedKeys.has(app.packageName)) {
         continue;
       }
+      const localizedDescription =
+        (isVietnamese ? app.fullNameVi : app.fullNameEn) ||
+        (app.category === 'wallet' ? t('profile.typeWallet') : t('profile.typeBank'));
+
       options.push({
         value: app.key,
         label: app.name,
-        subtitle: app.category === 'wallet' ? t('profile.typeWallet') : t('profile.typeBank'),
+        subtitle: localizedDescription,
         icon: (
           <PaymentSourceIcon
             type={app.category}
@@ -524,7 +573,7 @@ export default function ProfileScreen() {
     }
 
     return options;
-  }, [installedBankApps, wallets, t]);
+  }, [installedBankApps, wallets, t, isVietnamese]);
 
   const totalWalletBalance = React.useMemo(
     () => wallets.reduce((sum, item) => sum + (item.balance || 0), 0),
@@ -557,13 +606,17 @@ export default function ProfileScreen() {
     (wallet: WalletItem) => {
       const typeLabel = getWalletTypeLabel(wallet.type);
       const maskedAccount = maskAccountNumber(wallet.accountNumber);
+      const liveIcon =
+        liveIconMap.get(wallet.icon ?? '') ??
+        liveIconMap.get(wallet.linkedAppPackage ?? '') ??
+        wallet.iconBase64;
 
       return (
         <>
           <PaymentSourceIcon
             type={wallet.type}
             iconKey={wallet.icon || wallet.linkedAppPackage}
-            iconBase64={wallet.iconBase64}
+            iconBase64={liveIcon}
             brandColor={wallet.color}
             size={44}
           />
@@ -599,16 +652,20 @@ export default function ProfileScreen() {
         </>
       );
     },
-    [getWalletTypeLabel, formatBalance, t, wallets.length],
+    [getWalletTypeLabel, formatBalance, t, wallets.length, liveIconMap],
   );
 
   const onRefresh = React.useCallback(async () => {
     setIsRefreshing(true);
     try {
-      const [res] = await Promise.all([
+      const [res, apps] = await Promise.all([
         userService.getProfile(),
+        getInstalledBankingApps().catch(() => null),
         loadSettings(),
       ]);
+      if (apps) {
+        setInstalledBankApps(apps);
+      }
       if (res?.data) {
         const localAvatar = await getItem(STORAGE_KEYS.AVATAR);
         updateUser({
@@ -659,7 +716,7 @@ export default function ProfileScreen() {
   const handleConfirmLogout = async () => {
     if (!isAuthenticated) {
       setIsLogoutModalVisible(false);
-      router.push('/(auth)/login?redirect=/tabs/profile' as any);
+      router.push('/(auth)/login?redirect=/(tabs)/profile' as any);
       return;
     }
     setIsLoggingOut(true);
@@ -1101,7 +1158,7 @@ export default function ProfileScreen() {
       <LoginRequiredModal
         visible={showLoginModal}
         onClose={() => setShowLoginModal(false)}
-        redirect="/tabs/profile"
+        redirect="/(tabs)/profile"
         title={t('tabs.guestModeTitle')}
         message={t('tabs.guestModeMessage')}
       />
@@ -1114,7 +1171,7 @@ export default function ProfileScreen() {
         onRequestClose={() => setIsAddWalletModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           className="flex-1 justify-end bg-black/50"
         >
           <Pressable
@@ -1226,7 +1283,7 @@ export default function ProfileScreen() {
         onRequestClose={() => setEditingWallet(null)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           className="flex-1 justify-end bg-black/50"
         >
           <Pressable
@@ -1251,7 +1308,11 @@ export default function ProfileScreen() {
                   <PaymentSourceIcon
                     type={editingWallet.type}
                     iconKey={editingWallet.icon || editingWallet.linkedAppPackage}
-                    iconBase64={editingWallet.iconBase64}
+                    iconBase64={
+                      liveIconMap.get(editingWallet.icon ?? '') ??
+                      liveIconMap.get(editingWallet.linkedAppPackage ?? '') ??
+                      editingWallet.iconBase64
+                    }
                     brandColor={editingWallet.color}
                     size={40}
                   />
@@ -1345,7 +1406,11 @@ export default function ProfileScreen() {
                 <PaymentSourceIcon
                   type={walletPendingDelete.type}
                   iconKey={walletPendingDelete.icon || walletPendingDelete.linkedAppPackage}
-                  iconBase64={walletPendingDelete.iconBase64}
+                  iconBase64={
+                    liveIconMap.get(walletPendingDelete.icon ?? '') ??
+                    liveIconMap.get(walletPendingDelete.linkedAppPackage ?? '') ??
+                    walletPendingDelete.iconBase64
+                  }
                   brandColor={walletPendingDelete.color}
                   size={40}
                 />

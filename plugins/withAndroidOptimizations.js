@@ -58,6 +58,36 @@ const withAndroidOptimizations = (config) => {
       );
     }
 
+    // Tránh lỗi Ninja MAX_PATH (>260 ký tự) khi build CMake trên Windows
+    if (!content.includes('CMAKE_OBJECT_PATH_MAX')) {
+      content = content.replace(
+        'defaultConfig {',
+        `defaultConfig {
+        if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DCMAKE_OBJECT_PATH_MAX=250"
+                }
+            }
+        }`
+      );
+    }
+
+    if (!content.includes('.9p-cxx') && content.includes('androidResources {')) {
+      content = content.replace(
+        /(\s*androidResources\s*\{[\s\S]*?\n\s*\})/,
+        `$1
+    if (org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+        def driveRoot = rootDir.toPath().root?.toString() ?: "C:\\\\"
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory new File(driveRoot, ".9p-cxx")
+            }
+        }
+    }`
+      );
+    }
+
     // Chuyển sang proguard-android-optimize.txt để kích hoạt bytecode optimizations
     if (content.includes('getDefaultProguardFile("proguard-android.txt")')) {
       content = content.replace(
