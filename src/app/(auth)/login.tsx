@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -8,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -158,7 +158,8 @@ export default function LoginScreen() {
               <Image
                 source={MIU_MIU_IMAGE}
                 style={{ width: isSmallDevice ? 52 : 68, height: isSmallDevice ? 52 : 68 }}
-                resizeMode="contain"
+                contentFit="contain"
+                cachePolicy="memory-disk"
               />
             </View>
           </View>

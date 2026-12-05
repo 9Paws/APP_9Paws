@@ -1,12 +1,13 @@
 import React from 'react';
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/Button';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 interface LoginRequiredModalProps {
   visible: boolean;
@@ -47,7 +48,8 @@ export function LoginRequiredModal({
           <Image
             source={MIU_MIU_IMAGE}
             style={{ width: 60, height: 60 }}
-            resizeMode="contain"
+            contentFit="contain"
+            cachePolicy="memory-disk"
           />
         </View>
 
