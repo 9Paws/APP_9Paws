@@ -515,7 +515,9 @@
     "enterWalletName": "Please enter a wallet name",
     "walletAdded": "Added wallet \"{{name}}\"",
     "fromRecurring": "From recurring plan \"{{name}}\" — review and tap SAVE.",
-    "saveKey": "SAVE"
+    "saveKey": "SAVE",
+    "manageCategories": "Manage",
+    "addCategoryTile": "Add new"
   },
   "dateTime": {
     "title": "Select Date & Time",
@@ -740,6 +742,34 @@
     "importBtn": "Import Data from Server",
     "importingBtn": "Importing...",
     "copyJsonBtn": "Copy JSON Backup",
-    "copiedJsonToast": "JSON backup copied to clipboard"
+    "copiedJsonToast": "JSON backup copied to clipboard",
+    "autoBackupRowTitle": "Auto Backup",
+    "autoBackupRowSubOn": "Enabled • {{freq}}",
+    "autoBackupRowSubOff": "Off — tap to configure",
+    "autoBackupModalTitle": "Auto Backup Settings",
+    "autoBackupToggleLabel": "Enable automatic backup",
+    "autoBackupFreqLabel": "Backup Frequency",
+    "freqRealtime": "On every change",
+    "freqDaily": "Daily",
+    "freqWeekly": "Weekly",
+    "autoBackupSavedToast": "Auto backup settings saved!",
+    "cloudRowTitle": "Cloud Backup & Sync",
+    "cloudRowSub": "Upload backup or restore from server",
+    "exportJsonRowTitle": "Download JSON Backup",
+    "exportJsonRowSub": "Export all local data to a .json file",
+    "exportJsonModalTitle": "Download JSON Backup",
+    "exportJsonDesc": "The backup file includes all your transactions, wallets, categories, budgets, and split bills.",
+    "exportJsonBtn": "Download JSON File",
+    "exportJsonSuccess": "JSON backup file exported!",
+    "exportJsonError": "Unable to export backup file right now.",
+    "importJsonRowTitle": "Import JSON Backup",
+    "importJsonRowSub": "Restore data from a saved .json file",
+    "importJsonModalTitle": "Restore from JSON File",
+    "importJsonDesc": "Pick a 9Paws .json backup file from your device. Current local data will be replaced.",
+    "importJsonPickBtn": "Choose .json File",
+    "importJsonConfirmBtn": "Confirm & Restore Data",
+    "importJsonReady": "Loaded file: {{name}} ({{tx}} transactions, {{wallets}} wallets)",
+    "importJsonInvalid": "Invalid 9Paws JSON backup format.",
+    "importJsonSuccess": "Data restored from JSON backup!"
   }
 }
