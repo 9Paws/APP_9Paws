@@ -170,36 +170,44 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+        <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 220 }}>
           <Stack.Screen
             name="add-transaction"
             options={{
               presentation: 'modal',
               animation: 'slide_from_bottom',
+              animationDuration: 280,
             }}
           />
           <Stack.Screen
             name="miumiu-chat"
             options={{
               animation: 'slide_from_right',
+              animationDuration: 260,
+              gestureEnabled: true,
             }}
           />
           <Stack.Screen
             name="qr-scanner"
             options={{
               animation: 'slide_from_bottom',
+              animationDuration: 280,
             }}
           />
           <Stack.Screen
             name="budget"
             options={{
               animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
             }}
           />
           <Stack.Screen
             name="category-detail"
             options={{
               animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
             }}
           />
           <Stack.Screen
@@ -207,12 +215,55 @@ export default function RootLayout() {
             options={{
               presentation: 'modal',
               animation: 'slide_from_bottom',
+              animationDuration: 280,
             }}
           />
           <Stack.Screen
             name="split-detail"
             options={{
               animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="categories"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="recurring-transactions"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="edit-profile"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="about"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="feedback"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
             }}
           />
         </Stack>

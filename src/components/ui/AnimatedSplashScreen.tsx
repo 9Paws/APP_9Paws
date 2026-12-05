@@ -2,17 +2,17 @@ import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Dimensions,
-  Image,
   Platform,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 const { width } = Dimensions.get('window');
 
 interface AnimatedSplashScreenProps {
@@ -233,7 +233,8 @@ export function AnimatedSplashScreen({ isReady, onFinish }: AnimatedSplashScreen
             <Image
               source={MIU_MIU_IMAGE}
               style={styles.mascotImage}
-              resizeMode="contain"
+              contentFit="contain"
+              cachePolicy="memory-disk"
             />
           </View>
         </Animated.View>

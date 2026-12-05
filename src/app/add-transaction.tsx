@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -20,15 +19,18 @@ import {
   ChevronDown,
   Landmark,
   Pencil,
+  Plus,
   PlusCircle,
+  SlidersHorizontal,
   X,
 } from 'lucide-react-native';
 
-import { useFinanceStore, type TransactionKind } from '@/stores/finance.store';
-import { useSettingsStore, type WalletItem } from '@/stores/settings.store';
+import { useFinanceStore, type CategoryItem, type TransactionKind } from '@/stores/finance.store';
+import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { useResponsive } from '@/hooks/useResponsive';
 import {
+  formatAmountInputDisplay,
   formatNumberDots,
   formatShortTime,
   formatVnd,
@@ -38,8 +40,61 @@ import {
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { NumericKeypad } from '@/components/add/NumericKeypad';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
+import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 
 const MAX_DIGITS = 12;
+
+interface CategoryTileProps {
+  cat: CategoryItem;
+  isSelected: boolean;
+  isExpense: boolean;
+  isSmallDevice: boolean;
+  onSelect: (id: string) => void;
+}
+
+const CategoryTile = React.memo(function CategoryTile({
+  cat,
+  isSelected,
+  isExpense,
+  isSmallDevice,
+  onSelect,
+}: CategoryTileProps) {
+  return (
+    <Pressable
+      onPress={() => onSelect(cat.id)}
+      style={[
+        styles.catCard,
+        { paddingVertical: isSmallDevice ? 8 : 10 },
+        isSelected
+          ? isExpense
+            ? styles.catCardExpenseActive
+            : styles.catCardIncomeActive
+          : styles.catCardDefault,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected }}
+    >
+      <CategoryIcon
+        icon={cat.icon}
+        color={cat.color}
+        size={isSmallDevice ? 32 : 36}
+      />
+      <Text
+        style={[
+          styles.catLabel,
+          isSelected
+            ? isExpense
+              ? styles.catLabelExpenseActive
+              : styles.catLabelIncomeActive
+            : styles.catLabelDefault,
+        ]}
+        numberOfLines={1}
+      >
+        {cat.name}
+      </Text>
+    </Pressable>
+  );
+});
 
 export default function AddTransactionScreen() {
   const router = useRouter();
@@ -59,8 +114,9 @@ export default function AddTransactionScreen() {
   const categories = useFinanceStore((s) => s.categories);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const storeWallets = useSettingsStore((s) => s.wallets);
-  const addWallet = useSettingsStore((s) => s.addWallet);
+  const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
+  const openWalletSeqRef = useRef(0);
 
   const initialType: TransactionKind = params.type === 'income' ? 'income' : 'expense';
   const initialDigits = params.amount ? params.amount.replace(/[^0-9]/g, '') : '';
@@ -74,16 +130,16 @@ export default function AddTransactionScreen() {
   const [note, setNote] = useState<string>(params.note ?? '');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(initialDateKey);
   const [selectedTime, setSelectedTime] = useState<string>(() => formatShortTime(new Date()));
-  const [selectedWallet, setSelectedWallet] = useState<string>(
-    params.walletName || storeWallets[0]?.name || '',
-  );
+  const [selectedWallet, setSelectedWallet] = useState<string>(params.walletName ?? '');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(params.categoryId ?? '');
   const [showDateModal, setShowDateModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
-  const [isAddingWallet, setIsAddingWallet] = useState(false);
-  const [newWalletName, setNewWalletName] = useState('');
-  const [newWalletType, setNewWalletType] = useState<WalletItem['type']>('bank');
-  const [newWalletBalance, setNewWalletBalance] = useState('');
+
+  const effectiveWallet =
+    selectedWallet ||
+    storeWallets.find((w) => w.isDefault)?.name ||
+    storeWallets[0]?.name ||
+    '';
 
   const isExpense = txType === 'expense';
   const accentColor = isExpense ? '#FF6B35' : '#10B981';
@@ -142,7 +198,7 @@ export default function AddTransactionScreen() {
       type: txType,
       amount: numericAmount,
       categoryId: activeCategory?.id ?? (isExpense ? 'exp-other' : 'inc-other'),
-      walletName: selectedWallet || t('addTx.unassignedWallet'),
+      walletName: effectiveWallet || t('addTx.unassignedWallet'),
       note:
         note.trim() ||
         activeCategory?.name ||
@@ -155,30 +211,13 @@ export default function AddTransactionScreen() {
     router.back();
   };
 
-  const handleCreateWallet = async () => {
-    const trimmed = newWalletName.trim();
-    if (!trimmed) {
-      showToast({ type: 'error', message: t('addTx.enterWalletName') });
-      return;
-    }
-
-    const balanceNum = Number.parseInt(newWalletBalance.replace(/[^0-9]/g, ''), 10) || 0;
-    const created: WalletItem = {
-      id: `wallet-${Date.now()}`,
-      name: trimmed,
-      type: newWalletType,
-      balance: balanceNum,
-      color: newWalletType === 'bank' ? '#059669' : newWalletType === 'wallet' ? '#D82D8B' : '#F59E0B',
-      isDefault: storeWallets.length === 0,
-    };
-
-    await addWallet(created);
-    setSelectedWallet(created.name);
-    setNewWalletName('');
-    setNewWalletBalance('');
-    setIsAddingWallet(false);
+  const handleOpenMainAddWallet = () => {
     setShowWalletModal(false);
-    showToast({ type: 'success', message: t('addTx.walletAdded', { name: created.name }) });
+    openWalletSeqRef.current += 1;
+    router.navigate({
+      pathname: '/(tabs)/profile',
+      params: { openAddWallet: String(openWalletSeqRef.current) },
+    });
   };
 
   const formattedAmount = formatNumberDots(amountDigits);
@@ -258,16 +297,29 @@ export default function AddTransactionScreen() {
           </View>
 
           {/* Large Amount Display */}
-          <View className={`items-center justify-center ${isSmallDevice ? 'py-1 mb-2' : 'py-2 mb-3'}`}>
+          <View
+            style={[
+              styles.amountCard,
+              isExpense ? styles.amountCardExpense : styles.amountCardIncome,
+              { paddingVertical: isSmallDevice ? 10 : 14 },
+            ]}
+          >
             <Text
-              className={`${isSmallDevice ? 'text-3xl' : 'text-4xl'} font-extrabold tracking-tight ${
-                isExpense ? 'text-[#EF4444]' : 'text-[#10B981]'
-              }`}
+              style={[
+                styles.amountText,
+                {
+                  fontSize: isSmallDevice ? 30 : 36,
+                  color: isExpense ? '#EF4444' : '#10B981',
+                },
+              ]}
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {isExpense ? '- ' : '+ '}
-              {formattedAmount} ₫
+              {formatAmountInputDisplay(
+                formattedAmount,
+                isExpense ? '-' : '+',
+                currentCurrency,
+              )}
             </Text>
           </View>
 
@@ -305,10 +357,7 @@ export default function AddTransactionScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() => {
-                setIsAddingWallet(false);
-                setShowWalletModal(true);
-              }}
+              onPress={() => setShowWalletModal(true)}
               className="flex-1 min-h-[44px] flex-row items-center justify-between bg-white border border-[#EDE3D6] rounded-2xl px-3 py-2 shadow-sm"
               accessibilityRole="button"
             >
@@ -316,11 +365,11 @@ export default function AddTransactionScreen() {
                 <Landmark size={16} color={accentColor} />
                 <Text
                   className={`text-xs font-bold ${
-                    selectedWallet ? 'text-text-main' : 'text-text-muted'
+                    effectiveWallet ? 'text-text-main' : 'text-text-muted'
                   }`}
                   numberOfLines={1}
                 >
-                  {selectedWallet || t('addTx.selectWallet')}
+                  {effectiveWallet || t('addTx.selectWallet')}
                 </Text>
               </View>
               <ChevronDown size={15} color="#9CA3AF" />
@@ -329,54 +378,54 @@ export default function AddTransactionScreen() {
 
           {/* Categories Grid */}
           <View className="flex-row items-center justify-between mb-2 px-0.5">
-            <Text className="text-[11px] font-extrabold tracking-wider text-text-muted uppercase">
-              {isExpense ? t('addTx.expenseCategories') : t('addTx.incomeCategories')}
-            </Text>
-            <Text className="text-[11px] font-bold" style={{ color: accentColor }}>
-              {t('addTx.categoryCount', { count: filteredCategories.length })}
-            </Text>
+            <View className="flex-row items-center gap-x-2">
+              <Text className="text-[11px] font-extrabold tracking-wider text-text-muted uppercase">
+                {isExpense ? t('addTx.expenseCategories') : t('addTx.incomeCategories')}
+              </Text>
+              <Text className="text-[11px] font-bold" style={{ color: accentColor }}>
+                ({filteredCategories.length})
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => router.push('/categories')}
+              hitSlop={8}
+              style={styles.manageCatBtn}
+              accessibilityRole="button"
+            >
+              <SlidersHorizontal size={12} color={accentColor} />
+              <Text style={[styles.manageCatText, { color: accentColor }]}>
+                {t('addTx.manageCategories')}
+              </Text>
+            </Pressable>
           </View>
 
           <View className="flex-row flex-wrap justify-between gap-y-2">
-            {filteredCategories.map((cat) => {
-              const isSelected = activeCategory?.id === cat.id;
-              return (
-                <Pressable
-                  key={cat.id}
-                  onPress={() => setSelectedCategoryId(cat.id)}
-                  style={[
-                    styles.catCard,
-                    { paddingVertical: isSmallDevice ? 8 : 10 },
-                    isSelected
-                      ? isExpense
-                        ? styles.catCardExpenseActive
-                        : styles.catCardIncomeActive
-                      : styles.catCardDefault,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  <CategoryIcon
-                    icon={cat.icon}
-                    color={cat.color}
-                    size={isSmallDevice ? 32 : 36}
-                  />
-                  <Text
-                    style={[
-                      styles.catLabel,
-                      isSelected
-                        ? isExpense
-                          ? styles.catLabelExpenseActive
-                          : styles.catLabelIncomeActive
-                        : styles.catLabelDefault,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {cat.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {filteredCategories.map((cat) => (
+              <CategoryTile
+                key={cat.id}
+                cat={cat}
+                isSelected={activeCategory?.id === cat.id}
+                isExpense={isExpense}
+                isSmallDevice={isSmallDevice}
+                onSelect={setSelectedCategoryId}
+              />
+            ))}
+            <Pressable
+              onPress={() => router.push('/categories')}
+              style={[
+                styles.catCard,
+                styles.addCatTile,
+                { paddingVertical: isSmallDevice ? 8 : 10 },
+              ]}
+              accessibilityRole="button"
+            >
+              <View style={styles.addCatIcon}>
+                <Plus size={18} color={accentColor} strokeWidth={2.5} />
+              </View>
+              <Text style={[styles.catLabel, { color: accentColor }]} numberOfLines={1}>
+                {t('addTx.addCategoryTile')}
+              </Text>
+            </Pressable>
           </View>
         </ScrollView>
 
@@ -404,162 +453,70 @@ export default function AddTransactionScreen() {
         }}
       />
 
-      {/* Wallet Picker & Add Wallet Modal */}
-      <Modal
+      {/* Wallet Picker Bottom Sheet */}
+      <AnimatedBottomSheet
         visible={showWalletModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowWalletModal(false)}
+        onClose={() => setShowWalletModal(false)}
       >
-        <Pressable
-          onPress={() => setShowWalletModal(false)}
-          className="flex-1 bg-black/40 justify-center px-6"
-        >
-          <Pressable
-            onPress={() => {}}
-            className="bg-white rounded-3xl p-5 border border-[#F3EAE0]"
-          >
-            {!isAddingWallet ? (
-              <>
-                <Text className="text-base font-extrabold text-text-main mb-3">
-                  {t('addTx.chooseWalletTitle')}
-                </Text>
+        <Text className="text-base font-extrabold text-text-main mb-3">
+          {t('addTx.chooseWalletTitle')}
+        </Text>
 
-                {storeWallets.length === 0 ? (
-                  <View className="bg-[#FAF5EE] rounded-2xl p-4 mb-3 border border-[#EDE3D6]">
-                    <Text className="text-xs font-medium text-text-muted text-center">
-                      {t('addTx.noWalletsYet')}
-                    </Text>
-                  </View>
-                ) : (
-                  <View className="gap-y-2 mb-3">
-                    {storeWallets.map((wallet) => {
-                      const active = wallet.name === selectedWallet;
-                      return (
-                        <Pressable
-                          key={wallet.id}
-                          onPress={() => {
-                            setSelectedWallet(wallet.name);
-                            setShowWalletModal(false);
-                          }}
-                          className={`flex-row items-center justify-between rounded-2xl px-4 py-3 border ${
-                            active
-                              ? 'bg-[#FFF0EA] border-[#FF6B35]'
-                              : 'bg-[#FAF5EE] border-[#EDE3D6]'
-                          }`}
-                        >
-                          <View className="flex-1 pr-2">
-                            <Text
-                              className={`text-sm font-bold ${
-                                active ? 'text-[#FF6B35]' : 'text-text-main'
-                              }`}
-                            >
-                              {wallet.name}
-                            </Text>
-                            <Text className="text-xs text-text-muted mt-0.5">
-                              {t('addTx.walletBalance', {
-                                balance: formatVnd(wallet.balance),
-                              })}
-                            </Text>
-                          </View>
-                          {active ? <Check size={18} color="#FF6B35" strokeWidth={2.5} /> : null}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
-
+        {storeWallets.length === 0 ? (
+          <View className="bg-[#FAF5EE] rounded-2xl p-4 mb-3 border border-[#EDE3D6]">
+            <Text className="text-xs font-medium text-text-muted text-center">
+              {t('addTx.noWalletsYet')}
+            </Text>
+          </View>
+        ) : (
+          <View className="gap-y-2 mb-3">
+            {storeWallets.map((wallet) => {
+              const active = wallet.name === effectiveWallet;
+              return (
                 <Pressable
-                  onPress={() => setIsAddingWallet(true)}
-                  className="flex-row items-center justify-center gap-x-2 rounded-2xl py-3 border border-dashed border-[#FF6B35] bg-[#FFF8F4]"
-                  accessibilityRole="button"
+                  key={wallet.id}
+                  onPress={() => {
+                    setSelectedWallet(wallet.name);
+                    setShowWalletModal(false);
+                  }}
+                  className={`flex-row items-center justify-between rounded-2xl px-4 py-3 border ${
+                    active
+                      ? 'bg-[#FFF0EA] border-[#FF6B35]'
+                      : 'bg-[#FAF5EE] border-[#EDE3D6]'
+                  }`}
                 >
-                  <PlusCircle size={17} color="#FF6B35" />
-                  <Text className="text-xs font-extrabold text-[#FF6B35]">
-                    {t('addTx.otherWallet')}
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <View className="flex-row items-center justify-between mb-3">
-                  <Text className="text-base font-extrabold text-text-main">
-                    {t('addTx.addWalletTitle')}
-                  </Text>
-                  <Pressable onPress={() => setIsAddingWallet(false)} hitSlop={8}>
-                    <Text className="text-xs font-bold text-text-muted">
-                      {t('addTx.back')}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                <Text className="text-xs font-bold text-text-muted mb-1.5">
-                  {t('addTx.walletNameLabel')}
-                </Text>
-                <TextInput
-                  className="bg-[#FAF5EE] border border-[#EDE3D6] rounded-2xl px-3.5 py-2.5 text-sm font-semibold text-text-main mb-3"
-                  placeholder={t('addTx.walletNamePlaceholder')}
-                  placeholderTextColor="#9CA3AF"
-                  value={newWalletName}
-                  onChangeText={setNewWalletName}
-                />
-
-                <Text className="text-xs font-bold text-text-muted mb-1.5">
-                  {t('addTx.walletTypeLabel')}
-                </Text>
-                <View className="flex-row gap-2 mb-3">
-                  {(
-                    [
-                      { key: 'bank', label: t('addTx.typeBank') },
-                      { key: 'wallet', label: t('addTx.typeWallet') },
-                      { key: 'cash', label: t('addTx.typeCash') },
-                    ] as const
-                  ).map((opt) => (
-                    <Pressable
-                      key={opt.key}
-                      onPress={() => setNewWalletType(opt.key)}
-                      className={`flex-1 py-2.5 rounded-xl border items-center ${
-                        newWalletType === opt.key
-                          ? 'bg-[#FFF0EA] border-[#FF6B35]'
-                          : 'bg-[#FAF5EE] border-[#EDE3D6]'
+                  <View className="flex-1 pr-2">
+                    <Text
+                      className={`text-sm font-bold ${
+                        active ? 'text-[#FF6B35]' : 'text-text-main'
                       }`}
                     >
-                      <Text
-                        className={`text-xs font-bold ${
-                          newWalletType === opt.key ? 'text-[#FF6B35]' : 'text-text-main'
-                        }`}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-
-                <Text className="text-xs font-bold text-text-muted mb-1.5">
-                  {t('addTx.initialBalanceLabel')}
-                </Text>
-                <TextInput
-                  className="bg-[#FAF5EE] border border-[#EDE3D6] rounded-2xl px-3.5 py-2.5 text-sm font-semibold text-text-main mb-4"
-                  placeholder="0"
-                  placeholderTextColor="#9CA3AF"
-                  keyboardType="numeric"
-                  value={newWalletBalance}
-                  onChangeText={setNewWalletBalance}
-                />
-
-                <Pressable
-                  onPress={handleCreateWallet}
-                  className="rounded-2xl bg-[#FF6B35] py-3.5 items-center"
-                >
-                  <Text className="text-sm font-extrabold text-white">
-                    {t('addTx.addAndSelectWallet')}
-                  </Text>
+                      {wallet.name}
+                    </Text>
+                    <Text className="text-xs text-text-muted mt-0.5">
+                      {t('addTx.walletBalance', {
+                        balance: formatVnd(wallet.balance),
+                      })}
+                    </Text>
+                  </View>
+                  {active ? <Check size={18} color="#FF6B35" strokeWidth={2.5} /> : null}
                 </Pressable>
-              </>
-            )}
-          </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <Pressable
+          onPress={handleOpenMainAddWallet}
+          className="flex-row items-center justify-center gap-x-2 rounded-2xl py-3 border border-dashed border-[#FF6B35] bg-[#FFF8F4]"
+          accessibilityRole="button"
+        >
+          <PlusCircle size={17} color="#FF6B35" />
+          <Text className="text-xs font-extrabold text-[#FF6B35]">
+            {t('addTx.otherWallet')}
+          </Text>
         </Pressable>
-      </Modal>
+      </AnimatedBottomSheet>
     </View>
   );
 }
@@ -639,5 +596,55 @@ const styles = StyleSheet.create({
   },
   catLabelDefault: {
     color: '#1F2937',
+  },
+  amountCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  amountCardExpense: {
+    backgroundColor: '#FFF7F5',
+    borderColor: '#FEE2E2',
+  },
+  amountCardIncome: {
+    backgroundColor: '#F2FDF8',
+    borderColor: '#D1FAE5',
+  },
+  amountText: {
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  manageCatBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE3D6',
+  },
+  manageCatText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_700Bold',
+  },
+  addCatTile: {
+    backgroundColor: '#FFFDF9',
+    borderColor: '#E5D5C3',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+  },
+  addCatIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#FFF0EA',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

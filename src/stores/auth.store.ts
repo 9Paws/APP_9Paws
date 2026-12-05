@@ -59,6 +59,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             setItem(STORAGE_KEYS.ACCESS_TOKEN, accessToken),
             setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken),
             setItem(STORAGE_KEYS.USER, JSON.stringify(enrichedUser)),
+            removeItem(STORAGE_KEYS.GUEST_MODE),
         ]);
 
         set({ user: enrichedUser, isAuthenticated: true, isGuestMode: false, isLoading: false });
@@ -85,6 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             removeItem(STORAGE_KEYS.ACCESS_TOKEN),
             removeItem(STORAGE_KEYS.REFRESH_TOKEN),
             removeItem(STORAGE_KEYS.USER),
+            setItem(STORAGE_KEYS.GUEST_MODE, 'false'),
         ]);
 
         set(clearAuthState);
@@ -92,10 +94,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     initializeAuth: async () => {
         try {
-            const [accessToken, userJson, savedAvatar] = await Promise.all([
+            const [accessToken, userJson, savedAvatar, savedGuestMode] = await Promise.all([
                 getItem(STORAGE_KEYS.ACCESS_TOKEN),
                 getItem(STORAGE_KEYS.USER),
                 getItem(STORAGE_KEYS.AVATAR),
+                getItem(STORAGE_KEYS.GUEST_MODE),
             ]);
 
             let user: UserResponse | null = null;
@@ -132,7 +135,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             set({
                 user,
                 isAuthenticated: hasToken,
-                isGuestMode: !hasToken,
+                isGuestMode: !hasToken && savedGuestMode !== 'false',
                 isLoading: false,
             });
         } catch {
@@ -141,6 +144,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     setGuestMode: (mode: boolean) => {
+        setItem(STORAGE_KEYS.GUEST_MODE, mode ? 'true' : 'false').catch(() => {});
         set({ isGuestMode: mode });
     },
 }));

@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   PanResponder,
   Pressable,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { Calendar, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react-native';
+import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 import {
   formatMonthYear,
   isAtOrAfterCurrentMonth,
@@ -165,9 +165,7 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={styles.backdrop}>
-        <Pressable onPress={() => {}} style={styles.card}>
+    <AnimatedBottomSheet visible={visible} onClose={onClose} contentStyle={styles.sheet}>
           {/* Header */}
           <View style={styles.header}>
             <Text style={styles.title}>{t('dateTime.title')}</Text>
@@ -457,25 +455,14 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
               <Text style={styles.confirmText}>{t('dateTime.confirm')}</Text>
             </Pressable>
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    </AnimatedBottomSheet>
   );
 });
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    justifyContent: 'center',
+  sheet: {
     paddingHorizontal: 18,
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 28,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#F3EAE0',
+    paddingBottom: 22,
   },
   header: {
     flexDirection: 'row',

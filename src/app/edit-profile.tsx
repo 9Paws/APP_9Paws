@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +40,7 @@ import { getItem, setItem } from '@/lib/secure-storage';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { EditProfileSkeleton } from '@/components/ui/Skeleton';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 const AVATAR_OPTIONS = [
   { id: '🐱', label: 'Miu Miu' },
@@ -366,7 +366,8 @@ export default function EditProfileScreen() {
                   <Image
                     source={{ uri: selectedAvatar }}
                     style={{ width: 96, height: 96, borderRadius: 48 }}
-                    resizeMode="cover"
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
                   />
                 ) : selectedAvatar && selectedAvatar !== '🐱' ? (
                   <Text className="text-4xl">{selectedAvatar}</Text>
@@ -374,7 +375,8 @@ export default function EditProfileScreen() {
                   <Image
                     source={MIU_MIU_IMAGE}
                     style={{ width: 72, height: 72 }}
-                    resizeMode="contain"
+                    contentFit="contain"
+                    cachePolicy="memory-disk"
                   />
                 )}
               </TouchableOpacity>
@@ -762,7 +764,8 @@ export default function EditProfileScreen() {
                       <Image
                         source={MIU_MIU_IMAGE}
                         style={{ width: 34, height: 34 }}
-                        resizeMode="contain"
+                        contentFit="contain"
+                        cachePolicy="memory-disk"
                       />
                     ) : (
                       <Text className="text-2xl">{item.id}</Text>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Platform } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { setActiveCurrency } from '@/lib/format';
 import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { getPushPermissions, scheduleFixedReminders } from '@/services/notification.service';
@@ -33,18 +34,23 @@ function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
 
 const CURRENT_DATA_VERSION = 'fresh-v2';
 
+export type AutoBackupFrequency = 'realtime' | 'daily' | 'weekly';
+
 interface SettingsState {
   isLoaded: boolean;
   faceIdEnabled: boolean;
   isBiometricSupported: boolean;
   pushNotificationEnabled: boolean;
   currentCurrency: string;
+  autoBackupEnabled: boolean;
+  autoBackupFrequency: AutoBackupFrequency;
   wallets: WalletItem[];
 
   loadSettings: () => Promise<void>;
   setFaceIdEnabled: (enabled: boolean) => Promise<void>;
   setPushNotificationEnabled: (enabled: boolean) => Promise<void>;
   setCurrentCurrency: (currency: string) => Promise<void>;
+  setAutoBackup: (enabled: boolean, frequency?: AutoBackupFrequency) => Promise<void>;
   setWallets: (wallets: WalletItem[]) => Promise<void>;
   addWallet: (wallet: WalletItem) => Promise<void>;
   updateWallet: (id: string, updates: Partial<WalletItem>) => Promise<void>;
@@ -60,6 +66,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   isBiometricSupported: true,
   pushNotificationEnabled: false,
   currentCurrency: 'VND',
+  autoBackupEnabled: false,
+  autoBackupFrequency: 'daily',
   wallets: [],
 
   loadSettings: async () => {
@@ -82,6 +90,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         pushGranted,
         currencyVal,
         walletsVal,
+        autoBackupVal,
+        autoFreqVal,
       ] = await Promise.all([
         LocalAuthentication.hasHardwareAsync().catch(() => false),
         LocalAuthentication.isEnrolledAsync().catch(() => false),
@@ -91,6 +101,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           : getPushPermissions().catch(() => false),
         getItem(STORAGE_KEYS.CURRENCY),
         readLocalJson<WalletItem[]>(STORAGE_KEYS.WALLETS),
+        getItem(STORAGE_KEYS.AUTO_BACKUP_ENABLED),
+        getItem(STORAGE_KEYS.AUTO_BACKUP_FREQUENCY),
       ]);
 
       const isBiometricSupported = hasHardware && isEnrolled;
@@ -98,6 +110,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
       const pushNotificationEnabled = Boolean(pushGranted);
       const currentCurrency = currencyVal || 'VND';
+      setActiveCurrency(currentCurrency);
+      const autoBackupEnabled = autoBackupVal === 'true';
+      const autoBackupFrequency: AutoBackupFrequency =
+        autoFreqVal === 'realtime' || autoFreqVal === 'daily' || autoFreqVal === 'weekly'
+          ? autoFreqVal
+          : 'daily';
 
       const wallets: WalletItem[] =
         Array.isArray(walletsVal) && walletsVal.length > 0
@@ -110,6 +128,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         isBiometricSupported,
         pushNotificationEnabled,
         currentCurrency,
+        autoBackupEnabled,
+        autoBackupFrequency,
         wallets,
       });
 
@@ -135,8 +155,18 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   setCurrentCurrency: async (currency) => {
+    setActiveCurrency(currency);
     set({ currentCurrency: currency });
     await setItem(STORAGE_KEYS.CURRENCY, currency);
+  },
+
+  setAutoBackup: async (enabled, frequency) => {
+    const nextFreq = frequency ?? get().autoBackupFrequency;
+    set({ autoBackupEnabled: enabled, autoBackupFrequency: nextFreq });
+    await Promise.all([
+      setItem(STORAGE_KEYS.AUTO_BACKUP_ENABLED, enabled ? 'true' : 'false'),
+      setItem(STORAGE_KEYS.AUTO_BACKUP_FREQUENCY, nextFreq),
+    ]);
   },
 
   setWallets: async (wallets) => {
@@ -214,6 +244,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   restoreWallets: async (wallets, currency) => {
     const normalized = normalizeWalletOrder(wallets);
+    if (currency) {
+      setActiveCurrency(currency);
+    }
     set({
       wallets: normalized,
       ...(currency ? { currentCurrency: currency } : {}),

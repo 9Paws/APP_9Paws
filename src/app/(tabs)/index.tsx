@@ -26,6 +26,7 @@ import {
 
 import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore } from '@/stores/finance.store';
+import { useSettingsStore } from '@/stores/settings.store';
 import {
   formatMonthName,
   formatMonthYear,
@@ -55,6 +56,7 @@ export default function OverviewScreen() {
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
   const budgets = useFinanceStore((s) => s.budgets);
+  useSettingsStore((s) => s.currentCurrency);
   const resetCounterRef = useRef(0);
 
   const now = new Date();

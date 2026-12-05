@@ -1,11 +1,13 @@
 import React from 'react';
-import { Image, Modal, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/Button';
+import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 interface LoginRequiredModalProps {
   visible: boolean;
@@ -36,45 +38,41 @@ export function LoginRequiredModal({
   };
 
   return (
-    <Modal
+    <AnimatedBottomSheet
       visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={onClose}
+      onClose={onClose}
+      contentStyle={{ paddingBottom: 34 }}
     >
-      <View className="flex-1 bg-black/50 justify-end">
-        <View className="bg-white rounded-t-3xl px-6 pt-4 pb-10 shadow-2xl items-center">
-          <View className="h-1 w-12 rounded-full bg-gray-200 mb-5" />
+      <View className="items-center">
+        <View className="h-20 w-20 items-center justify-center rounded-full bg-amber-100 border-2 border-amber-200/80 mb-4">
+          <Image
+            source={MIU_MIU_IMAGE}
+            style={{ width: 60, height: 60 }}
+            contentFit="contain"
+            cachePolicy="memory-disk"
+          />
+        </View>
 
-          <View className="h-20 w-20 items-center justify-center rounded-full bg-amber-100 border-2 border-amber-200/80 mb-4">
-            <Image
-              source={MIU_MIU_IMAGE}
-              style={{ width: 60, height: 60 }}
-              resizeMode="contain"
-            />
-          </View>
+        <Text className="text-xl font-extrabold text-text-main text-center mb-2">
+          {title || t('tabs.loginToSaveTitle')}
+        </Text>
+        <Text className="text-sm text-text-muted text-center font-sans mb-6 px-4">
+          {message || t('tabs.guestModeMessage')}
+        </Text>
 
-          <Text className="text-xl font-extrabold text-text-main text-center mb-2">
-            {title || t('tabs.loginToSaveTitle')}
-          </Text>
-          <Text className="text-sm text-text-muted text-center font-sans mb-6 px-4">
-            {message || t('tabs.guestModeMessage')}
-          </Text>
-
-          <View className="w-full gap-y-3">
-            <Button
-              title={t('tabs.loginButton')}
-              onPress={handleLoginPress}
-              variant="primary"
-            />
-            <Button
-              title={t('tabs.continueAsGuest')}
-              onPress={onClose}
-              variant="outline"
-            />
-          </View>
+        <View className="w-full gap-y-3">
+          <Button
+            title={t('tabs.loginButton')}
+            onPress={handleLoginPress}
+            variant="primary"
+          />
+          <Button
+            title={t('tabs.continueAsGuest')}
+            onPress={onClose}
+            variant="outline"
+          />
         </View>
       </View>
-    </Modal>
+    </AnimatedBottomSheet>
   );
 }

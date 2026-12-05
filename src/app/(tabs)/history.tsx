@@ -68,6 +68,7 @@ export default function HistoryScreen() {
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
   const wallets = useSettingsStore((s) => s.wallets);
+  useSettingsStore((s) => s.currentCurrency);
 
   const today = new Date();
   const todayKey = toDateKey(today);

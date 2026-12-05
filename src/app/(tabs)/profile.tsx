@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -24,6 +24,8 @@ import {
   Clock,
   CloudUpload,
   CreditCard,
+  Download,
+  FileUp,
   Fingerprint,
   Globe,
   GripVertical,
@@ -34,6 +36,7 @@ import {
   LogOut,
   MessageSquare,
   Plus,
+  RefreshCw,
   Trash2,
   Wallet,
 } from 'lucide-react-native';
@@ -58,7 +61,12 @@ import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { GradientIconBadge } from '@/components/ui/CategoryIcon';
 import { DraggableSortableList } from '@/components/ui/DraggableSortableList';
 import { Dropdown, type DropdownOption } from '@/components/ui/Dropdown';
-import { BackupSyncModal } from '@/components/profile/BackupSyncModal';
+import {
+  AutoBackupModal,
+  CloudBackupModal,
+  ExportJsonModal,
+  ImportJsonModal,
+} from '@/components/profile/BackupModals';
 import { VN_LOGO_SVGS } from '@/constants/vnlogos';
 import {
   findBankingAppByKey,
@@ -76,7 +84,7 @@ function getCurrencyFormatter(locale: string): Intl.NumberFormat {
   return fmt;
 }
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 const CURRENCIES = [
   { code: 'VND', name: 'profile.currencyVnd', symbol: '₫', flag: '🇻🇳', locale: 'vi-VN' },
@@ -131,7 +139,8 @@ const PaymentSourceIcon = React.memo(function PaymentSourceIcon({
         <Image
           source={{ uri: `data:image/png;base64,${iconBase64}` }}
           style={{ width: '100%', height: '100%' }}
-          resizeMode="cover"
+          contentFit="cover"
+          cachePolicy="memory-disk"
         />
       </View>
     );
@@ -285,6 +294,8 @@ export default function ProfileScreen() {
   const setPushNotificationEnabled = useSettingsStore((s) => s.setPushNotificationEnabled);
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const setCurrentCurrency = useSettingsStore((s) => s.setCurrentCurrency);
+  const autoBackupEnabled = useSettingsStore((s) => s.autoBackupEnabled);
+  const autoBackupFrequency = useSettingsStore((s) => s.autoBackupFrequency);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
@@ -300,7 +311,11 @@ export default function ProfileScreen() {
   const [isDetectingApps, setIsDetectingApps] = useState(false);
 
   const scrollViewRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const { reset } = useLocalSearchParams<{ reset?: string }>();
+  const { reset, openAddWallet } = useLocalSearchParams<{
+    reset?: string;
+    openAddWallet?: string;
+  }>();
+  const lastOpenAddWalletRef = React.useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (reset) {
@@ -318,7 +333,10 @@ export default function ProfileScreen() {
   const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
   const [isGoogleLinkModalVisible, setIsGoogleLinkModalVisible] = useState(false);
   const [isUpdatingGoogleLink, setIsUpdatingGoogleLink] = useState(false);
-  const [isBackupModalVisible, setIsBackupModalVisible] = useState(false);
+  const [isAutoBackupModalVisible, setIsAutoBackupModalVisible] = useState(false);
+  const [isCloudBackupModalVisible, setIsCloudBackupModalVisible] = useState(false);
+  const [isExportJsonModalVisible, setIsExportJsonModalVisible] = useState(false);
+  const [isImportJsonModalVisible, setIsImportJsonModalVisible] = useState(false);
 
   const handleLoginPress = () => {
     setShowLoginModal(false);
@@ -429,6 +447,16 @@ export default function ProfileScreen() {
     setIsDetectingApps(installedBankApps.length === 0);
     setIsAddWalletModalVisible(true);
   }, [installedBankApps.length]);
+
+  useEffect(() => {
+    if (!openAddWallet || openAddWallet === lastOpenAddWalletRef.current) return;
+    lastOpenAddWalletRef.current = openAddWallet;
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    const timer = setTimeout(() => {
+      openAddWalletModal();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [openAddWallet, openAddWalletModal]);
 
   const openEditWalletModal = React.useCallback((wallet: WalletItem) => {
     setEditingWallet(wallet);
@@ -778,11 +806,11 @@ export default function ProfileScreen() {
           {/* Avatar in top bar */}
           <View className="h-12 w-12 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
             {isImageUri(user?.avatarUrl) ? (
-              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 48, height: 48, borderRadius: 24 }} resizeMode="cover" />
+              <Image source={{ uri: user!.avatarUrl! }} style={{ width: 48, height: 48, borderRadius: 24 }} contentFit="cover" cachePolicy="memory-disk" />
             ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
               <Text className="text-2xl">{user.avatarUrl}</Text>
             ) : (
-              <Image source={MIU_MIU_IMAGE} style={{ width: 40, height: 40 }} resizeMode="contain" />
+              <Image source={MIU_MIU_IMAGE} style={{ width: 40, height: 40 }} contentFit="contain" cachePolicy="memory-disk" />
             )}
           </View>
         </View>
@@ -792,11 +820,11 @@ export default function ProfileScreen() {
           <View className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm flex-row items-center mb-6">
             <View className="h-20 w-20 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-4">
               {isImageUri(user?.avatarUrl) ? (
-                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 80, height: 80, borderRadius: 40 }} resizeMode="cover" />
+                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 80, height: 80, borderRadius: 40 }} contentFit="cover" cachePolicy="memory-disk" />
               ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
                 <Text className="text-4xl">{user.avatarUrl}</Text>
               ) : (
-                <Image source={MIU_MIU_IMAGE} style={{ width: 60, height: 60 }} resizeMode="contain" />
+                <Image source={MIU_MIU_IMAGE} style={{ width: 60, height: 60 }} contentFit="contain" cachePolicy="memory-disk" />
               )}
             </View>
 
@@ -821,7 +849,7 @@ export default function ProfileScreen() {
         {!isAuthenticated && (
           <View className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm items-center mb-6">
             <View className="h-24 w-24 rounded-full bg-amber-100 items-center justify-center border-2 border-amber-200 mb-4">
-              <Image source={MIU_MIU_IMAGE} style={{ width: 80, height: 80 }} resizeMode="contain" />
+              <Image source={MIU_MIU_IMAGE} style={{ width: 80, height: 80 }} contentFit="contain" cachePolicy="memory-disk" />
             </View>
             <Text className="text-lg font-bold text-text-main text-center mb-2">
               {t('tabs.guestModeTitle')}
@@ -1067,20 +1095,70 @@ export default function ProfileScreen() {
           <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
             <SettingRow
               icon={
+                <GradientIconBadge colors={['#34D399', '#059669']} size={42}>
+                  <RefreshCw size={20} color="#FFFFFF" strokeWidth={2.2} />
+                </GradientIconBadge>
+              }
+              iconBgColor="bg-transparent"
+              title={t('backup.autoBackupRowTitle')}
+              subtitle={
+                autoBackupEnabled
+                  ? t('backup.autoBackupRowSubOn', {
+                      freq:
+                        autoBackupFrequency === 'realtime'
+                          ? t('backup.freqRealtime')
+                          : autoBackupFrequency === 'weekly'
+                            ? t('backup.freqWeekly')
+                            : t('backup.freqDaily'),
+                    })
+                  : t('backup.autoBackupRowSubOff')
+              }
+              onPress={() => setIsAutoBackupModalVisible(true)}
+            />
+            <View className="h-px bg-gray-100 my-1" />
+
+            <SettingRow
+              icon={
                 <GradientIconBadge colors={['#FF8A4C', '#FF6B35']} size={42}>
                   <CloudUpload size={20} color="#FFFFFF" strokeWidth={2.2} />
                 </GradientIconBadge>
               }
               iconBgColor="bg-transparent"
-              title={t('backup.rowTitle')}
-              subtitle={t('backup.rowSub')}
+              title={t('backup.cloudRowTitle')}
+              subtitle={t('backup.cloudRowSub')}
               onPress={() => {
                 if (!isAuthenticated) {
                   setShowLoginModal(true);
                   return;
                 }
-                setIsBackupModalVisible(true);
+                setIsCloudBackupModalVisible(true);
               }}
+            />
+            <View className="h-px bg-gray-100 my-1" />
+
+            <SettingRow
+              icon={
+                <GradientIconBadge colors={['#38BDF8', '#0284C7']} size={42}>
+                  <Download size={20} color="#FFFFFF" strokeWidth={2.2} />
+                </GradientIconBadge>
+              }
+              iconBgColor="bg-transparent"
+              title={t('backup.exportJsonRowTitle')}
+              subtitle={t('backup.exportJsonRowSub')}
+              onPress={() => setIsExportJsonModalVisible(true)}
+            />
+            <View className="h-px bg-gray-100 my-1" />
+
+            <SettingRow
+              icon={
+                <GradientIconBadge colors={['#A78BFA', '#7C3AED']} size={42}>
+                  <FileUp size={20} color="#FFFFFF" strokeWidth={2.2} />
+                </GradientIconBadge>
+              }
+              iconBgColor="bg-transparent"
+              title={t('backup.importJsonRowTitle')}
+              subtitle={t('backup.importJsonRowSub')}
+              onPress={() => setIsImportJsonModalVisible(true)}
             />
           </View>
         </View>
@@ -1600,9 +1678,21 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </Modal>
 
-      <BackupSyncModal
-        visible={isBackupModalVisible}
-        onClose={() => setIsBackupModalVisible(false)}
+      <AutoBackupModal
+        visible={isAutoBackupModalVisible}
+        onClose={() => setIsAutoBackupModalVisible(false)}
+      />
+      <CloudBackupModal
+        visible={isCloudBackupModalVisible}
+        onClose={() => setIsCloudBackupModalVisible(false)}
+      />
+      <ExportJsonModal
+        visible={isExportJsonModalVisible}
+        onClose={() => setIsExportJsonModalVisible(false)}
+      />
+      <ImportJsonModal
+        visible={isImportJsonModalVisible}
+        onClose={() => setIsImportJsonModalVisible(false)}
       />
     </SafeAreaView>
   );

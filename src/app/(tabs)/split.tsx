@@ -36,6 +36,7 @@ import {
 } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
+import { useResponsive } from '@/hooks/useResponsive';
 import {
   formatNumberDots,
   formatShortTime,
@@ -51,11 +52,13 @@ export default function SplitScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { isTablet, maxContentWidth } = useResponsive();
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const splitBills = useFinanceStore((s) => s.splitBills);
   const addSplitBill = useFinanceStore((s) => s.addSplitBill);
   const wallets = useSettingsStore((s) => s.wallets);
+  useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
@@ -285,21 +288,16 @@ export default function SplitScreen() {
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' },
+          ]}
         >
           <View style={styles.listHeader}>
             <View>
               <Text style={styles.screenTitle}>{t('split.title')}</Text>
               <Text style={styles.screenSub}>{t('split.subtitle')}</Text>
             </View>
-            <Pressable
-              onPress={startNewWizard}
-              style={styles.newBillBtn}
-              accessibilityRole="button"
-            >
-              <Plus size={16} color="#FFFFFF" strokeWidth={2.5} />
-              <Text style={styles.newBillBtnText}>{t('split.createShort')}</Text>
-            </Pressable>
           </View>
 
           {splitBills.length === 0 ? (
@@ -367,9 +365,25 @@ export default function SplitScreen() {
                         </Text>
                       </View>
                     </View>
+                    <View style={styles.billProgressTrack}>
+                      <View
+                        style={[
+                          styles.billProgressFill,
+                          { width: `${Math.min(100, Math.max(4, pct))}%` },
+                        ]}
+                      />
+                    </View>
                   </Pressable>
                 );
               })}
+
+              <Pressable
+                onPress={startNewWizard}
+                style={styles.emptyCta}
+                accessibilityRole="button"
+              >
+                <Text style={styles.emptyCtaText}>{t('split.emptyCta')}</Text>
+              </Pressable>
             </View>
           )}
         </ScrollView>
@@ -870,20 +884,6 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     marginTop: 2,
   },
-  newBillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    backgroundColor: '#FF6B35',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  newBillBtnText: {
-    fontSize: 13,
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#FFFFFF',
-  },
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
@@ -977,6 +977,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#FF6B35',
+    fontVariant: ['tabular-nums'],
   },
   billProgressBadge: {
     borderRadius: 999,
@@ -988,6 +989,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#10B981',
+  },
+  billProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: '#F3EAE0',
+    marginTop: 10,
+    overflow: 'hidden',
+  },
+  billProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#10B981',
   },
   wizardHeader: {
     flexDirection: 'row',
