@@ -105,7 +105,7 @@ export default function RootLayout() {
   useEffect(() => {
     const unsubscribe = subscribeToNotificationResponses((payload) => {
       router.push({
-        pathname: '/(tabs)/add',
+        pathname: '/add-transaction',
         params: {
           type: payload.type,
           amount: payload.amount,
@@ -170,7 +170,52 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false, animation: 'fade' }} />
+        <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
+          <Stack.Screen
+            name="add-transaction"
+            options={{
+              presentation: 'modal',
+              animation: 'slide_from_bottom',
+            }}
+          />
+          <Stack.Screen
+            name="miumiu-chat"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="qr-scanner"
+            options={{
+              animation: 'slide_from_bottom',
+            }}
+          />
+          <Stack.Screen
+            name="budget"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="category-detail"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="edit-transaction"
+            options={{
+              presentation: 'modal',
+              animation: 'slide_from_bottom',
+            }}
+          />
+          <Stack.Screen
+            name="split-detail"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+        </Stack>
         <Toast />
         {!isSplashFinished && (
           <AnimatedSplashScreen
