@@ -1,29 +1,76 @@
+export interface CurrencyMeta {
+  code: string;
+  symbol: string;
+  locale: string;
+  prefix: boolean;
+}
+
+const CURRENCY_META: Record<string, CurrencyMeta> = {
+  VND: { code: 'VND', symbol: '₫', locale: 'vi-VN', prefix: false },
+  USD: { code: 'USD', symbol: '$', locale: 'en-US', prefix: true },
+  EUR: { code: 'EUR', symbol: '€', locale: 'de-DE', prefix: false },
+  JPY: { code: 'JPY', symbol: '¥', locale: 'ja-JP', prefix: true },
+  KRW: { code: 'KRW', symbol: '₩', locale: 'ko-KR', prefix: true },
+  CNY: { code: 'CNY', symbol: '¥', locale: 'zh-CN', prefix: true },
+};
+
+let activeCurrency = 'VND';
+
+export function setActiveCurrency(code: string): void {
+  activeCurrency = CURRENCY_META[code] ? code : 'VND';
+}
+
+export function getCurrencyMeta(code?: string): CurrencyMeta {
+  const key = code ?? activeCurrency;
+  return CURRENCY_META[key] ?? CURRENCY_META.VND;
+}
+
 export function formatNumberDots(raw: string | number): string {
   const digits = String(raw).replace(/[^0-9]/g, '');
   if (!digits) return '0';
   const normalized = digits.replace(/^0+(?=\d)/, '');
-  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const sep = getCurrencyMeta().code === 'USD' ? ',' : '.';
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }
 
-export function formatVnd(amount: number): string {
+export function formatAmountInputDisplay(
+  formattedDigits: string,
+  sign: '-' | '+',
+  currencyCode?: string,
+): string {
+  const meta = getCurrencyMeta(currencyCode);
+  return meta.prefix
+    ? `${sign} ${meta.symbol}${formattedDigits}`
+    : `${sign} ${formattedDigits} ${meta.symbol}`;
+}
+
+export function formatVnd(amount: number, currencyCode?: string): string {
+  const meta = getCurrencyMeta(currencyCode);
   const isNegative = amount < 0;
   const rounded = Math.round(Math.abs(amount));
-  const formatted = rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${isNegative ? '-' : ''}${formatted} ₫`;
+  const sep = meta.code === 'USD' ? ',' : '.';
+  const formatted = rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+  const sign = isNegative ? '-' : '';
+  return meta.prefix
+    ? `${sign}${meta.symbol}${formatted}`
+    : `${sign}${formatted} ${meta.symbol}`;
 }
 
-export function formatCompactVnd(amount: number): string {
+export function formatCompactVnd(amount: number, currencyCode?: string): string {
+  const meta = getCurrencyMeta(currencyCode);
   const abs = Math.abs(amount);
   const sign = amount < 0 ? '-' : '';
   if (abs >= 1_000_000) {
     const val = (abs / 1_000_000).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
-    return `${sign}${val}M ₫`;
+    return meta.prefix ? `${sign}${meta.symbol}${val}M` : `${sign}${val}M ${meta.symbol}`;
   }
   if (abs >= 1_000) {
     const val = Math.round(abs / 1_000);
-    return `${sign}${val}k`;
+    return meta.prefix ? `${sign}${meta.symbol}${val}k` : `${sign}${val}k`;
   }
-  return `${sign}${Math.round(abs)} ₫`;
+  return meta.prefix
+    ? `${sign}${meta.symbol}${Math.round(abs)}`
+    : `${sign}${Math.round(abs)} ${meta.symbol}`;
 }
 
 export function toDateKey(date: Date): string {

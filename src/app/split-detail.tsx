@@ -13,6 +13,7 @@ import * as Clipboard from 'expo-clipboard';
 import { ArrowLeft, Banknote, CheckCircle2, Copy, QrCode } from 'lucide-react-native';
 
 import { useFinanceStore } from '@/stores/finance.store';
+import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 
@@ -24,6 +25,7 @@ export default function SplitDetailScreen() {
 
   const splitBills = useFinanceStore((s) => s.splitBills);
   const toggleSplitMemberPaid = useFinanceStore((s) => s.toggleSplitMemberPaid);
+  useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
 
   const bill = splitBills.find((b) => b.id === id);

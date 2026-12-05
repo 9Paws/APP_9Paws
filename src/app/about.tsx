@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import {
-  Image,
   Modal,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +31,7 @@ import {
   X,
 } from 'lucide-react-native';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 export default function AboutScreen() {
   const router = useRouter();
@@ -70,7 +70,8 @@ export default function AboutScreen() {
             <Image
               source={MIU_MIU_IMAGE}
               style={{ width: 72, height: 72 }}
-              resizeMode="contain"
+              contentFit="contain"
+              cachePolicy="memory-disk"
             />
           </View>
 

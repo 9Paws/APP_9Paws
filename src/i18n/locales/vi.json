@@ -516,7 +516,9 @@
     "enterWalletName": "Vui lòng nhập tên nguồn tiền",
     "walletAdded": "Đã thêm nguồn tiền \"{{name}}\"",
     "fromRecurring": "Từ lịch định kỳ \"{{name}}\" — kiểm tra và nhấn LƯU.",
-    "saveKey": "LƯU"
+    "saveKey": "LƯU",
+    "manageCategories": "Quản lý",
+    "addCategoryTile": "Thêm mới"
   },
   "dateTime": {
     "title": "Chọn ngày & giờ",
@@ -741,6 +743,34 @@
     "importBtn": "Nhập dữ liệu từ server",
     "importingBtn": "Đang nhập dữ liệu...",
     "copyJsonBtn": "Sao chép bản sao lưu JSON",
-    "copiedJsonToast": "Đã sao chép bản sao lưu JSON vào bộ nhớ tạm"
+    "copiedJsonToast": "Đã sao chép bản sao lưu JSON vào bộ nhớ tạm",
+    "autoBackupRowTitle": "Tự động sao lưu",
+    "autoBackupRowSubOn": "Đang bật • {{freq}}",
+    "autoBackupRowSubOff": "Chưa bật — chạm để thiết lập",
+    "autoBackupModalTitle": "Cài đặt Tự động sao lưu",
+    "autoBackupToggleLabel": "Bật tự động sao lưu cục bộ",
+    "autoBackupFreqLabel": "Tần suất sao lưu",
+    "freqRealtime": "Ngay khi có thay đổi",
+    "freqDaily": "Hằng ngày",
+    "freqWeekly": "Hằng tuần",
+    "autoBackupSavedToast": "Đã cập nhật cài đặt tự động sao lưu!",
+    "cloudRowTitle": "Sao lưu & Đồng bộ máy chủ",
+    "cloudRowSub": "Gửi bản sao lưu hoặc khôi phục từ máy chủ",
+    "exportJsonRowTitle": "Tải bản sao lưu JSON",
+    "exportJsonRowSub": "Xuất toàn bộ dữ liệu ra file .json",
+    "exportJsonModalTitle": "Tải bản sao lưu JSON",
+    "exportJsonDesc": "File sao lưu chứa toàn bộ giao dịch, nguồn tiền, danh mục, ngân sách và hóa đơn chia tiền của bạn.",
+    "exportJsonBtn": "Tải xuống file JSON",
+    "exportJsonSuccess": "Đã xuất file sao lưu JSON thành công!",
+    "exportJsonError": "Không thể xuất file sao lưu lúc này.",
+    "importJsonRowTitle": "Nhập file JSON để khôi phục",
+    "importJsonRowSub": "Khôi phục dữ liệu từ file .json đã tải",
+    "importJsonModalTitle": "Khôi phục từ file JSON",
+    "importJsonDesc": "Chọn file .json sao lưu của 9Paws từ thiết bị. Dữ liệu hiện tại sẽ được thay thế bằng bản sao lưu.",
+    "importJsonPickBtn": "Chọn file .json từ thiết bị",
+    "importJsonConfirmBtn": "Xác nhận khôi phục dữ liệu",
+    "importJsonReady": "Đã đọc file: {{name}} ({{tx}} giao dịch, {{wallets}} ví)",
+    "importJsonInvalid": "File JSON không đúng định dạng sao lưu 9Paws.",
+    "importJsonSuccess": "Đã khôi phục dữ liệu từ file JSON thành công!"
   }
 }

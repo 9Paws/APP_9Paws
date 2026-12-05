@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -8,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller } from 'react-hook-form';
@@ -26,13 +26,14 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { GoogleIcon } from '@/components/ui/GoogleIcon';
 
-const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.png');
+const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 
 export default function LoginScreen() {
   const router = useRouter();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
   const { t } = useTranslation();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const setGuestMode = useAuthStore((state) => state.setGuestMode);
   const showToast = useToastStore((state) => state.showToast);
   const { isSmallDevice, maxContentWidth } = useResponsive();
 
@@ -57,6 +58,14 @@ export default function LoginScreen() {
       return redirect.replace(/^\/tabs(\/|$)/, '/(tabs)$1');
     }
     return '/(tabs)';
+  };
+
+  const handleContinueAsGuest = () => {
+    setGuestMode(true);
+    const target = getRedirectPath();
+    const isAuthOnlyTarget =
+      target.startsWith('/(tabs)/split') || target.startsWith('/miumiu-chat');
+    router.replace((isAuthOnlyTarget ? '/(tabs)' : target) as never);
   };
 
   const onSubmit = async (data: LoginFormData) => {
@@ -149,7 +158,8 @@ export default function LoginScreen() {
               <Image
                 source={MIU_MIU_IMAGE}
                 style={{ width: isSmallDevice ? 52 : 68, height: isSmallDevice ? 52 : 68 }}
-                resizeMode="contain"
+                contentFit="contain"
+                cachePolicy="memory-disk"
               />
             </View>
           </View>
@@ -258,7 +268,7 @@ export default function LoginScreen() {
           {/* Continue as Guest button */}
           <TouchableOpacity
             className="mt-4 w-full flex-row items-center justify-center gap-x-2 rounded-2xl bg-gray-50 border border-gray-200 py-3.5"
-            onPress={() => router.replace(getRedirectPath() as any)}
+            onPress={handleContinueAsGuest}
             accessibilityLabel={t('auth.login.continueAsGuest')}
           >
             <UserPlus size={18} color="#6B7280" />
