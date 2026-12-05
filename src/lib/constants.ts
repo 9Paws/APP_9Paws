@@ -26,4 +26,5 @@ export const STORAGE_KEYS = {
   SPLIT_BILLS: 'ninepaws_split_bills',
   DATA_VERSION: 'ninepaws_data_version',
   LAST_BACKUP_AT: 'ninepaws_last_backup_at',
+  GUEST_MODE: 'ninepaws_guest_mode',
 } as const;
