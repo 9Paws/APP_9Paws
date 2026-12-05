@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { Platform } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { getPushPermissions, scheduleFixedReminders } from '@/services/notification.service';
 
@@ -30,6 +31,8 @@ function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
   return [primaryItem, ...others];
 }
 
+const CURRENT_DATA_VERSION = 'fresh-v2';
+
 interface SettingsState {
   isLoaded: boolean;
   faceIdEnabled: boolean;
@@ -47,6 +50,8 @@ interface SettingsState {
   updateWallet: (id: string, updates: Partial<WalletItem>) => Promise<void>;
   deleteWallet: (id: string) => Promise<void>;
   reorderWallets: (fromIndex: number, toIndex: number) => Promise<void>;
+  adjustWalletBalance: (walletName: string, delta: number) => Promise<void>;
+  restoreWallets: (wallets: WalletItem[], currency?: string) => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -59,6 +64,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   loadSettings: async () => {
     try {
+      const dataVersion = await getItem(STORAGE_KEYS.DATA_VERSION);
+      if (dataVersion !== CURRENT_DATA_VERSION) {
+        await Promise.all([
+          clearLocalKey(STORAGE_KEYS.WALLETS),
+          clearLocalKey(STORAGE_KEYS.TRANSACTIONS),
+          clearLocalKey(STORAGE_KEYS.BUDGETS),
+          clearLocalKey(STORAGE_KEYS.SPLIT_BILLS),
+          setItem(STORAGE_KEYS.DATA_VERSION, CURRENT_DATA_VERSION),
+        ]);
+      }
+
       const [
         hasHardware,
         isEnrolled,
@@ -74,7 +90,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           ? getItem(STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED).then((v) => v === 'true')
           : getPushPermissions().catch(() => false),
         getItem(STORAGE_KEYS.CURRENCY),
-        getItem(STORAGE_KEYS.WALLETS),
+        readLocalJson<WalletItem[]>(STORAGE_KEYS.WALLETS),
       ]);
 
       const isBiometricSupported = hasHardware && isEnrolled;
@@ -83,17 +99,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const pushNotificationEnabled = Boolean(pushGranted);
       const currentCurrency = currencyVal || 'VND';
 
-      let wallets: WalletItem[] = [];
-      if (walletsVal) {
-        try {
-          const parsed = JSON.parse(walletsVal);
-          if (Array.isArray(parsed)) {
-            wallets = normalizeWalletOrder(parsed);
-          }
-        } catch {
-          // ignore parse error
-        }
-      }
+      const wallets: WalletItem[] =
+        Array.isArray(walletsVal) && walletsVal.length > 0
+          ? normalizeWalletOrder(walletsVal)
+          : [];
 
       set({
         isLoaded: true,
@@ -133,7 +142,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setWallets: async (wallets) => {
     const normalized = normalizeWalletOrder(wallets);
     set({ wallets: normalized });
-    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(normalized));
+    await writeLocalJson(STORAGE_KEYS.WALLETS, normalized);
   },
 
   addWallet: async (wallet) => {
@@ -142,7 +151,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       : get().wallets;
     const nextWallets = normalizeWalletOrder([...existing, wallet]);
     set({ wallets: nextWallets });
-    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(nextWallets));
+    await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
   },
 
   updateWallet: async (id, updates) => {
@@ -157,14 +166,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     });
     const nextWallets = normalizeWalletOrder(mapped);
     set({ wallets: nextWallets });
-    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(nextWallets));
+    await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
   },
 
   deleteWallet: async (id) => {
     const remaining = get().wallets.filter((item) => item.id !== id);
     const nextWallets = normalizeWalletOrder(remaining);
     set({ wallets: nextWallets });
-    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(nextWallets));
+    await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
   },
 
   reorderWallets: async (fromIndex, toIndex) => {
@@ -187,6 +196,31 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       isDefault: idx === 0,
     }));
     set({ wallets: normalized });
-    await setItem(STORAGE_KEYS.WALLETS, JSON.stringify(normalized));
+    await writeLocalJson(STORAGE_KEYS.WALLETS, normalized);
+  },
+
+  adjustWalletBalance: async (walletName, delta) => {
+    const current = get().wallets;
+    const targetLower = walletName.trim().toLowerCase();
+    const idx = current.findIndex((w) => w.name.trim().toLowerCase() === targetLower);
+    if (idx < 0) return;
+
+    const updated = current.map((w, i) =>
+      i === idx ? { ...w, balance: Math.max(0, w.balance + delta) } : w,
+    );
+    set({ wallets: updated });
+    await writeLocalJson(STORAGE_KEYS.WALLETS, updated);
+  },
+
+  restoreWallets: async (wallets, currency) => {
+    const normalized = normalizeWalletOrder(wallets);
+    set({
+      wallets: normalized,
+      ...(currency ? { currentCurrency: currency } : {}),
+    });
+    await writeLocalJson(STORAGE_KEYS.WALLETS, normalized);
+    if (currency) {
+      await setItem(STORAGE_KEYS.CURRENCY, currency);
+    }
   },
 }));

@@ -10,12 +10,23 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          DEFAULT: "#F15C22",
-          hover: "#D94A14",
+          DEFAULT: "#FF6B35",
+          orange: "#FF6B35",
+          hover: "#E85A24",
           light: "#FFF0EA",
         },
+        income: {
+          DEFAULT: "#10B981",
+          light: "#ECFDF5",
+          border: "#A7F3D0",
+        },
+        expense: {
+          DEFAULT: "#EF4444",
+          light: "#FEF2F2",
+          border: "#FECACA",
+        },
         background: {
-          warm: "#FAF7F2",
+          warm: "#FDF8F2",
           card: "#FFFFFF",
         },
         miumiu: {
