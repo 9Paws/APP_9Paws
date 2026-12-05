@@ -62,16 +62,14 @@ plugins/*/package-lock.json
 # AI Coding Agents (not part of the app bundle)
 # ─────────────────────────────────────────────
 
-# Antigravity / generic agent skills and plugins
-# (tracked on GitHub, excluded from APK via .easignore)
-!.agents/
+# Antigravity / generic agent skills and plugins (keep local, excluded from GitHub)
+.agents/
 .agent/
 _agents/
 _agent/
 
-# Claude Code — full config directory
-# (tracked on GitHub, excluded from APK via .easignore; local session state stays ignored)
-!.claude/
+# Claude Code — full config directory (keep local, excluded from GitHub)
+.claude/
 .claude/settings.local.json
 .claude/statsig/
 .claude/todos/
