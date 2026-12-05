@@ -47,7 +47,8 @@
         }
       ],
       "./plugins/withBankingAppsDetector.js",
-      "./plugins/withAndroidOptimizations.js"
+      "./plugins/withAndroidOptimizations.js",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,
