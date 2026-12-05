@@ -3,6 +3,7 @@ name: CD Staging - Build Lightweight APK & Notify Testers (main)
 on:
     push:
         branches: [main]
+        tags: ['v*']
     workflow_dispatch:
 
 jobs:
@@ -108,8 +109,12 @@ jobs:
                   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
               run: |
                   APP_VERSION=$(node -p "require('./package.json').version")
-                  TAG_NAME="v${APP_VERSION}"
-                  RELEASE_TITLE="v${APP_VERSION}"
+                  if [ "${{ github.ref_type }}" = "tag" ]; then
+                    TAG_NAME="${{ github.ref_name }}"
+                  else
+                    TAG_NAME="v${APP_VERSION}"
+                  fi
+                  RELEASE_TITLE="$TAG_NAME"
                   APK_NAME="9Paws-${TAG_NAME}.apk"
 
                   cp ./9Paws-Staging.apk ./"$APK_NAME"
@@ -131,24 +136,27 @@ jobs:
                     gh release upload "$TAG_NAME" ./"$APK_NAME" --clobber
                   fi
 
-                  if ! gh release view "v1.0.0" >/dev/null 2>&1; then
-                    echo "Kiểm tra và tạo release cho v1.0.0 từ artifact lưu trữ..."
-                    if gh api "repos/${{ github.repository }}/actions/artifacts/13446218303/zip" > v100_artifact.zip 2>/dev/null; then
-                      mkdir -p v100_extracted
-                      unzip -o v100_artifact.zip -d v100_extracted
-                      V100_APK=$(find v100_extracted -name "*.apk" | head -n 1)
-                      if [ -n "$V100_APK" ]; then
-                        cp "$V100_APK" ./9Paws-v1.0.0.apk
-                        echo "Tạo mô tả chi tiết cho release v1.0.0..."
-                        python3 .github/scripts/generate-release-notes.py --version "v1.0.0" --output v100_notes.md
-                        gh release create "v1.0.0" ./9Paws-v1.0.0.apk \
-                          --title "v1.0.0" \
-                          --notes-file v100_notes.md \
-                          --prerelease
-                        echo "Đã tạo thành công release v1.0.0 kèm tệp APK."
-                      fi
+                  echo "Kiểm tra và bổ sung Release + tệp APK cho tất cả các tag version..."
+                  for T in $(git tag -l 'v*' --sort=v:refname); do
+                    if [ "$T" = "$TAG_NAME" ]; then
+                      continue
                     fi
-                  fi
+                    TAG_APK="9Paws-${T}.apk"
+                    ASSETS=$(gh release view "$T" --json assets --jq '.assets[].name' 2>/dev/null || echo "__NO_RELEASE__")
+                    if [ "$ASSETS" = "__NO_RELEASE__" ]; then
+                      echo "Tạo release mới kèm APK cho tag $T..."
+                      cp ./9Paws-Staging.apk ./"$TAG_APK"
+                      python3 .github/scripts/generate-release-notes.py --version "$T" --output "notes_${T}.md"
+                      gh release create "$T" ./"$TAG_APK" \
+                        --title "$T" \
+                        --notes-file "notes_${T}.md" \
+                        --prerelease || true
+                    elif ! echo "$ASSETS" | grep -q '\.apk$'; then
+                      echo "Upload bổ sung tệp APK cho release $T..."
+                      cp ./9Paws-Staging.apk ./"$TAG_APK"
+                      gh release upload "$T" ./"$TAG_APK" --clobber || true
+                    fi
+                  done
 
                   DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${TAG_NAME}/${APK_NAME}"
                   echo "DOWNLOAD_URL=$DOWNLOAD_URL" >> $GITHUB_ENV
