@@ -25,7 +25,7 @@ import {
 import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
-import { formatNumberDots, getFriendlyDateLabel } from '@/lib/format';
+import { formatNumberDots, getCurrencyMeta, getFriendlyDateLabel } from '@/lib/format';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { MiuMiuTip } from '@/components/ui/MiuMiuTip';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
@@ -41,6 +41,7 @@ export default function EditTransactionScreen() {
   const updateTransaction = useFinanceStore((s) => s.updateTransaction);
   const deleteTransaction = useFinanceStore((s) => s.deleteTransaction);
   const wallets = useSettingsStore((s) => s.wallets);
+  const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
 
   const tx = transactions.find((t) => t.id === id);
@@ -149,7 +150,7 @@ export default function EditTransactionScreen() {
               value={formatNumberDots(amountText)}
               onChangeText={(val) => setAmountText(val.replace(/[^0-9]/g, ''))}
             />
-            <Text style={styles.currencySuffix}>₫</Text>
+            <Text style={styles.currencySuffix}>{getCurrencyMeta(currentCurrency).symbol}</Text>
           </View>
 
           {/* Categories */}

@@ -27,4 +27,6 @@ export const STORAGE_KEYS = {
   DATA_VERSION: 'ninepaws_data_version',
   LAST_BACKUP_AT: 'ninepaws_last_backup_at',
   GUEST_MODE: 'ninepaws_guest_mode',
+  AUTO_BACKUP_ENABLED: 'ninepaws_auto_backup_enabled',
+  AUTO_BACKUP_FREQUENCY: 'ninepaws_auto_backup_frequency',
 } as const;

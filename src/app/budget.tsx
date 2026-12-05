@@ -24,6 +24,7 @@ import {
 } from 'lucide-react-native';
 
 import { useFinanceStore, type BudgetItem } from '@/stores/finance.store';
+import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import {
   formatMonthYear,
@@ -43,6 +44,7 @@ export default function BudgetScreen() {
   const budgets = useFinanceStore((s) => s.budgets);
   const upsertBudget = useFinanceStore((s) => s.upsertBudget);
   const deleteBudget = useFinanceStore((s) => s.deleteBudget);
+  useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
 
   const now = new Date();
