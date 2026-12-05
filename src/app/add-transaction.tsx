@@ -19,15 +19,18 @@ import {
   ChevronDown,
   Landmark,
   Pencil,
+  Plus,
   PlusCircle,
+  SlidersHorizontal,
   X,
 } from 'lucide-react-native';
 
-import { useFinanceStore, type TransactionKind } from '@/stores/finance.store';
+import { useFinanceStore, type CategoryItem, type TransactionKind } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { useResponsive } from '@/hooks/useResponsive';
 import {
+  formatAmountInputDisplay,
   formatNumberDots,
   formatShortTime,
   formatVnd,
@@ -40,6 +43,58 @@ import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 
 const MAX_DIGITS = 12;
+
+interface CategoryTileProps {
+  cat: CategoryItem;
+  isSelected: boolean;
+  isExpense: boolean;
+  isSmallDevice: boolean;
+  onSelect: (id: string) => void;
+}
+
+const CategoryTile = React.memo(function CategoryTile({
+  cat,
+  isSelected,
+  isExpense,
+  isSmallDevice,
+  onSelect,
+}: CategoryTileProps) {
+  return (
+    <Pressable
+      onPress={() => onSelect(cat.id)}
+      style={[
+        styles.catCard,
+        { paddingVertical: isSmallDevice ? 8 : 10 },
+        isSelected
+          ? isExpense
+            ? styles.catCardExpenseActive
+            : styles.catCardIncomeActive
+          : styles.catCardDefault,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected }}
+    >
+      <CategoryIcon
+        icon={cat.icon}
+        color={cat.color}
+        size={isSmallDevice ? 32 : 36}
+      />
+      <Text
+        style={[
+          styles.catLabel,
+          isSelected
+            ? isExpense
+              ? styles.catLabelExpenseActive
+              : styles.catLabelIncomeActive
+            : styles.catLabelDefault,
+        ]}
+        numberOfLines={1}
+      >
+        {cat.name}
+      </Text>
+    </Pressable>
+  );
+});
 
 export default function AddTransactionScreen() {
   const router = useRouter();
@@ -59,6 +114,7 @@ export default function AddTransactionScreen() {
   const categories = useFinanceStore((s) => s.categories);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const storeWallets = useSettingsStore((s) => s.wallets);
+  const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
   const openWalletSeqRef = useRef(0);
 
@@ -241,16 +297,29 @@ export default function AddTransactionScreen() {
           </View>
 
           {/* Large Amount Display */}
-          <View className={`items-center justify-center ${isSmallDevice ? 'py-1 mb-2' : 'py-2 mb-3'}`}>
+          <View
+            style={[
+              styles.amountCard,
+              isExpense ? styles.amountCardExpense : styles.amountCardIncome,
+              { paddingVertical: isSmallDevice ? 10 : 14 },
+            ]}
+          >
             <Text
-              className={`${isSmallDevice ? 'text-3xl' : 'text-4xl'} font-extrabold tracking-tight ${
-                isExpense ? 'text-[#EF4444]' : 'text-[#10B981]'
-              }`}
+              style={[
+                styles.amountText,
+                {
+                  fontSize: isSmallDevice ? 30 : 36,
+                  color: isExpense ? '#EF4444' : '#10B981',
+                },
+              ]}
               numberOfLines={1}
               adjustsFontSizeToFit
             >
-              {isExpense ? '- ' : '+ '}
-              {formattedAmount} ₫
+              {formatAmountInputDisplay(
+                formattedAmount,
+                isExpense ? '-' : '+',
+                currentCurrency,
+              )}
             </Text>
           </View>
 
@@ -309,54 +378,54 @@ export default function AddTransactionScreen() {
 
           {/* Categories Grid */}
           <View className="flex-row items-center justify-between mb-2 px-0.5">
-            <Text className="text-[11px] font-extrabold tracking-wider text-text-muted uppercase">
-              {isExpense ? t('addTx.expenseCategories') : t('addTx.incomeCategories')}
-            </Text>
-            <Text className="text-[11px] font-bold" style={{ color: accentColor }}>
-              {t('addTx.categoryCount', { count: filteredCategories.length })}
-            </Text>
+            <View className="flex-row items-center gap-x-2">
+              <Text className="text-[11px] font-extrabold tracking-wider text-text-muted uppercase">
+                {isExpense ? t('addTx.expenseCategories') : t('addTx.incomeCategories')}
+              </Text>
+              <Text className="text-[11px] font-bold" style={{ color: accentColor }}>
+                ({filteredCategories.length})
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => router.push('/categories')}
+              hitSlop={8}
+              style={styles.manageCatBtn}
+              accessibilityRole="button"
+            >
+              <SlidersHorizontal size={12} color={accentColor} />
+              <Text style={[styles.manageCatText, { color: accentColor }]}>
+                {t('addTx.manageCategories')}
+              </Text>
+            </Pressable>
           </View>
 
           <View className="flex-row flex-wrap justify-between gap-y-2">
-            {filteredCategories.map((cat) => {
-              const isSelected = activeCategory?.id === cat.id;
-              return (
-                <Pressable
-                  key={cat.id}
-                  onPress={() => setSelectedCategoryId(cat.id)}
-                  style={[
-                    styles.catCard,
-                    { paddingVertical: isSmallDevice ? 8 : 10 },
-                    isSelected
-                      ? isExpense
-                        ? styles.catCardExpenseActive
-                        : styles.catCardIncomeActive
-                      : styles.catCardDefault,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  <CategoryIcon
-                    icon={cat.icon}
-                    color={cat.color}
-                    size={isSmallDevice ? 32 : 36}
-                  />
-                  <Text
-                    style={[
-                      styles.catLabel,
-                      isSelected
-                        ? isExpense
-                          ? styles.catLabelExpenseActive
-                          : styles.catLabelIncomeActive
-                        : styles.catLabelDefault,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {cat.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {filteredCategories.map((cat) => (
+              <CategoryTile
+                key={cat.id}
+                cat={cat}
+                isSelected={activeCategory?.id === cat.id}
+                isExpense={isExpense}
+                isSmallDevice={isSmallDevice}
+                onSelect={setSelectedCategoryId}
+              />
+            ))}
+            <Pressable
+              onPress={() => router.push('/categories')}
+              style={[
+                styles.catCard,
+                styles.addCatTile,
+                { paddingVertical: isSmallDevice ? 8 : 10 },
+              ]}
+              accessibilityRole="button"
+            >
+              <View style={styles.addCatIcon}>
+                <Plus size={18} color={accentColor} strokeWidth={2.5} />
+              </View>
+              <Text style={[styles.catLabel, { color: accentColor }]} numberOfLines={1}>
+                {t('addTx.addCategoryTile')}
+              </Text>
+            </Pressable>
           </View>
         </ScrollView>
 
@@ -527,5 +596,55 @@ const styles = StyleSheet.create({
   },
   catLabelDefault: {
     color: '#1F2937',
+  },
+  amountCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  amountCardExpense: {
+    backgroundColor: '#FFF7F5',
+    borderColor: '#FEE2E2',
+  },
+  amountCardIncome: {
+    backgroundColor: '#F2FDF8',
+    borderColor: '#D1FAE5',
+  },
+  amountText: {
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  manageCatBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#EDE3D6',
+  },
+  manageCatText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_700Bold',
+  },
+  addCatTile: {
+    backgroundColor: '#FFFDF9',
+    borderColor: '#E5D5C3',
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+  },
+  addCatIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#FFF0EA',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -36,6 +36,7 @@ import {
 } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
+import { useResponsive } from '@/hooks/useResponsive';
 import {
   formatNumberDots,
   formatShortTime,
@@ -51,11 +52,13 @@ export default function SplitScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { isTablet, maxContentWidth } = useResponsive();
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const splitBills = useFinanceStore((s) => s.splitBills);
   const addSplitBill = useFinanceStore((s) => s.addSplitBill);
   const wallets = useSettingsStore((s) => s.wallets);
+  useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
@@ -285,7 +288,10 @@ export default function SplitScreen() {
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isTablet && { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' },
+          ]}
         >
           <View style={styles.listHeader}>
             <View>
@@ -358,6 +364,14 @@ export default function SplitScreen() {
                           {t('split.collectedPct', { pct })}
                         </Text>
                       </View>
+                    </View>
+                    <View style={styles.billProgressTrack}>
+                      <View
+                        style={[
+                          styles.billProgressFill,
+                          { width: `${Math.min(100, Math.max(4, pct))}%` },
+                        ]}
+                      />
                     </View>
                   </Pressable>
                 );
@@ -963,6 +977,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#FF6B35',
+    fontVariant: ['tabular-nums'],
   },
   billProgressBadge: {
     borderRadius: 999,
@@ -974,6 +989,18 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#10B981',
+  },
+  billProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: '#F3EAE0',
+    marginTop: 10,
+    overflow: 'hidden',
+  },
+  billProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#10B981',
   },
   wizardHeader: {
     flexDirection: 'row',
