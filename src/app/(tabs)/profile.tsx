@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
@@ -22,6 +22,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  CloudUpload,
   CreditCard,
   Fingerprint,
   Globe,
@@ -57,6 +58,7 @@ import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { GradientIconBadge } from '@/components/ui/CategoryIcon';
 import { DraggableSortableList } from '@/components/ui/DraggableSortableList';
 import { Dropdown, type DropdownOption } from '@/components/ui/Dropdown';
+import { BackupSyncModal } from '@/components/profile/BackupSyncModal';
 import { VN_LOGO_SVGS } from '@/constants/vnlogos';
 import {
   findBankingAppByKey,
@@ -266,7 +268,7 @@ export default function ProfileScreen() {
   const { user, logout, updateUser, isAuthenticated } = useAuthStore();
   const showToast = useToastStore((state) => state.showToast);
 
-  const [isProfileLoading, setIsProfileLoading] = useState(true);
+  const [isProfileLoading, setIsProfileLoading] = useState(isAuthenticated);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const isSettingsLoaded = useSettingsStore((s) => s.isLoaded);
@@ -298,6 +300,13 @@ export default function ProfileScreen() {
   const [isDetectingApps, setIsDetectingApps] = useState(false);
 
   const scrollViewRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const { reset } = useLocalSearchParams<{ reset?: string }>();
+
+  useEffect(() => {
+    if (reset) {
+      scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [reset]);
   const [editingWallet, setEditingWallet] = useState<WalletItem | null>(null);
   const [walletPendingDelete, setWalletPendingDelete] = useState<WalletItem | null>(null);
   const [editWalletName, setEditWalletName] = useState('');
@@ -309,6 +318,7 @@ export default function ProfileScreen() {
   const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
   const [isGoogleLinkModalVisible, setIsGoogleLinkModalVisible] = useState(false);
   const [isUpdatingGoogleLink, setIsUpdatingGoogleLink] = useState(false);
+  const [isBackupModalVisible, setIsBackupModalVisible] = useState(false);
 
   const handleLoginPress = () => {
     setShowLoginModal(false);
@@ -373,11 +383,6 @@ export default function ProfileScreen() {
   };
 
   const handleCreateWallet = async () => {
-    if (!isAuthenticated) {
-      setIsAddWalletModalVisible(false);
-      setShowLoginModal(true);
-      return;
-    }
     if (!selectedMoneySource) {
       return;
     }
@@ -659,7 +664,7 @@ export default function ProfileScreen() {
     setIsRefreshing(true);
     try {
       const [res, apps] = await Promise.all([
-        userService.getProfile(),
+        isAuthenticated ? userService.getProfile() : Promise.resolve(null),
         getInstalledBankingApps().catch(() => null),
         loadSettings(),
       ]);
@@ -681,7 +686,7 @@ export default function ProfileScreen() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [updateUser, user, loadSettings]);
+  }, [isAuthenticated, updateUser, user, loadSettings]);
 
   const fullName = user?.fullName || (isAuthenticated ? t('profile.defaultUserName') : '');
   const email = user?.email || '';
@@ -690,6 +695,10 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!isSettingsLoaded) {
       loadSettings();
+    }
+
+    if (!isAuthenticated) {
+      return;
     }
 
     userService.getProfile().then(async (res) => {
@@ -707,7 +716,7 @@ export default function ProfileScreen() {
       .finally(() => {
         setIsProfileLoading(false);
       });
-  }, [updateUser, user, isSettingsLoaded, loadSettings]);
+  }, [isAuthenticated, updateUser, user, isSettingsLoaded, loadSettings]);
 
   const handleLogout = () => {
     setIsLogoutModalVisible(true);
@@ -829,9 +838,8 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Wallets / Sources of funds - authenticated only */}
-        {isAuthenticated && (
-          <View className="mb-6">
+        {/* Wallets / Sources of funds (local-first, available in guest mode) */}
+        <View className="mb-6">
             <View className="flex-row items-center justify-between mb-3 px-1">
               <View className="flex-row items-center gap-x-2">
                 <View className="h-7 w-7 items-center justify-center rounded-lg bg-brand-light">
@@ -907,11 +915,9 @@ export default function ProfileScreen() {
               )}
             </View>
           </View>
-        )}
 
         {/* Common Section - Financial Tools */}
-        {isAuthenticated && (
-          <View className="mb-6">
+        <View className="mb-6">
             <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
               <View className="h-6 w-6 items-center justify-center rounded-md bg-blue-100">
                 <Plus size={14} color="#3B82F6" />
@@ -948,11 +954,9 @@ export default function ProfileScreen() {
               />
             </View>
           </View>
-        )}
 
-        {/* Settings & Security - authenticated only */}
-        {isAuthenticated && (
-          <View className="mb-6">
+        {/* Settings & Security */}
+        <View className="mb-6">
             <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
               <Fingerprint size={16} color="#F15C22" />
               <Text className="text-sm font-bold text-text-main">
@@ -1031,24 +1035,55 @@ export default function ProfileScreen() {
                 subtitle={i18n.language === 'vi' ? t('profile.languageVi') : t('profile.languageEn')}
                 onPress={() => openModal(setIsLanguageModalVisible)}
               />
-              <View className="h-px bg-gray-100 my-1" />
 
-              {!user?.isGoogleLinked && (
-              <SettingRow
-                icon={
-                  <GradientIconBadge colors={['#FB923C', '#EA580C']} size={42}>
-                    <Globe size={20} color="#FFFFFF" strokeWidth={2.2} />
-                  </GradientIconBadge>
-                }
-                iconBgColor="bg-transparent"
-                title={t('profile.googleAccount')}
-                subtitle={t('profile.googleAccountUnlinked')}
-                onPress={() => openModal(setIsGoogleLinkModalVisible)}
-              />
-            )}
+              {isAuthenticated && !user?.isGoogleLinked && (
+                <>
+                  <View className="h-px bg-gray-100 my-1" />
+                  <SettingRow
+                    icon={
+                      <GradientIconBadge colors={['#FB923C', '#EA580C']} size={42}>
+                        <Globe size={20} color="#FFFFFF" strokeWidth={2.2} />
+                      </GradientIconBadge>
+                    }
+                    iconBgColor="bg-transparent"
+                    title={t('profile.googleAccount')}
+                    subtitle={t('profile.googleAccountUnlinked')}
+                    onPress={() => openModal(setIsGoogleLinkModalVisible)}
+                  />
+                </>
+              )}
             </View>
           </View>
-        )}
+
+        {/* Local Database & Server Backup Section (Always visible) */}
+        <View className="mb-6">
+          <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
+            <CloudUpload size={16} color="#FF6B35" />
+            <Text className="text-sm font-bold text-text-main">
+              {t('backup.sectionTitle')}
+            </Text>
+          </View>
+
+          <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
+            <SettingRow
+              icon={
+                <GradientIconBadge colors={['#FF8A4C', '#FF6B35']} size={42}>
+                  <CloudUpload size={20} color="#FFFFFF" strokeWidth={2.2} />
+                </GradientIconBadge>
+              }
+              iconBgColor="bg-transparent"
+              title={t('backup.rowTitle')}
+              subtitle={t('backup.rowSub')}
+              onPress={() => {
+                if (!isAuthenticated) {
+                  setShowLoginModal(true);
+                  return;
+                }
+                setIsBackupModalVisible(true);
+              }}
+            />
+          </View>
+        </View>
 
         {/* Support Section */}
         <View className="mb-6">
@@ -1159,8 +1194,8 @@ export default function ProfileScreen() {
         visible={showLoginModal}
         onClose={() => setShowLoginModal(false)}
         redirect="/(tabs)/profile"
-        title={t('tabs.guestModeTitle')}
-        message={t('tabs.guestModeMessage')}
+        title={t('backup.loginTitle')}
+        message={t('backup.loginMessage')}
       />
 
       {/* Add Source Modal - Cash fixed first + dynamically detected banks/e-wallets */}
@@ -1564,6 +1599,11 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      <BackupSyncModal
+        visible={isBackupModalVisible}
+        onClose={() => setIsBackupModalVisible(false)}
+      />
     </SafeAreaView>
   );
 }

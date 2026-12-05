@@ -33,6 +33,7 @@ import {
   type TransactionKind,
 } from '@/stores/finance.store';
 import { useToastStore } from '@/stores/toast.store';
+import { formatShortDate } from '@/lib/format';
 
 function SectionLabel({ text }: { text: string }) {
   return (
@@ -62,25 +63,23 @@ function addFrequencyStep(date: Date, frequency: RecurringFrequency): Date {
   return next;
 }
 
-function formatShortDateVi(dateStr: string): string {
-  const parsed = new Date(dateStr);
-  if (Number.isNaN(parsed.getTime())) return dateStr;
-  return `${parsed.getDate()} thg ${parsed.getMonth() + 1}, ${parsed.getFullYear()}`;
-}
-
-function buildSchedulePreview(startDateStr: string, frequency: RecurringFrequency): string {
+function buildSchedulePreview(
+  startDateStr: string,
+  frequency: RecurringFrequency,
+  lang: string,
+): string {
   const base = new Date(startDateStr);
   const start = Number.isNaN(base.getTime()) ? new Date() : base;
   const second = addFrequencyStep(start, frequency);
   const third = addFrequencyStep(second, frequency);
-  return `${formatShortDateVi(start.toISOString())} • ${formatShortDateVi(second.toISOString())} • ${formatShortDateVi(third.toISOString())}`;
+  return `${formatShortDate(start.toISOString(), lang)} • ${formatShortDate(second.toISOString(), lang)} • ${formatShortDate(third.toISOString(), lang)}`;
 }
 
 const AMOUNT_FORMATTER = new Intl.NumberFormat('vi-VN');
 
 export default function RecurringTransactionsScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const showToast = useToastStore((s) => s.showToast);
 
   const categories = useFinanceStore((s) => s.categories);
@@ -213,7 +212,7 @@ export default function RecurringTransactionsScreen() {
 
   const handleRecordNow = (plan: RecurringTransaction) => {
     router.push({
-      pathname: '/(tabs)/add',
+      pathname: '/add-transaction',
       params: {
         type: plan.type,
         amount: String(plan.amount),
@@ -316,7 +315,7 @@ export default function RecurringTransactionsScreen() {
                       </Text>
                       <Text className="text-xs text-text-muted mt-0.5" numberOfLines={1}>
                         {frequencyLabel(plan.frequency)} • {cat?.name ?? ''} •{' '}
-                        {formatShortDateVi(plan.startDate)}
+                        {formatShortDate(plan.startDate, i18n.language)}
                       </Text>
                     </View>
                     <Text
@@ -472,7 +471,7 @@ export default function RecurringTransactionsScreen() {
                   <View className="flex-row items-center gap-x-2">
                     <Calendar size={18} color="#F15C22" />
                     <Text className="text-sm font-bold text-text-main">
-                      {formatShortDateVi(startDate)}
+                      {formatShortDate(startDate, i18n.language)}
                     </Text>
                   </View>
                   <View className="flex-row items-center gap-x-1.5">
@@ -503,7 +502,7 @@ export default function RecurringTransactionsScreen() {
 
               <Text className="text-xs font-semibold text-brand mb-1.5">
                 {t('recurringTransactions.paymentSchedulePreview', {
-                  dates: buildSchedulePreview(startDate, frequency),
+                  dates: buildSchedulePreview(startDate, frequency, i18n.language),
                 })}
               </Text>
               <Text className="text-xs text-text-muted leading-4 mb-5">

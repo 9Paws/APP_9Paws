@@ -1,6 +1,9 @@
 import { create } from 'zustand';
+import { z } from 'zod';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
+import { useSettingsStore } from '@/stores/settings.store';
 import {
   cancelRecurringNotification,
   scheduleRecurringNotification,
@@ -8,6 +11,7 @@ import {
 
 export type TransactionKind = 'expense' | 'income';
 export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+export type SplitMode = 'equal' | 'itemized' | 'custom';
 
 export interface CategoryItem {
   id: string;
@@ -31,41 +35,138 @@ export interface RecurringTransaction {
   isEnabled: boolean;
 }
 
+export const TransactionSchema = z.object({
+  id: z.string(),
+  type: z.enum(['expense', 'income']),
+  amount: z.number().positive(),
+  categoryId: z.string(),
+  walletName: z.string(),
+  note: z.string(),
+  date: z.string(), // YYYY-MM-DD
+  time: z.string(), // HH:mm
+  createdAt: z.string(),
+});
+
+export type TransactionItem = z.infer<typeof TransactionSchema>;
+
+export const BudgetSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  categoryId: z.string().nullable(), // null = total budget
+  limit: z.number().positive(),
+  color: z.string(),
+});
+
+export type BudgetItem = z.infer<typeof BudgetSchema>;
+
+export const SplitMemberSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  isHost: z.boolean(),
+  amount: z.number().nonnegative(),
+  paid: z.boolean(),
+  paidAt: z.string().nullable(),
+  paidMethod: z.enum(['transfer', 'cash']).nullable(),
+});
+
+export type SplitMember = z.infer<typeof SplitMemberSchema>;
+
+export const SplitDishSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  price: z.number().nonnegative(),
+  memberIds: z.array(z.string()),
+});
+
+export type SplitDish = z.infer<typeof SplitDishSchema>;
+
+export const SplitBillSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  totalAmount: z.number().positive(),
+  date: z.string(),
+  time: z.string(),
+  location: z.string(),
+  hostId: z.string(),
+  mode: z.enum(['equal', 'itemized', 'custom']),
+  members: z.array(SplitMemberSchema),
+  dishes: z.array(SplitDishSchema),
+  bankName: z.string(),
+  accountNumber: z.string(),
+  accountHolder: z.string(),
+  createdAt: z.string(),
+});
+
+export type SplitBill = z.infer<typeof SplitBillSchema>;
+
 export const DEFAULT_CATEGORIES: readonly CategoryItem[] = [
-  // Expense categories
+  // Primary 8 Expense categories
+  { id: 'exp-food', name: 'Ẩm thực', icon: 'Utensils', color: '#FF6B35', type: 'expense', isDefault: true },
   { id: 'exp-shopping', name: 'Mua sắm', icon: 'ShoppingBag', color: '#F59E0B', type: 'expense', isDefault: true },
-  { id: 'exp-food', name: 'Đồ ăn', icon: 'Utensils', color: '#10B981', type: 'expense', isDefault: true },
-  { id: 'exp-phone', name: 'Điện thoại', icon: 'Smartphone', color: '#EC4899', type: 'expense', isDefault: true },
+  { id: 'exp-transport', name: 'Đi lại', icon: 'Bus', color: '#0EA5E9', type: 'expense', isDefault: true },
+  { id: 'exp-education', name: 'Học tập', icon: 'GraduationCap', color: '#8B5CF6', type: 'expense', isDefault: true },
+  { id: 'exp-health', name: 'Y tế', icon: 'HeartPulse', color: '#EC4899', type: 'expense', isDefault: true },
   { id: 'exp-entertainment', name: 'Giải trí', icon: 'Gamepad2', color: '#22C55E', type: 'expense', isDefault: true },
-  { id: 'exp-education', name: 'Giáo dục', icon: 'GraduationCap', color: '#F15C22', type: 'expense', isDefault: true },
+  { id: 'exp-bills', name: 'Hóa đơn', icon: 'Zap', color: '#6366F1', type: 'expense', isDefault: true },
+  { id: 'exp-savings', name: 'Tiết kiệm', icon: 'Wallet', color: '#D97706', type: 'expense', isDefault: true },
+  // Secondary Expense categories
+  { id: 'exp-phone', name: 'Điện thoại', icon: 'Smartphone', color: '#EC4899', type: 'expense', isDefault: true },
   { id: 'exp-beauty', name: 'Làm đẹp', icon: 'Scissors', color: '#FB7185', type: 'expense', isDefault: true },
   { id: 'exp-sport', name: 'Thể thao', icon: 'Dumbbell', color: '#A855F7', type: 'expense', isDefault: true },
   { id: 'exp-social', name: 'Giao lưu', icon: 'Users', color: '#38BDF8', type: 'expense', isDefault: true },
-  { id: 'exp-transport', name: 'Đi lại', icon: 'Bus', color: '#D97706', type: 'expense', isDefault: true },
   { id: 'exp-clothes', name: 'Quần áo', icon: 'Shirt', color: '#FB923C', type: 'expense', isDefault: true },
   { id: 'exp-coffee', name: 'Cà phê', icon: 'Coffee', color: '#B45309', type: 'expense', isDefault: true },
-  { id: 'exp-health', name: 'Sức khỏe', icon: 'HeartPulse', color: '#EF4444', type: 'expense', isDefault: true },
-  { id: 'exp-home', name: 'Nhà ở', icon: 'Home', color: '#14B8A6', type: 'expense', isDefault: true },
+  { id: 'exp-home', name: 'Gia đình', icon: 'Home', color: '#EC4899', type: 'expense', isDefault: true },
   { id: 'exp-other', name: 'Khác', icon: 'Package', color: '#6B7280', type: 'expense', isDefault: true },
-  // Income categories
-  { id: 'inc-salary', name: 'Lương', icon: 'Briefcase', color: '#10B981', type: 'income', isDefault: true },
-  { id: 'inc-bonus', name: 'Thưởng', icon: 'Sparkles', color: '#F59E0B', type: 'income', isDefault: true },
-  { id: 'inc-freelance', name: 'Freelance', icon: 'Laptop', color: '#6366F1', type: 'income', isDefault: true },
+  // Primary 8 Income categories
+  { id: 'inc-salary', name: 'Tiền lương', icon: 'Briefcase', color: '#10B981', type: 'income', isDefault: true },
+  { id: 'inc-bonus', name: 'Thưởng KPI', icon: 'Sparkles', color: '#F59E0B', type: 'income', isDefault: true },
+  { id: 'inc-freelance', name: 'Làm thêm', icon: 'Laptop', color: '#6366F1', type: 'income', isDefault: true },
   { id: 'inc-invest', name: 'Đầu tư', icon: 'TrendingUp', color: '#059669', type: 'income', isDefault: true },
-  { id: 'inc-gift', name: 'Quà tặng', icon: 'Gift', color: '#EC4899', type: 'income', isDefault: true },
-  { id: 'inc-other', name: 'Khác', icon: 'Wallet', color: '#6B7280', type: 'income', isDefault: true },
+  { id: 'inc-debt-collect', name: 'Thu nợ bill', icon: 'Users', color: '#0EA5E9', type: 'income', isDefault: true },
+  { id: 'inc-interest', name: 'Tiền lãi', icon: 'Wallet', color: '#EC4899', type: 'income', isDefault: true },
+  { id: 'inc-gift', name: 'Quà tặng', icon: 'Gift', color: '#FB7185', type: 'income', isDefault: true },
+  { id: 'inc-other', name: 'Thu khác', icon: 'Package', color: '#6B7280', type: 'income', isDefault: true },
 ] as const;
+
+const DATA_VERSION_FRESH = 'fresh-v2';
 
 interface FinanceState {
   isLoaded: boolean;
   categories: CategoryItem[];
   recurringPlans: RecurringTransaction[];
+  transactions: TransactionItem[];
+  budgets: BudgetItem[];
+  splitBills: SplitBill[];
 
   loadFinanceData: () => Promise<void>;
   addCategory: (cat: Omit<CategoryItem, 'id'>) => Promise<void>;
   updateCategory: (id: string, updates: Partial<CategoryItem>) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
   reorderCategories: (type: TransactionKind, fromIndex: number, toIndex: number) => Promise<void>;
+
+  addTransaction: (tx: Omit<TransactionItem, 'id' | 'createdAt'>) => Promise<TransactionItem>;
+  updateTransaction: (id: string, updates: Partial<Omit<TransactionItem, 'id' | 'createdAt'>>) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
+
+  upsertBudget: (budget: Omit<BudgetItem, 'id'> & { id?: string }) => Promise<void>;
+  deleteBudget: (id: string) => Promise<void>;
+
+  addSplitBill: (bill: Omit<SplitBill, 'id' | 'createdAt'>) => Promise<SplitBill>;
+  toggleSplitMemberPaid: (
+    billId: string,
+    memberId: string,
+    method: 'transfer' | 'cash' | null,
+  ) => Promise<void>;
+  deleteSplitBill: (billId: string) => Promise<void>;
+
+  restoreFinanceBackup: (data: {
+    categories?: CategoryItem[];
+    transactions?: TransactionItem[];
+    budgets?: BudgetItem[];
+    recurringPlans?: RecurringTransaction[];
+    splitBills?: SplitBill[];
+  }) => Promise<void>;
 
   addRecurringPlan: (plan: Omit<RecurringTransaction, 'id'>) => Promise<void>;
   updateRecurringPlan: (id: string, updates: Partial<RecurringTransaction>) => Promise<void>;
@@ -77,39 +178,67 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   isLoaded: false,
   categories: [...DEFAULT_CATEGORIES],
   recurringPlans: [],
+  transactions: [],
+  budgets: [],
+  splitBills: [],
 
   loadFinanceData: async () => {
     try {
-      const [rawCategories, rawPlans] = await Promise.all([
-        getItem(STORAGE_KEYS.CATEGORIES),
-        getItem(STORAGE_KEYS.RECURRING_TRANSACTIONS),
+      const version = await getItem(STORAGE_KEYS.DATA_VERSION);
+      if (version !== DATA_VERSION_FRESH) {
+        await setItem(STORAGE_KEYS.DATA_VERSION, DATA_VERSION_FRESH);
+      }
+
+      const [rawCategories, rawPlans, rawTransactions, rawBudgets, rawSplits] = await Promise.all([
+        readLocalJson<CategoryItem[]>(STORAGE_KEYS.CATEGORIES),
+        readLocalJson<RecurringTransaction[]>(STORAGE_KEYS.RECURRING_TRANSACTIONS),
+        readLocalJson<unknown>(STORAGE_KEYS.TRANSACTIONS),
+        readLocalJson<unknown>(STORAGE_KEYS.BUDGETS),
+        readLocalJson<unknown>(STORAGE_KEYS.SPLIT_BILLS),
       ]);
 
       let categories: CategoryItem[] = [...DEFAULT_CATEGORIES];
-      if (rawCategories) {
-        try {
-          const parsed = JSON.parse(rawCategories);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            categories = parsed;
-          }
-        } catch {
-          // Keep defaults
-        }
+      if (Array.isArray(rawCategories) && rawCategories.length > 0) {
+        categories = rawCategories;
       }
 
       let recurringPlans: RecurringTransaction[] = [];
-      if (rawPlans) {
-        try {
-          const parsed = JSON.parse(rawPlans);
-          if (Array.isArray(parsed)) {
-            recurringPlans = parsed;
-          }
-        } catch {
-          // Keep empty
+      if (Array.isArray(rawPlans)) {
+        recurringPlans = rawPlans;
+      }
+
+      let transactions: TransactionItem[] = [];
+      if (rawTransactions) {
+        const parsed = z.array(TransactionSchema).safeParse(rawTransactions);
+        if (parsed.success) {
+          transactions = parsed.data;
         }
       }
 
-      set({ isLoaded: true, categories, recurringPlans });
+      let budgets: BudgetItem[] = [];
+      if (rawBudgets) {
+        const parsed = z.array(BudgetSchema).safeParse(rawBudgets);
+        if (parsed.success) {
+          budgets = parsed.data;
+        }
+      }
+
+      let splitBills: SplitBill[] = [];
+      if (rawSplits) {
+        const parsed = z.array(SplitBillSchema).safeParse(rawSplits);
+        if (parsed.success) {
+          splitBills = parsed.data;
+        }
+      }
+
+      set({
+        isLoaded: true,
+        categories,
+        recurringPlans,
+        transactions,
+        budgets,
+        splitBills,
+      });
     } catch {
       set({ isLoaded: true });
     }
@@ -123,19 +252,19 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     };
     const next = [...get().categories, newCat];
     set({ categories: next });
-    await setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
   },
 
   updateCategory: async (id, updates) => {
     const next = get().categories.map((c) => (c.id === id ? { ...c, ...updates } : c));
     set({ categories: next });
-    await setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
   },
 
   deleteCategory: async (id) => {
     const next = get().categories.filter((c) => c.id !== id);
     set({ categories: next });
-    await setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
   },
 
   reorderCategories: async (type, fromIndex, toIndex) => {
@@ -158,7 +287,164 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
 
     const next = type === 'expense' ? [...sameType, ...otherType] : [...otherType, ...sameType];
     set({ categories: next });
-    await setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
+  },
+
+  addTransaction: async (tx) => {
+    const newTx: TransactionItem = {
+      ...tx,
+      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    };
+    const next = [newTx, ...get().transactions];
+    set({ transactions: next });
+    await writeLocalJson(STORAGE_KEYS.TRANSACTIONS, next);
+    const delta = tx.type === 'income' ? tx.amount : -tx.amount;
+    await useSettingsStore.getState().adjustWalletBalance(tx.walletName, delta);
+    return newTx;
+  },
+
+  updateTransaction: async (id, updates) => {
+    const existing = get().transactions.find((t) => t.id === id);
+    if (!existing) return;
+
+    const updated: TransactionItem = { ...existing, ...updates };
+    const next = get().transactions.map((t) => (t.id === id ? updated : t));
+    set({ transactions: next });
+    await writeLocalJson(STORAGE_KEYS.TRANSACTIONS, next);
+
+    const oldDelta = existing.type === 'income' ? existing.amount : -existing.amount;
+    const newDelta = updated.type === 'income' ? updated.amount : -updated.amount;
+    const walletCtrl = useSettingsStore.getState();
+
+    if (existing.walletName === updated.walletName) {
+      const diff = newDelta - oldDelta;
+      if (diff !== 0) {
+        await walletCtrl.adjustWalletBalance(updated.walletName, diff);
+      }
+    } else {
+      await walletCtrl.adjustWalletBalance(existing.walletName, -oldDelta);
+      await walletCtrl.adjustWalletBalance(updated.walletName, newDelta);
+    }
+  },
+
+  deleteTransaction: async (id) => {
+    const existing = get().transactions.find((t) => t.id === id);
+    const next = get().transactions.filter((t) => t.id !== id);
+    set({ transactions: next });
+    await writeLocalJson(STORAGE_KEYS.TRANSACTIONS, next);
+
+    if (existing) {
+      const reverseDelta = existing.type === 'income' ? -existing.amount : existing.amount;
+      await useSettingsStore.getState().adjustWalletBalance(existing.walletName, reverseDelta);
+    }
+  },
+
+  upsertBudget: async (budget) => {
+    const current = get().budgets;
+    const targetIdx = budget.id
+      ? current.findIndex((b) => b.id === budget.id)
+      : current.findIndex((b) => b.categoryId === budget.categoryId);
+
+    let next: BudgetItem[];
+    if (targetIdx >= 0) {
+      next = current.map((b, idx) =>
+        idx === targetIdx
+          ? {
+              ...b,
+              title: budget.title,
+              categoryId: budget.categoryId,
+              limit: budget.limit,
+              color: budget.color,
+            }
+          : b,
+      );
+    } else {
+      const created: BudgetItem = {
+        id: `bud-${Date.now()}`,
+        title: budget.title,
+        categoryId: budget.categoryId,
+        limit: budget.limit,
+        color: budget.color,
+      };
+      next = [...current, created];
+    }
+
+    set({ budgets: next });
+    await writeLocalJson(STORAGE_KEYS.BUDGETS, next);
+  },
+
+  deleteBudget: async (id) => {
+    const next = get().budgets.filter((b) => b.id !== id);
+    set({ budgets: next });
+    await writeLocalJson(STORAGE_KEYS.BUDGETS, next);
+  },
+
+  addSplitBill: async (bill) => {
+    const created: SplitBill = {
+      ...bill,
+      id: `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+    };
+    const next = [created, ...get().splitBills];
+    set({ splitBills: next });
+    await writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, next);
+    return created;
+  },
+
+  toggleSplitMemberPaid: async (billId, memberId, method) => {
+    const nowIso = new Date().toISOString();
+    const next = get().splitBills.map((bill) => {
+      if (bill.id !== billId) return bill;
+      return {
+        ...bill,
+        members: bill.members.map((m) => {
+          if (m.id !== memberId) return m;
+          const nextPaid = method !== null ? true : !m.paid;
+          return {
+            ...m,
+            paid: nextPaid,
+            paidAt: nextPaid ? nowIso : null,
+            paidMethod: nextPaid ? (method ?? 'transfer') : null,
+          };
+        }),
+      };
+    });
+    set({ splitBills: next });
+    await writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, next);
+  },
+
+  deleteSplitBill: async (billId) => {
+    const next = get().splitBills.filter((b) => b.id !== billId);
+    set({ splitBills: next });
+    await writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, next);
+  },
+
+  restoreFinanceBackup: async (data) => {
+    const categories =
+      Array.isArray(data.categories) && data.categories.length > 0
+        ? data.categories
+        : [...DEFAULT_CATEGORIES];
+    const transactions = Array.isArray(data.transactions) ? data.transactions : [];
+    const budgets = Array.isArray(data.budgets) ? data.budgets : [];
+    const recurringPlans = Array.isArray(data.recurringPlans) ? data.recurringPlans : [];
+    const splitBills = Array.isArray(data.splitBills) ? data.splitBills : [];
+
+    set({
+      categories,
+      transactions,
+      budgets,
+      recurringPlans,
+      splitBills,
+    });
+
+    await Promise.all([
+      writeLocalJson(STORAGE_KEYS.CATEGORIES, categories),
+      writeLocalJson(STORAGE_KEYS.TRANSACTIONS, transactions),
+      writeLocalJson(STORAGE_KEYS.BUDGETS, budgets),
+      writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, recurringPlans),
+      writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, splitBills),
+    ]);
   },
 
   addRecurringPlan: async (plan) => {
@@ -168,7 +454,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     };
     const next = [newPlan, ...get().recurringPlans];
     set({ recurringPlans: next });
-    await setItem(STORAGE_KEYS.RECURRING_TRANSACTIONS, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, next);
 
     const catName =
       get().categories.find((c) => c.id === newPlan.categoryId)?.name || newPlan.name;
@@ -183,7 +469,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       return updatedPlan;
     });
     set({ recurringPlans: next });
-    await setItem(STORAGE_KEYS.RECURRING_TRANSACTIONS, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, next);
 
     if (updatedPlan) {
       const catName =
@@ -195,7 +481,7 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   deleteRecurringPlan: async (id) => {
     const next = get().recurringPlans.filter((p) => p.id !== id);
     set({ recurringPlans: next });
-    await setItem(STORAGE_KEYS.RECURRING_TRANSACTIONS, JSON.stringify(next));
+    await writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, next);
     await cancelRecurringNotification(id);
   },
 

@@ -1,7 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import { Sparkles } from 'lucide-react-native';
+import { useAuthStore } from '@/stores/auth.store';
+import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import Svg, {
   Circle,
   Defs,
@@ -32,8 +37,10 @@ export interface BottomTabBarProps {
   navigateToTab: (routeKey: string) => void;
 }
 
+const MIU_MIU_AVATAR = require('@/assets/images/miu-miu.webp');
+
 const COLORS = {
-  brand: '#F15C22',
+  brand: '#FF6B35',
   fabHalo: '#FFE2D5',
   surface: '#FFFFFF',
   border: '#F1EAE2',
@@ -42,12 +49,12 @@ const COLORS = {
 } as const;
 
 const SPRING_CONFIG = {
-  damping: 18,
-  stiffness: 260,
-  mass: 0.9,
+  damping: 20,
+  stiffness: 320,
+  mass: 0.85,
 } as const;
 
-type VisibleTabName = 'index' | 'history' | 'add' | 'split' | 'profile';
+type VisibleTabName = 'index' | 'history' | 'split' | 'profile';
 
 interface TabDefinition {
   name: VisibleTabName;
@@ -56,10 +63,12 @@ interface TabDefinition {
   activeBg: string;
 }
 
-const VISIBLE_TABS: readonly TabDefinition[] = [
-  { name: 'index', labelKey: 'tabs.overview', activeColor: '#F15C22', activeBg: '#FFF0EA' },
+const LEFT_TABS: readonly TabDefinition[] = [
+  { name: 'index', labelKey: 'tabs.overview', activeColor: '#FF6B35', activeBg: '#FFF0EA' },
   { name: 'history', labelKey: 'tabs.history', activeColor: '#0284C7', activeBg: '#E0F2FE' },
-  { name: 'add', labelKey: 'tabs.addTransaction', activeColor: '#F15C22', activeBg: '#FFF0EA' },
+] as const;
+
+const RIGHT_TABS: readonly TabDefinition[] = [
   { name: 'split', labelKey: 'tabs.split', activeColor: '#7C3AED', activeBg: '#F3E8FF' },
   { name: 'profile', labelKey: 'tabs.profile', activeColor: '#059669', activeBg: '#ECFDF5' },
 ] as const;
@@ -209,17 +218,6 @@ function DuotoneTabIcon({
           />
         </Svg>
       );
-    case 'add':
-      return (
-        <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M12 5v14M5 12h14"
-            stroke="#FFFFFF"
-            strokeWidth={2.75}
-            strokeLinecap="round"
-          />
-        </Svg>
-      );
   }
 }
 
@@ -245,7 +243,7 @@ function TabItem({
   const pressScale = useSharedValue(1);
 
   useEffect(() => {
-    activeProgress.set(withTiming(isFocused ? 1 : 0, { duration: 180 }));
+    activeProgress.set(withTiming(isFocused ? 1 : 0, { duration: 150 }));
     focusProgress.set(withSpring(isFocused ? 1 : 0, SPRING_CONFIG));
   }, [isFocused, activeProgress, focusProgress]);
 
@@ -307,26 +305,17 @@ function TabItem({
   );
 }
 
-interface CenterFabProps {
+function CenterAddFab({
+  label,
+  onPress,
+}: {
   label: string;
-  isFocused: boolean;
   onPress: () => void;
-}
-
-function CenterFab({ label, isFocused, onPress }: CenterFabProps) {
+}) {
   const pressScale = useSharedValue(1);
-  const rotation = useSharedValue(isFocused ? 45 : 0);
-
-  useEffect(() => {
-    rotation.set(withSpring(isFocused ? 45 : 0, SPRING_CONFIG));
-  }, [isFocused, rotation]);
 
   const fabAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: pressScale.value }],
-  }));
-
-  const iconAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }],
   }));
 
   return (
@@ -341,28 +330,83 @@ function CenterFab({ label, isFocused, onPress }: CenterFabProps) {
         }}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityState={{ selected: isFocused }}
         accessibilityLabel={label}
       >
         <Animated.View style={[styles.fabButton, fabAnimatedStyle]}>
           <Svg width={48} height={48} viewBox="0 0 48 48" style={StyleSheet.absoluteFill}>
             <Defs>
-              <LinearGradient id="fabOrb" x1="0%" y1="0%" x2="100%" y2="100%">
+              <LinearGradient id="addFabOrb" x1="0%" y1="0%" x2="100%" y2="100%">
                 <Stop offset="0%" stopColor="#FF8A4C" />
-                <Stop offset="55%" stopColor="#F15C22" />
-                <Stop offset="100%" stopColor="#DC2626" />
+                <Stop offset="55%" stopColor="#FF6B35" />
+                <Stop offset="100%" stopColor="#E14710" />
               </LinearGradient>
             </Defs>
-            <Circle cx={24} cy={24} r={24} fill="url(#fabOrb)" />
+            <Circle cx={24} cy={24} r={24} fill="url(#addFabOrb)" />
             <Path
               d="M7 20C10 11 17 6 24 6C31 6 38 11 41 20C34 14 29 12 24 12C19 12 14 14 7 20Z"
               fill="#FFFFFF"
               opacity={0.2}
             />
           </Svg>
-          <Animated.View style={iconAnimatedStyle}>
-            <DuotoneTabIcon name="add" color="#FFFFFF" isFocused />
-          </Animated.View>
+          <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
+            <Path
+              d="M12 5v14M5 12h14"
+              stroke="#FFFFFF"
+              strokeWidth={2.75}
+              strokeLinecap="round"
+            />
+          </Svg>
+        </Animated.View>
+      </Pressable>
+    </View>
+  );
+}
+
+function FloatingMiuMiuButton({
+  bottomOffset,
+  label,
+  onPress,
+}: {
+  bottomOffset: number;
+  label: string;
+  onPress: () => void;
+}) {
+  const pressScale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
+  }));
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.aiFloatingAnchor, { bottom: bottomOffset }]}
+    >
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => {
+          pressScale.set(withSpring(0.92, SPRING_CONFIG));
+        }}
+        onPressOut={() => {
+          pressScale.set(withSpring(1, SPRING_CONFIG));
+        }}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        <Animated.View style={[styles.aiButtonWrap, animatedStyle]}>
+          <View style={styles.aiButton}>
+            <Image
+              source={MIU_MIU_AVATAR}
+              style={styles.aiMascot}
+              contentFit="contain"
+              cachePolicy="memory-disk"
+              transition={120}
+            />
+          </View>
+          <View style={styles.sparkleBadge}>
+            <Sparkles size={10} color="#FFFFFF" strokeWidth={2.5} />
+          </View>
         </Animated.View>
       </Pressable>
     </View>
@@ -371,10 +415,19 @@ function CenterFab({ label, isFocused, onPress }: CenterFabProps) {
 
 export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { t } = useTranslation();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const [loginPromptFeature, setLoginPromptFeature] = useState<'split' | 'chat' | null>(null);
   const activeRouteName = state.routes[state.index]?.name;
+  const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 12);
 
   const handleTabPress = (tabName: VisibleTabName, isFocused: boolean) => {
+    if (tabName === 'split' && !isAuthenticated) {
+      setLoginPromptFeature('split');
+      return;
+    }
+
     const targetRoute = state.routes.find((route) => route.name === tabName);
     if (!targetRoute) return;
 
@@ -390,43 +443,80 @@ export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProp
   };
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={[
-        styles.wrapper,
-        { paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 12) },
-      ]}
-    >
-      <View style={styles.dock}>
-        {VISIBLE_TABS.map((tab) => {
-          const isFocused = activeRouteName === tab.name;
-          const label = t(tab.labelKey);
+    <>
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.wrapper,
+          { paddingBottom: bottomPad },
+        ]}
+      >
+        <FloatingMiuMiuButton
+          bottomOffset={bottomPad + 64 + 14}
+          label={t('chat.title')}
+          onPress={() => {
+            if (!isAuthenticated) {
+              setLoginPromptFeature('chat');
+              return;
+            }
+            router.push('/miumiu-chat');
+          }}
+        />
 
-          if (tab.name === 'add') {
+        <View style={styles.dock}>
+          {LEFT_TABS.map((tab) => {
+            const isFocused = activeRouteName === tab.name;
             return (
-              <CenterFab
+              <TabItem
                 key={tab.name}
-                label={label}
+                name={tab.name}
+                label={t(tab.labelKey)}
+                activeColor={tab.activeColor}
+                activeBg={tab.activeBg}
                 isFocused={isFocused}
                 onPress={() => handleTabPress(tab.name, isFocused)}
               />
             );
-          }
+          })}
 
-          return (
-            <TabItem
-              key={tab.name}
-              name={tab.name}
-              label={label}
-              activeColor={tab.activeColor}
-              activeBg={tab.activeBg}
-              isFocused={isFocused}
-              onPress={() => handleTabPress(tab.name, isFocused)}
-            />
-          );
-        })}
+          <CenterAddFab
+            label={t('tabs.addTransaction')}
+            onPress={() => router.push('/add-transaction')}
+          />
+
+          {RIGHT_TABS.map((tab) => {
+            const isFocused = activeRouteName === tab.name;
+            return (
+              <TabItem
+                key={tab.name}
+                name={tab.name}
+                label={t(tab.labelKey)}
+                activeColor={tab.activeColor}
+                activeBg={tab.activeBg}
+                isFocused={isFocused}
+                onPress={() => handleTabPress(tab.name, isFocused)}
+              />
+            );
+          })}
+        </View>
       </View>
-    </View>
+
+      <LoginRequiredModal
+        visible={loginPromptFeature !== null}
+        onClose={() => setLoginPromptFeature(null)}
+        redirect={loginPromptFeature === 'chat' ? '/miumiu-chat' : '/(tabs)/split'}
+        title={
+          loginPromptFeature === 'chat'
+            ? t('chat.loginTitle')
+            : t('split.loginTitle')
+        }
+        message={
+          loginPromptFeature === 'chat'
+            ? t('chat.loginMessage')
+            : t('split.loginMessage')
+        }
+      />
+    </>
   );
 }
 
@@ -439,6 +529,47 @@ const styles = StyleSheet.create({
     zIndex: 100,
     paddingHorizontal: 16,
     alignItems: 'center',
+  },
+  aiFloatingAnchor: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 110,
+  },
+  aiButtonWrap: {
+    position: 'relative',
+  },
+  aiButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 2.5,
+    borderColor: COLORS.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: COLORS.brand,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  aiMascot: {
+    width: 44,
+    height: 44,
+  },
+  sparkleBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: COLORS.brand,
+    borderWidth: 2,
+    borderColor: COLORS.fabHalo,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dock: {
     flexDirection: 'row',

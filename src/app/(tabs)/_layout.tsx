@@ -16,12 +16,14 @@ export default function TabsLayout() {
         screenOptions={{
           headerShown: false,
           animation: 'shift',
+          lazy: true,
+          freezeOnBlur: true,
           sceneStyle: {
-            backgroundColor: '#FAF7F2',
+            backgroundColor: '#FDF8F2',
             maxWidth: isWide ? maxContentWidth : undefined,
             width: '100%',
             alignSelf: 'center',
-            paddingBottom: 96, // Space for floating tab bar + elevated FAB
+            paddingBottom: 96, // Space for floating tab bar + elevated MiuMiu FAB
           },
           tabBarStyle: {
             backgroundColor: 'transparent',
@@ -40,12 +42,6 @@ export default function TabsLayout() {
           name="history"
           options={{
             title: t('tabs.history'),
-          }}
-        />
-        <Tabs.Screen
-          name="add"
-          options={{
-            title: '',
           }}
         />
         <Tabs.Screen
@@ -68,6 +64,6 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FDF8F2',
   },
 });

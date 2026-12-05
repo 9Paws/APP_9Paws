@@ -21,4 +21,9 @@ export const STORAGE_KEYS = {
   AVATAR: 'ninepaws_avatar',
   CATEGORIES: 'ninepaws_categories',
   RECURRING_TRANSACTIONS: 'ninepaws_recurring_transactions',
+  TRANSACTIONS: 'ninepaws_transactions',
+  BUDGETS: 'ninepaws_budgets',
+  SPLIT_BILLS: 'ninepaws_split_bills',
+  DATA_VERSION: 'ninepaws_data_version',
+  LAST_BACKUP_AT: 'ninepaws_last_backup_at',
 } as const;

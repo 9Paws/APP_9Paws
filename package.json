@@ -1,6 +1,6 @@
 {
   "name": "app.9paws-fe",
-  "version": "1.5.1",
+  "version": "3.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
@@ -11,6 +11,7 @@
     "@tanstack/react-query": "^5.104.5",
     "axios": "^1.20.0",
     "expo": "~58.1.0",
+    "expo-camera": "~58.0.14",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.12",
     "expo-device": "~58.0.5",
