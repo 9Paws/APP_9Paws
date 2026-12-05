@@ -292,14 +292,6 @@ export default function SplitScreen() {
               <Text style={styles.screenTitle}>{t('split.title')}</Text>
               <Text style={styles.screenSub}>{t('split.subtitle')}</Text>
             </View>
-            <Pressable
-              onPress={startNewWizard}
-              style={styles.newBillBtn}
-              accessibilityRole="button"
-            >
-              <Plus size={16} color="#FFFFFF" strokeWidth={2.5} />
-              <Text style={styles.newBillBtnText}>{t('split.createShort')}</Text>
-            </Pressable>
           </View>
 
           {splitBills.length === 0 ? (
@@ -370,6 +362,14 @@ export default function SplitScreen() {
                   </Pressable>
                 );
               })}
+
+              <Pressable
+                onPress={startNewWizard}
+                style={styles.emptyCta}
+                accessibilityRole="button"
+              >
+                <Text style={styles.emptyCtaText}>{t('split.emptyCta')}</Text>
+              </Pressable>
             </View>
           )}
         </ScrollView>
@@ -869,20 +869,6 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_500Medium',
     color: '#6B7280',
     marginTop: 2,
-  },
-  newBillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    backgroundColor: '#FF6B35',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  newBillBtnText: {
-    fontSize: 13,
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#FFFFFF',
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
