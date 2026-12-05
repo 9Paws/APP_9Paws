@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 import { useTranslation } from 'react-i18next';
 import * as Clipboard from 'expo-clipboard';
 import {
@@ -168,9 +168,7 @@ export const BackupSyncModal = React.memo(function BackupSyncModal({
 
   return (
     <>
-      <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-        <Pressable onPress={onClose} style={styles.backdrop}>
-          <Pressable onPress={() => {}} style={styles.card}>
+      <AnimatedBottomSheet visible={visible} onClose={onClose}>
             <View style={styles.header}>
               <View style={styles.headerTitleGroup}>
                 <View style={styles.iconBadge}>
@@ -281,9 +279,7 @@ export const BackupSyncModal = React.memo(function BackupSyncModal({
               <Copy size={16} color="#4B5563" strokeWidth={2.2} />
               <Text style={styles.secondaryBtnText}>{t('backup.copyJsonBtn')}</Text>
             </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      </AnimatedBottomSheet>
 
       <LoginRequiredModal
         visible={showLoginModal}

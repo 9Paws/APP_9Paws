@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Image } from 'expo-image';
+import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -257,7 +258,10 @@ export default function MiuMiuChatScreen() {
     ({ item }: { item: ChatMessage }) => {
       if (item.sender === 'user') {
         return (
-          <View className="items-end mb-4">
+          <Animated.View
+            entering={FadeInRight.duration(200).springify().damping(22)}
+            className="items-end mb-4"
+          >
             <View className="max-w-[82%] rounded-3xl rounded-tr-md bg-[#FF6B35] px-4 py-3 shadow-sm">
               <Text className="text-sm font-medium leading-5 text-white">
                 {item.text}
@@ -267,12 +271,15 @@ export default function MiuMiuChatScreen() {
               <Text className="text-[11px] text-text-muted">{item.timestamp}</Text>
               <CheckCheck size={13} color="#10B981" />
             </View>
-          </View>
+          </Animated.View>
         );
       }
 
       return (
-        <View className="flex-row items-start mb-4">
+        <Animated.View
+          entering={FadeInLeft.duration(220).springify().damping(22)}
+          className="flex-row items-start mb-4"
+        >
           <View className="relative mr-2.5 mt-0.5">
             <View className="h-10 w-10 rounded-full bg-[#FFF7ED] border border-[#FFD6C4] items-center justify-center overflow-hidden">
               <Image
@@ -327,7 +334,7 @@ export default function MiuMiuChatScreen() {
               {t('chat.assistantSignature', { time: item.timestamp })}
             </Text>
           </View>
-        </View>
+        </Animated.View>
       );
     },
     [handleConfirmExtract, handleEditExtract, router, t],
