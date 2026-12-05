@@ -300,7 +300,11 @@ export default function ProfileScreen() {
   const [isDetectingApps, setIsDetectingApps] = useState(false);
 
   const scrollViewRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const { reset } = useLocalSearchParams<{ reset?: string }>();
+  const { reset, openAddWallet } = useLocalSearchParams<{
+    reset?: string;
+    openAddWallet?: string;
+  }>();
+  const lastOpenAddWalletRef = React.useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (reset) {
@@ -429,6 +433,16 @@ export default function ProfileScreen() {
     setIsDetectingApps(installedBankApps.length === 0);
     setIsAddWalletModalVisible(true);
   }, [installedBankApps.length]);
+
+  useEffect(() => {
+    if (!openAddWallet || openAddWallet === lastOpenAddWalletRef.current) return;
+    lastOpenAddWalletRef.current = openAddWallet;
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    const timer = setTimeout(() => {
+      openAddWalletModal();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [openAddWallet, openAddWalletModal]);
 
   const openEditWalletModal = React.useCallback((wallet: WalletItem) => {
     setEditingWallet(wallet);
