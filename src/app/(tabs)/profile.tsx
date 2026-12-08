@@ -70,6 +70,7 @@ import {
 import { VN_LOGO_SVGS } from '@/constants/vnlogos';
 import {
   findBankingAppByKey,
+  getAllBankingAppsSorted,
   getInstalledBankingApps,
   type BankingAppInfo,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
@@ -294,6 +295,7 @@ export default function ProfileScreen() {
   const setPushNotificationEnabled = useSettingsStore((s) => s.setPushNotificationEnabled);
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const setCurrentCurrency = useSettingsStore((s) => s.setCurrentCurrency);
+  const hydrateFromServerSettings = useSettingsStore((s) => s.hydrateFromServerSettings);
   const autoBackupEnabled = useSettingsStore((s) => s.autoBackupEnabled);
   const autoBackupFrequency = useSettingsStore((s) => s.autoBackupFrequency);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -302,6 +304,7 @@ export default function ProfileScreen() {
   const [showLoginModal, setShowLoginModal] = useState(false);
 
   const [isAddWalletModalVisible, setIsAddWalletModalVisible] = useState(false);
+  const [newWalletNickname, setNewWalletNickname] = useState('');
   const [newWalletBalance, setNewWalletBalance] = useState('');
   const [newWalletAccountNumber, setNewWalletAccountNumber] = useState('');
   const [selectedMoneySource, setSelectedMoneySource] = useState<'cash' | 'bank' | 'wallet' | null>(null);
@@ -383,6 +386,9 @@ export default function ProfileScreen() {
   const handleSelectLanguage = async (lang: SupportedLanguage) => {
     await changeLanguage(lang);
     setIsLanguageModalVisible(false);
+    if (isAuthenticated) {
+      userService.updateSettings({ language: lang }).catch(() => {});
+    }
   };
 
   const handleConfirmLinkGoogle = async () => {
@@ -406,9 +412,25 @@ export default function ProfileScreen() {
     }
     const balanceNum = parseFloat(newWalletBalance.replace(/[^0-9]/g, '')) || 0;
     const isCash = selectedMoneySource === 'cash';
-    const name = isCash
+    const baseName = isCash
       ? t('profile.moneySourceCash')
       : selectedBankApp?.name || t('profile.moneySourceBank');
+    const trimmedNickname = newWalletNickname.trim();
+    const trimmedAccount = newWalletAccountNumber.trim();
+
+    let displayName = trimmedNickname || baseName;
+    if (!trimmedNickname) {
+      const sameNameCount = wallets.filter(
+        (w) => w.name.toLowerCase() === baseName.toLowerCase() || w.bankName === baseName,
+      ).length;
+      if (sameNameCount > 0) {
+        displayName =
+          !isCash && trimmedAccount.length >= 4
+            ? `${baseName} • ${trimmedAccount.slice(-4)}`
+            : `${baseName} (${sameNameCount + 1})`;
+      }
+    }
+
     const type: WalletItem['type'] = isCash
       ? 'cash'
       : selectedBankApp?.category === 'wallet'
@@ -417,7 +439,9 @@ export default function ProfileScreen() {
 
     const newSource: WalletItem = {
       id: Date.now().toString(),
-      name,
+      name: displayName,
+      bankName: baseName,
+      nickname: trimmedNickname || undefined,
       type,
       balance: balanceNum,
       color: isCash ? '#059669' : selectedBankApp?.brandColor || '#F15C22',
@@ -425,11 +449,12 @@ export default function ProfileScreen() {
       iconBase64: selectedBankApp?.iconBase64,
       isDefault: isDefaultSource,
       linkedAppPackage: selectedBankApp?.packageName || undefined,
-      accountNumber: !isCash ? newWalletAccountNumber.trim() || undefined : undefined,
+      accountNumber: !isCash ? trimmedAccount || undefined : undefined,
     };
 
     await addWallet(newSource);
 
+    setNewWalletNickname('');
     setNewWalletBalance('');
     setNewWalletAccountNumber('');
     setSelectedMoneySource(null);
@@ -442,6 +467,7 @@ export default function ProfileScreen() {
     setIsDefaultSource(true);
     setSelectedMoneySource(null);
     setSelectedBankApp(null);
+    setNewWalletNickname('');
     setNewWalletBalance('');
     setNewWalletAccountNumber('');
     setIsDetectingApps(installedBankApps.length === 0);
@@ -476,6 +502,7 @@ export default function ProfileScreen() {
     const balanceNum = parseFloat(editWalletBalance.replace(/[^0-9]/g, '')) || 0;
     await updateWallet(editingWallet.id, {
       name: trimmedName,
+      nickname: trimmedName,
       balance: balanceNum,
       accountNumber:
         editingWallet.type !== 'cash' ? editWalletAccountNumber.trim() || undefined : undefined,
@@ -564,27 +591,22 @@ export default function ProfileScreen() {
     return map;
   }, [installedBankApps]);
 
+  const allBankApps = React.useMemo(
+    () => getAllBankingAppsSorted(installedBankApps),
+    [installedBankApps],
+  );
+
   const moneySourceOptions = React.useMemo<DropdownOption[]>(() => {
-    const hasCash = wallets.some((w) => w.type === 'cash');
-    const addedKeys = new Set(
-      wallets.flatMap((w) => [w.icon, w.linkedAppPackage].filter(Boolean) as string[]),
-    );
-
-    const options: DropdownOption[] = [];
-
-    if (!hasCash) {
-      options.push({
+    const options: DropdownOption[] = [
+      {
         value: 'cash',
         label: t('profile.moneySourceCash'),
         subtitle: t('profile.typeCash'),
         icon: <PaymentSourceIcon type="cash" size={36} />,
-      });
-    }
+      },
+    ];
 
-    for (const app of installedBankApps) {
-      if (addedKeys.has(app.key) || addedKeys.has(app.packageName)) {
-        continue;
-      }
+    for (const app of allBankApps) {
       const localizedDescription =
         (isVietnamese ? app.fullNameVi : app.fullNameEn) ||
         (app.category === 'wallet' ? t('profile.typeWallet') : t('profile.typeBank'));
@@ -593,6 +615,7 @@ export default function ProfileScreen() {
         value: app.key,
         label: app.name,
         subtitle: localizedDescription,
+        badge: app.isInstalled ? t('profile.installedBadge') : undefined,
         icon: (
           <PaymentSourceIcon
             type={app.category}
@@ -606,7 +629,7 @@ export default function ProfileScreen() {
     }
 
     return options;
-  }, [installedBankApps, wallets, t, isVietnamese]);
+  }, [allBankApps, t, isVietnamese]);
 
   const totalWalletBalance = React.useMemo(
     () => wallets.reduce((sum, item) => sum + (item.balance || 0), 0),
@@ -639,6 +662,9 @@ export default function ProfileScreen() {
     (wallet: WalletItem) => {
       const typeLabel = getWalletTypeLabel(wallet.type);
       const maskedAccount = maskAccountNumber(wallet.accountNumber);
+      const bankLabel =
+        wallet.bankName && wallet.bankName !== wallet.name ? wallet.bankName : '';
+      const subtitleParts = [bankLabel, typeLabel, maskedAccount].filter(Boolean);
       const liveIcon =
         liveIconMap.get(wallet.icon ?? '') ??
         liveIconMap.get(wallet.linkedAppPackage ?? '') ??
@@ -667,7 +693,7 @@ export default function ProfileScreen() {
               ) : null}
             </View>
             <Text className="text-xs text-text-muted font-sans mt-0.5" numberOfLines={1}>
-              {maskedAccount ? `${typeLabel} • ${maskedAccount}` : typeLabel}
+              {subtitleParts.join(' • ')}
             </Text>
           </View>
           <View className="flex-row items-center shrink-0 ml-3 gap-x-1.5">
@@ -708,13 +734,20 @@ export default function ProfileScreen() {
           isGoogleLinked: res.data.isGoogleLinked,
           companionDays: res.data.companionDays,
         });
+        if (res.data.settings) {
+          await hydrateFromServerSettings(res.data.settings);
+          const serverLang = res.data.settings.language;
+          if ((serverLang === 'vi' || serverLang === 'en') && serverLang !== i18nInstance.language) {
+            await changeLanguage(serverLang);
+          }
+        }
       }
     } catch {
       // ignore
     } finally {
       setIsRefreshing(false);
     }
-  }, [isAuthenticated, updateUser, user, loadSettings]);
+  }, [isAuthenticated, updateUser, user, loadSettings, hydrateFromServerSettings, i18nInstance.language]);
 
   const fullName = user?.fullName || (isAuthenticated ? t('profile.defaultUserName') : '');
   const email = user?.email || '';
@@ -739,12 +772,19 @@ export default function ProfileScreen() {
           isGoogleLinked: res.data.isGoogleLinked,
           companionDays: res.data.companionDays,
         });
+        if (res.data.settings) {
+          await hydrateFromServerSettings(res.data.settings);
+          const serverLang = res.data.settings.language;
+          if ((serverLang === 'vi' || serverLang === 'en') && serverLang !== i18nInstance.language) {
+            await changeLanguage(serverLang);
+          }
+        }
       }
     }).catch(() => {})
       .finally(() => {
         setIsProfileLoading(false);
       });
-  }, [isAuthenticated, updateUser, user, isSettingsLoaded, loadSettings]);
+  }, [isAuthenticated, updateUser, user, isSettingsLoaded, loadSettings, hydrateFromServerSettings, i18nInstance.language]);
 
   const handleLogout = () => {
     setIsLogoutModalVisible(true);
@@ -763,6 +803,22 @@ export default function ProfileScreen() {
         await authService.logout(refreshToken);
       }
     } catch {
+    } finally {
+      await logout();
+      setIsLoggingOut(false);
+      setIsLogoutModalVisible(false);
+      router.replace('/(auth)/login' as any);
+    }
+  };
+
+  const handleLogoutAllDevices = async () => {
+    if (!isAuthenticated) return;
+    setIsLoggingOut(true);
+    try {
+      await authService.logoutAll();
+      showToast({ type: 'success', message: t('profile.logoutAllSuccess') });
+    } catch {
+      // Proceed to clear local session even if server request fails
     } finally {
       await logout();
       setIsLoggingOut(false);
@@ -1263,6 +1319,19 @@ export default function ProfileScreen() {
                 )}
               </TouchableOpacity>
             </View>
+
+            {isAuthenticated && (
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={handleLogoutAllDevices}
+                disabled={isLoggingOut}
+                className="w-full h-11 rounded-2xl border border-red-200 bg-red-50/70 items-center justify-center mt-3"
+              >
+                <Text className="text-xs font-bold text-red-600">
+                  {t('profile.logoutAllDevices')}
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </Modal>
@@ -1307,21 +1376,18 @@ export default function ProfileScreen() {
             >
               <Dropdown
                 label={t('profile.moneySourceLabel')}
-                placeholder={
-                  !isDetectingApps && moneySourceOptions.length === 0
-                    ? t('profile.allSourcesAdded')
-                    : t('profile.selectMoneySource')
-                }
+                placeholder={t('profile.selectMoneySource')}
                 value={selectedBankApp?.key || selectedMoneySource}
                 options={moneySourceOptions}
-                disabled={!isDetectingApps && moneySourceOptions.length === 0}
+                searchable
+                searchPlaceholder={t('profile.searchBankPlaceholder')}
                 onChange={(value) => {
                   if (value === 'cash') {
                     setSelectedMoneySource('cash');
                     setSelectedBankApp(null);
                     return;
                   }
-                  const app = installedBankApps.find((a) => a.key === value);
+                  const app = allBankApps.find((a) => a.key === value);
                   if (app) {
                     setSelectedMoneySource(app.category);
                     setSelectedBankApp(app);
@@ -1336,11 +1402,24 @@ export default function ProfileScreen() {
                 <Text className="text-xs text-text-muted font-sans flex-1">
                   {isDetectingApps
                     ? t('profile.loadingInstalledApps')
-                    : moneySourceOptions.length === 0
-                      ? t('profile.allSourcesAdded')
-                      : t('profile.detectedAppsHint')}
+                    : t('profile.allSourcesHint')}
                 </Text>
               </View>
+
+              {selectedMoneySource && (
+                <>
+                  <Input
+                    label={t('profile.nicknameLabel')}
+                    placeholder={t('profile.nicknamePlaceholder')}
+                    value={newWalletNickname}
+                    onChangeText={setNewWalletNickname}
+                    className="mb-1"
+                  />
+                  <Text className="text-xs text-text-muted mb-4 font-sans">
+                    {t('profile.nicknameHelper')}
+                  </Text>
+                </>
+              )}
 
               {(selectedMoneySource === 'bank' || selectedMoneySource === 'wallet') && (
                 <>

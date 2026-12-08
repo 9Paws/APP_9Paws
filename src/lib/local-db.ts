@@ -219,7 +219,7 @@ export async function uploadBackupToServer(
 ): Promise<BackupSyncResult> {
   const savedAt = new Date().toISOString();
   try {
-    await api.post('/api/v1/backup/sync', payload, {
+    await api.post('/backup/sync', payload, {
       timeout: 6000,
       skipGlobalLoading: true,
     });
@@ -242,7 +242,7 @@ export async function uploadBackupToServer(
 
 export async function fetchBackupFromServer(): Promise<BackupImportResult> {
   try {
-    const res = await api.get<unknown>('/api/v1/backup/latest', {
+    const res = await api.get<unknown>('/backup/latest', {
       timeout: 6000,
       skipGlobalLoading: true,
     });
