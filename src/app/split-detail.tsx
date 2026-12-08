@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as Clipboard from 'expo-clipboard';
-import { ArrowLeft, Banknote, CheckCircle2, Copy, QrCode } from 'lucide-react-native';
+import { ArrowLeft, Banknote, CheckCircle2, Copy, QrCode, Trash2 } from 'lucide-react-native';
 
 import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
@@ -25,11 +26,13 @@ export default function SplitDetailScreen() {
 
   const splitBills = useFinanceStore((s) => s.splitBills);
   const toggleSplitMemberPaid = useFinanceStore((s) => s.toggleSplitMemberPaid);
+  const deleteSplitBill = useFinanceStore((s) => s.deleteSplitBill);
   useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
 
   const bill = splitBills.find((b) => b.id === id);
   const [filter, setFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const stats = useMemo(() => {
     if (!bill) {
@@ -94,6 +97,13 @@ export default function SplitDetailScreen() {
     showToast({ type: 'success', message: t('split.copiedReminder') });
   };
 
+  const handleConfirmDelete = async () => {
+    await deleteSplitBill(bill.id);
+    setShowDeleteModal(false);
+    showToast({ type: 'success', message: t('split.deleteBillSuccess') });
+    router.back();
+  };
+
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       {/* Header */}
@@ -115,6 +125,15 @@ export default function SplitDetailScreen() {
             {t('split.collectedPct', { pct: stats.pct })}
           </Text>
         </View>
+        <Pressable
+          onPress={() => setShowDeleteModal(true)}
+          hitSlop={8}
+          style={styles.deleteHeaderBtn}
+          accessibilityRole="button"
+          accessibilityLabel={t('split.deleteBillConfirm')}
+        >
+          <Trash2 size={18} color="#EF4444" />
+        </Pressable>
       </View>
 
       <ScrollView
@@ -214,9 +233,9 @@ export default function SplitDetailScreen() {
                       {m.name.charAt(0).toUpperCase()}
                     </Text>
                   </View>
-                  <View>
+                  <View style={styles.flexOne}>
                     <Text style={styles.memberName}>
-                      {m.name} {m.isHost ? '(Chủ xị)' : ''}
+                      {m.name} {m.isHost ? `(${t('split.hostRole')})` : ''}
                     </Text>
                     <Text style={styles.memberStatus}>
                       {m.isHost
@@ -244,7 +263,11 @@ export default function SplitDetailScreen() {
                 <View style={styles.memberActions}>
                   <Pressable
                     onPress={() =>
-                      toggleSplitMemberPaid(bill.id, m.id, m.paid ? null : 'cash')
+                      toggleSplitMemberPaid(
+                        bill.id,
+                        m.id,
+                        m.paid && m.paidMethod === 'cash' ? null : 'cash',
+                      )
                     }
                     style={[
                       styles.actionChip,
@@ -267,7 +290,11 @@ export default function SplitDetailScreen() {
 
                   <Pressable
                     onPress={() =>
-                      toggleSplitMemberPaid(bill.id, m.id, m.paid ? null : 'transfer')
+                      toggleSplitMemberPaid(
+                        bill.id,
+                        m.id,
+                        m.paid && m.paidMethod === 'transfer' ? null : 'transfer',
+                      )
                     }
                     style={[
                       styles.actionChip,
@@ -297,6 +324,37 @@ export default function SplitDetailScreen() {
           ))}
         </View>
       </ScrollView>
+
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDeleteModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIconBox}>
+              <Trash2 size={24} color="#EF4444" />
+            </View>
+            <Text style={styles.modalTitle}>{t('split.deleteBillTitle')}</Text>
+            <Text style={styles.modalMessage}>{t('split.deleteBillMessage')}</Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={() => setShowDeleteModal(false)}
+                style={styles.modalCancelBtn}
+              >
+                <Text style={styles.modalCancelText}>{t('common.cancel')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleConfirmDelete}
+                style={styles.modalDeleteBtn}
+              >
+                <Text style={styles.modalDeleteText}>{t('split.deleteBillConfirm')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -336,14 +394,27 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#F3EAE0',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  deleteHeaderBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flexOne: {
+    flex: 1,
   },
   headerTextCol: {
     flex: 1,
@@ -402,17 +473,20 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#10B981',
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   recoveryTarget: {
     fontSize: 12,
     fontFamily: 'BeVietnamPro_600SemiBold',
     color: '#6B7280',
+    fontVariant: ['tabular-nums'],
   },
   recoveryOrig: {
     fontSize: 16,
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#1F2937',
     marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   progressText: {
     fontSize: 12,
@@ -536,6 +610,7 @@ const styles = StyleSheet.create({
   memberAmount: {
     fontSize: 15,
     fontFamily: 'BeVietnamPro_800ExtraBold',
+    fontVariant: ['tabular-nums'],
   },
   paidColor: {
     color: '#10B981',
@@ -570,5 +645,77 @@ const styles = StyleSheet.create({
   },
   actionChipTextActive: {
     color: '#10B981',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 22,
+    alignItems: 'center',
+  },
+  modalIconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#1F2937',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  modalMessage: {
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+  },
+  modalCancelBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCancelText: {
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#374151',
+  },
+  modalDeleteBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalDeleteText: {
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#FFFFFF',
   },
 });

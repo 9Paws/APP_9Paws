@@ -44,7 +44,6 @@ import {
   getFriendlyDateLabel,
   toDateKey,
 } from '@/lib/format';
-import { MiuMiuTip } from '@/components/ui/MiuMiuTip';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 
@@ -253,6 +252,32 @@ export default function SplitScreen() {
     setDishPriceDigits('');
   };
 
+  const handleRemoveDish = (dishId: string) => {
+    setDishes((prev) => prev.filter((d) => d.id !== dishId));
+  };
+
+  const bankWallets = useMemo(
+    () => wallets.filter((w) => w.type !== 'cash'),
+    [wallets],
+  );
+
+  const billStats = useMemo(() => {
+    let pendingAmount = 0;
+    let settledCount = 0;
+    for (const bill of splitBills) {
+      const debtors = bill.members.filter((m) => !m.isHost);
+      const unpaid = debtors.filter((m) => !m.paid);
+      if (unpaid.length === 0) {
+        settledCount += 1;
+      } else {
+        for (const u of unpaid) {
+          pendingAmount += u.amount;
+        }
+      }
+    }
+    return { pendingAmount, settledCount };
+  }, [splitBills]);
+
   const handleFinishAndSave = async () => {
     const created = await addSplitBill({
       title: title.trim(),
@@ -294,11 +319,48 @@ export default function SplitScreen() {
           ]}
         >
           <View style={styles.listHeader}>
-            <View>
+            <View style={styles.flexOne}>
               <Text style={styles.screenTitle}>{t('split.title')}</Text>
               <Text style={styles.screenSub}>{t('split.subtitle')}</Text>
             </View>
+            {splitBills.length > 0 ? (
+              <Pressable
+                onPress={startNewWizard}
+                style={styles.headerCreateBtn}
+                accessibilityRole="button"
+              >
+                <Plus size={15} color="#FFFFFF" strokeWidth={2.6} />
+                <Text style={styles.headerCreateText}>{t('split.createShort')}</Text>
+              </Pressable>
+            ) : null}
           </View>
+
+          {splitBills.length > 0 ? (
+            <View style={styles.summaryStrip}>
+              <View style={styles.summaryStat}>
+                <Text style={styles.summaryLabel}>{t('split.summaryBills')}</Text>
+                <Text style={styles.summaryValue}>{splitBills.length}</Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryStat}>
+                <Text style={styles.summaryLabel}>{t('split.summaryPending')}</Text>
+                <Text
+                  style={[styles.summaryValue, styles.summaryPendingText]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {formatVnd(billStats.pendingAmount)}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryStat}>
+                <Text style={styles.summaryLabel}>{t('split.summarySettled')}</Text>
+                <Text style={[styles.summaryValue, styles.summarySettledText]}>
+                  {billStats.settledCount}/{splitBills.length}
+                </Text>
+              </View>
+            </View>
+          ) : null}
 
           {splitBills.length === 0 ? (
             <View style={styles.emptyCard}>
@@ -320,10 +382,12 @@ export default function SplitScreen() {
               {splitBills.map((bill) => {
                 const debtors = bill.members.filter((m) => !m.isHost);
                 const paidCount = debtors.filter((m) => m.paid).length;
+                const remainingCount = debtors.length - paidCount;
                 const pct =
                   debtors.length > 0
                     ? Math.round((paidCount / debtors.length) * 100)
                     : 100;
+                const isSettled = remainingCount === 0;
 
                 return (
                   <Pressable
@@ -349,7 +413,7 @@ export default function SplitScreen() {
                         <Text style={styles.billTitle} numberOfLines={1}>
                           {bill.title}
                         </Text>
-                        <Text style={styles.billMeta}>
+                        <Text style={styles.billMeta} numberOfLines={1}>
                           {getFriendlyDateLabel(bill.date, bill.time, i18n.language)} •{' '}
                           {t('split.peopleCount', { count: bill.members.length })}
                         </Text>
@@ -359,9 +423,25 @@ export default function SplitScreen() {
 
                     <View style={styles.billBottom}>
                       <Text style={styles.billTotal}>{formatVnd(bill.totalAmount)}</Text>
-                      <View style={styles.billProgressBadge}>
-                        <Text style={styles.billProgressText}>
-                          {t('split.collectedPct', { pct })}
+                      <View
+                        style={[
+                          styles.billProgressBadge,
+                          isSettled
+                            ? styles.billProgressBadgeSettled
+                            : styles.billProgressBadgePending,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.billProgressText,
+                            isSettled
+                              ? styles.billProgressTextSettled
+                              : styles.billProgressTextPending,
+                          ]}
+                        >
+                          {isSettled
+                            ? t('split.settledBadge')
+                            : t('split.remainingDebtors', { count: remainingCount })}
                         </Text>
                       </View>
                     </View>
@@ -376,14 +456,6 @@ export default function SplitScreen() {
                   </Pressable>
                 );
               })}
-
-              <Pressable
-                onPress={startNewWizard}
-                style={styles.emptyCta}
-                accessibilityRole="button"
-              >
-                <Text style={styles.emptyCtaText}>{t('split.emptyCta')}</Text>
-              </Pressable>
             </View>
           )}
         </ScrollView>
@@ -439,20 +511,47 @@ export default function SplitScreen() {
         <View style={styles.progressStepsRow}>
           {(Array.isArray(stepLabels) ? stepLabels : []).map((label, idx) => {
             const stepNum = idx + 1;
+            const completed = step > stepNum;
             const active = step >= stepNum;
             return (
               <View key={label} style={styles.progressStepCol}>
-                <View
-                  style={[
-                    styles.progressBarLine,
-                    active ? styles.progressBarActive : styles.progressBarIdle,
-                  ]}
-                />
+                <View style={styles.progressBarWrap}>
+                  <View
+                    style={[
+                      styles.progressStepCircle,
+                      completed
+                        ? styles.progressCircleDone
+                        : active
+                          ? styles.progressCircleActive
+                          : styles.progressCircleIdle,
+                    ]}
+                  >
+                    {completed ? (
+                      <Check size={11} color="#FFFFFF" strokeWidth={3} />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.progressStepNum,
+                          active ? styles.progressStepNumActive : styles.progressStepNumIdle,
+                        ]}
+                      >
+                        {stepNum}
+                      </Text>
+                    )}
+                  </View>
+                  <View
+                    style={[
+                      styles.progressBarLine,
+                      active ? styles.progressBarActive : styles.progressBarIdle,
+                    ]}
+                  />
+                </View>
                 <Text
                   style={[
                     styles.progressLabel,
                     active ? styles.progressLabelActive : styles.progressLabelIdle,
                   ]}
+                  numberOfLines={1}
                 >
                   {label}
                 </Text>
@@ -475,14 +574,17 @@ export default function SplitScreen() {
                 <Text style={styles.fieldLabel}>{t('split.totalAmountLabel')}</Text>
                 <Text style={styles.requiredBadge}>{t('split.required')}</Text>
               </View>
-              <TextInput
-                style={styles.bigAmountInput}
-                placeholder="0"
-                placeholderTextColor="#9CA3AF"
-                keyboardType="numeric"
-                value={totalDigits ? formatNumberDots(totalDigits) : ''}
-                onChangeText={(val) => setTotalDigits(val.replace(/[^0-9]/g, ''))}
-              />
+              <View style={styles.bigAmountWrap}>
+                <TextInput
+                  style={styles.bigAmountInput}
+                  placeholder="0"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                  value={totalDigits ? formatNumberDots(totalDigits) : ''}
+                  onChangeText={(val) => setTotalDigits(val.replace(/[^0-9]/g, ''))}
+                />
+                <Text style={styles.bigAmountCurrency}>₫</Text>
+              </View>
 
               <Text style={styles.fieldLabel}>{t('split.eventNameLabel')}</Text>
               <TextInput
@@ -538,8 +640,6 @@ export default function SplitScreen() {
                 onChangeText={setHostName}
               />
 
-              <MiuMiuTip content={t('auth.register.miumiuTip')} />
-
               <Pressable onPress={handleGoStep2} style={styles.primaryBtn}>
                 <Text style={styles.primaryBtnText}>{t('split.nextAddFriends')}</Text>
               </Pressable>
@@ -552,19 +652,19 @@ export default function SplitScreen() {
               <View style={styles.billSummaryBanner}>
                 <Text style={styles.billBannerTitle}>{title}</Text>
                 <Text style={styles.billBannerMeta}>
-                  {getFriendlyDateLabel(dateKey, time)} • {formatVnd(totalAmount)} •{' '}
-                  {members.length} thành viên
+                  {getFriendlyDateLabel(dateKey, time, i18n.language)} • {formatVnd(totalAmount)} •{' '}
+                  {t('split.peopleCount', { count: members.length })}
                 </Text>
               </View>
 
               <Text style={styles.cardHeading}>
-                Danh sách thành viên ({members.length})
+                {t('split.memberListTitle', { count: members.length })}
               </Text>
 
               <View style={styles.addMemberRow}>
                 <TextInput
                   style={styles.addMemberInput}
-                  placeholder="Nhập tên bạn bè (VD: Minh, Lan...)"
+                  placeholder={t('split.addFriendPlaceholder')}
                   placeholderTextColor="#9CA3AF"
                   value={newMemberName}
                   onChangeText={setNewMemberName}
@@ -589,10 +689,19 @@ export default function SplitScreen() {
                           {m.name.charAt(0).toUpperCase()}
                         </Text>
                       </View>
-                      <View>
-                        <Text style={styles.memberName}>{m.name}</Text>
+                      <View style={styles.flexOne}>
+                        <View style={styles.memberNameRow}>
+                          <Text style={styles.memberName} numberOfLines={1}>
+                            {m.name}
+                          </Text>
+                          {m.isHost ? (
+                            <View style={styles.hostBadge}>
+                              <Text style={styles.hostBadgeText}>{t('split.hostRole')}</Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <Text style={styles.memberRole}>
-                          {m.isHost ? 'Host • Chủ xị' : 'Thành viên'}
+                          {m.isHost ? t('split.paidHost') : t('split.memberRole')}
                         </Text>
                       </View>
                     </View>
@@ -610,14 +719,12 @@ export default function SplitScreen() {
                 ))}
               </View>
 
-              <MiuMiuTip content="Thêm đầy đủ các thành viên tham gia buổi gặp mặt, sau đó chọn cách chia đều hoặc chia theo từng món ở bước tiếp theo!" />
-
               <Pressable
                 onPress={() => {
                   if (members.length < 2) {
                     showToast({
                       type: 'error',
-                      message: 'Hãy thêm ít nhất 1 người bạn để chia bill',
+                      message: t('split.minMembersError'),
                     });
                     return;
                   }
@@ -625,7 +732,7 @@ export default function SplitScreen() {
                 }}
                 style={styles.primaryBtn}
               >
-                <Text style={styles.primaryBtnText}>Chọn cách chia tiền →</Text>
+                <Text style={styles.primaryBtnText}>{t('split.nextChooseMode')}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -633,17 +740,15 @@ export default function SplitScreen() {
           {/* STEP 3: Cách chia */}
           {step === 3 ? (
             <View style={styles.card}>
-              <Text style={styles.cardHeading}>Phương thức chia tiền</Text>
-              <Text style={styles.cardSub}>
-                Chọn cách tính thuận tiện nhất cho hội bạn
-              </Text>
+              <Text style={styles.cardHeading}>{t('split.modeTitle')}</Text>
+              <Text style={styles.cardSub}>{t('split.modeSub')}</Text>
 
               <View style={styles.modeTabs}>
                 {(
                   [
-                    { key: 'equal', label: 'Chia đều' },
-                    { key: 'itemized', label: 'Theo món' },
-                    { key: 'custom', label: 'Tùy chỉnh' },
+                    { key: 'equal', label: t('split.modeEqual') },
+                    { key: 'itemized', label: t('split.modeItemized') },
+                    { key: 'custom', label: t('split.modeCustom') },
                   ] as const
                 ).map((m) => (
                   <Pressable
@@ -668,12 +773,13 @@ export default function SplitScreen() {
 
               {splitMode === 'equal' ? (
                 <View style={styles.formulaBox}>
-                  <Text style={styles.formulaLabel}>CÔNG THỨC CHIA ĐỀU</Text>
+                  <Text style={styles.formulaLabel}>{t('split.equalFormulaLabel')}</Text>
                   <Text style={styles.formulaMath}>
-                    {formatVnd(totalAmount)} ÷ {members.length} bạn
+                    {formatVnd(totalAmount)} ÷ {t('split.peopleCount', { count: members.length })}
                   </Text>
                   <Text style={styles.formulaResult}>
-                    {formatVnd(Math.floor(totalAmount / Math.max(1, members.length)))} / người
+                    {formatVnd(Math.floor(totalAmount / Math.max(1, members.length)))}{' '}
+                    {t('split.perPerson')}
                   </Text>
                 </View>
               ) : null}
@@ -682,20 +788,20 @@ export default function SplitScreen() {
                 <View style={styles.itemizedBox}>
                   <TextInput
                     style={styles.input}
-                    placeholder="Tên món (VD: Nồi lẩu Thái)"
+                    placeholder={t('split.dishNamePlaceholder')}
                     placeholderTextColor="#9CA3AF"
                     value={dishName}
                     onChangeText={setDishName}
                   />
                   <TextInput
                     style={styles.input}
-                    placeholder="Giá món (VNĐ)"
+                    placeholder={t('split.dishPricePlaceholder')}
                     placeholderTextColor="#9CA3AF"
                     keyboardType="numeric"
                     value={dishPriceDigits ? formatNumberDots(dishPriceDigits) : ''}
                     onChangeText={(val) => setDishPriceDigits(val.replace(/[^0-9]/g, ''))}
                   />
-                  <Text style={styles.subFieldLabel}>Ai dùng món này?</Text>
+                  <Text style={styles.subFieldLabel}>{t('split.whoShared')}</Text>
                   <View style={styles.quickChipsRow}>
                     {members.map((m) => {
                       const selected = dishMemberIds.includes(m.id);
@@ -729,13 +835,25 @@ export default function SplitScreen() {
 
                   <Pressable onPress={handleAddDish} style={styles.addDishBtn}>
                     <Plus size={15} color="#FF6B35" />
-                    <Text style={styles.addDishText}>Thêm món vào bill</Text>
+                    <Text style={styles.addDishText}>{t('split.addDishBtn')}</Text>
                   </Pressable>
 
                   {dishes.map((d) => (
                     <View key={d.id} style={styles.dishRow}>
-                      <Text style={styles.dishName}>{d.name}</Text>
+                      <View style={styles.flexOne}>
+                        <Text style={styles.dishName}>{d.name}</Text>
+                        <Text style={styles.dishMembersMeta}>
+                          {t('split.dishMembersCount', { count: d.memberIds.length })}
+                        </Text>
+                      </View>
                       <Text style={styles.dishPrice}>{formatVnd(d.price)}</Text>
+                      <Pressable
+                        onPress={() => handleRemoveDish(d.id)}
+                        hitSlop={8}
+                        style={styles.dishRemoveBtn}
+                      >
+                        <Trash2 size={14} color="#EF4444" />
+                      </Pressable>
                     </View>
                   ))}
                 </View>
@@ -745,15 +863,31 @@ export default function SplitScreen() {
               <View style={styles.memberPreviewList}>
                 {computedMembers.map((m) => (
                   <View key={m.id} style={styles.memberPreviewRow}>
-                    <Text style={styles.memberName}>
-                      {m.name} {m.isHost ? '(Chủ xị)' : ''}
-                    </Text>
+                    <View style={styles.memberPreviewLeft}>
+                      <View
+                        style={[
+                          styles.miniAvatar,
+                          m.isHost ? styles.hostAvatar : styles.guestAvatar,
+                        ]}
+                      >
+                        <Text style={styles.miniAvatarText}>
+                          {m.name.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <Text style={styles.memberName} numberOfLines={1}>
+                        {m.name} {m.isHost ? `(${t('split.hostRole')})` : ''}
+                      </Text>
+                    </View>
                     {splitMode === 'custom' ? (
                       <TextInput
                         style={styles.customAmountInput}
                         keyboardType="numeric"
                         placeholder="0"
-                        value={customAmounts[m.id] ?? ''}
+                        value={
+                          customAmounts[m.id]
+                            ? formatNumberDots(customAmounts[m.id])
+                            : ''
+                        }
                         onChangeText={(val) =>
                           setCustomAmounts((prev) => ({
                             ...prev,
@@ -769,13 +903,37 @@ export default function SplitScreen() {
               </View>
 
               {splitMode === 'custom' ? (
-                <Text style={styles.customDiffText}>
-                  Đã phân bổ: {formatVnd(allocatedSum)} / {formatVnd(totalAmount)}
-                </Text>
+                <View
+                  style={[
+                    styles.customStatusPill,
+                    allocatedSum === totalAmount
+                      ? styles.customStatusMatch
+                      : styles.customStatusDiff,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.customDiffText,
+                      allocatedSum === totalAmount
+                        ? styles.customDiffMatchText
+                        : styles.customDiffWarnText,
+                    ]}
+                  >
+                    {allocatedSum === totalAmount
+                      ? t('split.customMatched', { total: formatVnd(totalAmount) })
+                      : allocatedSum < totalAmount
+                        ? t('split.customRemaining', {
+                            amount: formatVnd(totalAmount - allocatedSum),
+                          })
+                        : t('split.customExceeded', {
+                            amount: formatVnd(allocatedSum - totalAmount),
+                          })}
+                  </Text>
+                </View>
               ) : null}
 
               <Pressable onPress={() => setStep(4)} style={styles.primaryBtn}>
-                <Text style={styles.primaryBtnText}>Tiếp tục chốt bill →</Text>
+                <Text style={styles.primaryBtnText}>{t('split.nextFinalize')}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -783,15 +941,15 @@ export default function SplitScreen() {
           {/* STEP 4: Chốt bill & VietQR */}
           {step === 4 ? (
             <View style={styles.card}>
-              <Text style={styles.cardHeading}>Chốt bill & Tạo VietQR</Text>
+              <Text style={styles.cardHeading}>{t('split.finalizeTitle')}</Text>
 
               <View style={styles.collectSummary}>
                 <View style={styles.collectCol}>
-                  <Text style={styles.collectLabel}>Số tiền cần thu về</Text>
+                  <Text style={styles.collectLabel}>{t('split.needToCollect')}</Text>
                   <Text style={styles.collectAmount}>{formatVnd(collectibleTotal)}</Text>
                 </View>
                 <View style={styles.collectCol}>
-                  <Text style={styles.collectLabel}>Tổng bill gốc</Text>
+                  <Text style={styles.collectLabel}>{t('split.originalTotal')}</Text>
                   <Text style={styles.collectOrig}>{formatVnd(totalAmount)}</Text>
                 </View>
               </View>
@@ -801,6 +959,48 @@ export default function SplitScreen() {
                   <QrCode size={18} color="#FF6B35" />
                   <Text style={styles.vietQrTitle}>{t('split.vietQrPreview')}</Text>
                 </View>
+
+                {bankWallets.length > 0 ? (
+                  <View style={styles.savedWalletsWrap}>
+                    <Text style={styles.subFieldLabel}>{t('split.chooseSavedWallet')}</Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.savedWalletsRow}
+                    >
+                      {bankWallets.map((w) => {
+                        const chosenName = w.bankName || w.name;
+                        const active =
+                          bankName === chosenName &&
+                          (accountNumber === (w.accountNumber ?? '') || !w.accountNumber);
+                        return (
+                          <Pressable
+                            key={w.id}
+                            onPress={() => {
+                              setBankName(chosenName);
+                              if (w.accountNumber) {
+                                setAccountNumber(w.accountNumber);
+                              }
+                            }}
+                            style={[
+                              styles.quickChip,
+                              active && styles.quickChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.quickChipText,
+                                active && styles.quickChipTextActive,
+                              ]}
+                            >
+                              {w.name}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                ) : null}
 
                 <Text style={styles.subFieldLabel}>{t('split.bankLabel')}</Text>
                 <TextInput
@@ -871,7 +1071,61 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    gap: 12,
+    marginBottom: 14,
+  },
+  headerCreateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    backgroundColor: '#FF6B35',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 40,
+  },
+  headerCreateText: {
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#FFFFFF',
+  },
+  summaryStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#F3EAE0',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
+  summaryStat: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  summaryDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#F1E6D8',
+  },
+  summaryLabel: {
+    fontSize: 10,
+    fontFamily: 'BeVietnamPro_600SemiBold',
+    color: '#6B7280',
+  },
+  summaryValue: {
+    fontSize: 15,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#1F2937',
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  summaryPendingText: {
+    color: '#FF6B35',
+  },
+  summarySettledText: {
+    color: '#10B981',
   },
   screenTitle: {
     fontSize: 20,
@@ -981,14 +1235,24 @@ const styles = StyleSheet.create({
   },
   billProgressBadge: {
     borderRadius: 999,
-    backgroundColor: '#ECFDF5',
     paddingHorizontal: 10,
     paddingVertical: 4,
+  },
+  billProgressBadgeSettled: {
+    backgroundColor: '#ECFDF5',
+  },
+  billProgressBadgePending: {
+    backgroundColor: '#FFF0EA',
   },
   billProgressText: {
     fontSize: 11,
     fontFamily: 'BeVietnamPro_700Bold',
+  },
+  billProgressTextSettled: {
     color: '#10B981',
+  },
+  billProgressTextPending: {
+    color: '#FF6B35',
   },
   billProgressTrack: {
     height: 5,
@@ -1051,11 +1315,43 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
   },
-  progressBarLine: {
+  progressBarWrap: {
     width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 4,
+  },
+  progressStepCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressCircleActive: {
+    backgroundColor: '#FF6B35',
+  },
+  progressCircleDone: {
+    backgroundColor: '#10B981',
+  },
+  progressCircleIdle: {
+    backgroundColor: '#EDE3D6',
+  },
+  progressStepNum: {
+    fontSize: 10,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+  },
+  progressStepNumActive: {
+    color: '#FFFFFF',
+  },
+  progressStepNumIdle: {
+    color: '#6B7280',
+  },
+  progressBarLine: {
+    flex: 1,
     height: 4,
     borderRadius: 2,
-    marginBottom: 4,
   },
   progressBarActive: {
     backgroundColor: '#FF6B35',
@@ -1113,16 +1409,28 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#EF4444',
   },
-  bigAmountInput: {
+  bigAmountWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#FDF8F2',
     borderWidth: 1,
     borderColor: '#EDE3D6',
     borderRadius: 16,
     paddingHorizontal: 14,
+  },
+  bigAmountInput: {
+    flex: 1,
     paddingVertical: 12,
-    fontSize: 22,
+    fontSize: 24,
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#FF6B35',
+    fontVariant: ['tabular-nums'],
+  },
+  bigAmountCurrency: {
+    fontSize: 18,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#9CA3AF',
+    marginLeft: 8,
   },
   input: {
     backgroundColor: '#FAF5EE',
@@ -1268,6 +1576,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flex: 1,
+  },
+  memberNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  hostBadge: {
+    borderRadius: 999,
+    backgroundColor: '#FFF0EA',
+    borderWidth: 1,
+    borderColor: '#FFD6C4',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  hostBadgeText: {
+    fontSize: 10,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#FF6B35',
   },
   memberAvatar: {
     width: 36,
@@ -1298,7 +1625,10 @@ const styles = StyleSheet.create({
     color: '#6B7280',
   },
   removeBtn: {
-    padding: 8,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modeTabs: {
     flexDirection: 'row',
@@ -1371,8 +1701,9 @@ const styles = StyleSheet.create({
   },
   dishRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F3ECE4',
   },
@@ -1381,10 +1712,25 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_600SemiBold',
     color: '#1F2937',
   },
+  dishMembersMeta: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#6B7280',
+    marginTop: 1,
+  },
   dishPrice: {
     fontSize: 13,
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#FF6B35',
+    fontVariant: ['tabular-nums'],
+  },
+  dishRemoveBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   memberPreviewList: {
     gap: 8,
@@ -1399,10 +1745,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
+  memberPreviewLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    paddingRight: 8,
+  },
+  miniAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniAvatarText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#FFFFFF',
+  },
   memberShareAmount: {
     fontSize: 14,
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#FF6B35',
+    fontVariant: ['tabular-nums'],
   },
   customAmountInput: {
     minWidth: 110,
@@ -1416,12 +1782,39 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_700Bold',
     textAlign: 'right',
     color: '#1F2937',
+    fontVariant: ['tabular-nums'],
+  },
+  customStatusPill: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+  },
+  customStatusMatch: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  customStatusDiff: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
   },
   customDiffText: {
     fontSize: 12,
     fontFamily: 'BeVietnamPro_700Bold',
-    color: '#0284C7',
     textAlign: 'right',
+  },
+  customDiffMatchText: {
+    color: '#059669',
+  },
+  customDiffWarnText: {
+    color: '#D97706',
+  },
+  savedWalletsWrap: {
+    gap: 6,
+    marginBottom: 4,
+  },
+  savedWalletsRow: {
+    gap: 8,
   },
   collectSummary: {
     flexDirection: 'row',
