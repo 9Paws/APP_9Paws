@@ -1,4 +1,4 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
   findBankingAppByBin,
@@ -180,6 +180,18 @@ async function tryOpenAppSchemes(entry: BankingAppCatalogEntry): Promise<boolean
       // Try next URL scheme
     }
   }
+
+  if (Platform.OS === 'android') {
+    for (const pkg of entry.androidPackages) {
+      try {
+        await Linking.openURL(`intent://#Intent;package=${pkg};end`);
+        return true;
+      } catch {
+        // Try next Android package
+      }
+    }
+  }
+
   return false;
 }
 
@@ -187,8 +199,15 @@ export async function openBankingAppWithTransfer(
   params: OpenTransferParams,
 ): Promise<OpenTransferResult> {
   const senderEntry = findBankingAppByKey(params.senderAppKey);
+  const canUseVietQrDeeplink = Boolean(
+    (senderEntry?.supportsVietQrDeeplink ?? Boolean(senderEntry?.vietQrAppId)) &&
+      senderEntry?.vietQrAppId &&
+      params.recipientBankBin &&
+      params.recipientAccountNumber,
+  );
 
   if (
+    canUseVietQrDeeplink &&
     senderEntry?.vietQrAppId &&
     params.recipientBankBin &&
     params.recipientAccountNumber

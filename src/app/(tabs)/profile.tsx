@@ -12,12 +12,10 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { SvgXml } from 'react-native-svg';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as LocalAuthentication from 'expo-local-authentication';
 import {
-  Banknote,
   BellRing,
   Check,
   ChevronRight,
@@ -31,7 +29,6 @@ import {
   GripVertical,
   Heart,
   HelpCircle,
-  Landmark,
   Layers,
   LogOut,
   MessageSquare,
@@ -60,17 +57,15 @@ import { Input } from '@/components/ui/Input';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { GradientIconBadge } from '@/components/ui/CategoryIcon';
 import { DraggableSortableList } from '@/components/ui/DraggableSortableList';
-import { Dropdown, type DropdownOption } from '@/components/ui/Dropdown';
 import {
   AutoBackupModal,
   CloudBackupModal,
   ExportJsonModal,
   ImportJsonModal,
 } from '@/components/profile/BackupModals';
-import { VN_LOGO_SVGS } from '@/constants/vnlogos';
+import { PaymentSourceIcon } from '@/components/wallet/PaymentSourceIcon';
+import { AddWalletModal } from '@/components/wallet/AddWalletModal';
 import {
-  findBankingAppByKey,
-  getAllBankingAppsSorted,
   getInstalledBankingApps,
   type BankingAppInfo,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
@@ -95,117 +90,6 @@ const CURRENCIES = [
   { code: 'KRW', name: 'profile.currencyKrw', symbol: '₩', flag: '🇰🇷', locale: 'ko-KR' },
   { code: 'CNY', name: 'profile.currencyCny', symbol: '¥', flag: '🇨🇳', locale: 'zh-CN' },
 ] as const;
-
-interface PaymentSourceIconProps {
-  type: WalletItem['type'];
-  iconKey?: string;
-  iconBase64?: string;
-  brandColor?: string;
-  size?: number;
-}
-
-const PaymentSourceIcon = React.memo(function PaymentSourceIcon({
-  type,
-  iconKey,
-  iconBase64,
-  brandColor,
-  size = 44,
-}: PaymentSourceIconProps) {
-  const radius = Math.round(size * 0.28);
-
-  if (type === 'cash' || iconKey === 'cash') {
-    return (
-      <View
-        style={{ width: size, height: size, borderRadius: radius, backgroundColor: '#ECFDF5' }}
-        className="items-center justify-center border border-emerald-200/70"
-      >
-        <Banknote size={Math.round(size * 0.5)} color="#059669" strokeWidth={2} />
-      </View>
-    );
-  }
-
-  if (iconBase64) {
-    return (
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: radius,
-          borderWidth: 1,
-          borderColor: 'rgba(17, 24, 39, 0.08)',
-          overflow: 'hidden',
-          backgroundColor: '#FFFFFF',
-        }}
-      >
-        <Image
-          source={{ uri: `data:image/png;base64,${iconBase64}` }}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-        />
-      </View>
-    );
-  }
-
-  const catalogMatch = findBankingAppByKey(iconKey);
-  const resolvedKey = catalogMatch?.key ?? iconKey ?? '';
-  const vnLogoSvg = resolvedKey ? VN_LOGO_SVGS[resolvedKey] : undefined;
-
-  if (vnLogoSvg) {
-    const isSquareTile = catalogMatch?.category === 'wallet';
-    const innerSize = isSquareTile ? size : Math.round(size * 0.82);
-
-    return (
-      <View
-        style={{
-          width: size,
-          height: size,
-          borderRadius: radius,
-          backgroundColor: '#FFFFFF',
-          borderWidth: isSquareTile ? 0 : 1,
-          borderColor: '#E5E7EB',
-          overflow: 'hidden',
-        }}
-        className="items-center justify-center"
-      >
-        <SvgXml xml={vnLogoSvg} width={innerSize} height={innerSize} />
-      </View>
-    );
-  }
-
-  const resolvedColor = brandColor || catalogMatch?.brandColor;
-  const shortLabel = catalogMatch?.shortLabel;
-
-  if (resolvedColor && shortLabel) {
-    const fontSize = shortLabel.length >= 4 ? 10 : shortLabel.length === 3 ? 11 : 13;
-    return (
-      <View
-        style={{ width: size, height: size, borderRadius: radius, backgroundColor: resolvedColor }}
-        className="items-center justify-center"
-      >
-        <Text
-          style={{ fontSize, color: '#FFFFFF', fontFamily: 'BeVietnamPro_700Bold' }}
-          numberOfLines={1}
-        >
-          {shortLabel}
-        </Text>
-      </View>
-    );
-  }
-
-  return (
-    <View
-      style={{ width: size, height: size, borderRadius: radius, backgroundColor: '#FFF0EA' }}
-      className="items-center justify-center border border-orange-200/70"
-    >
-      {type === 'wallet' ? (
-        <Wallet size={Math.round(size * 0.48)} color="#F15C22" strokeWidth={2} />
-      ) : (
-        <Landmark size={Math.round(size * 0.48)} color="#F15C22" strokeWidth={2} />
-      )}
-    </View>
-  );
-});
 
 function maskAccountNumber(accountNumber?: string): string {
   if (!accountNumber) return '';
@@ -273,8 +157,7 @@ function SettingRow({
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { t, i18n: i18nInstance } = useTranslation();
-  const isVietnamese = i18nInstance.language.startsWith('vi');
+  const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const updateUser = useAuthStore((s) => s.updateUser);
@@ -287,7 +170,6 @@ export default function ProfileScreen() {
   const isSettingsLoaded = useSettingsStore((s) => s.isLoaded);
   const loadSettings = useSettingsStore((s) => s.loadSettings);
   const wallets = useSettingsStore((s) => s.wallets);
-  const addWallet = useSettingsStore((s) => s.addWallet);
   const updateWallet = useSettingsStore((s) => s.updateWallet);
   const deleteWallet = useSettingsStore((s) => s.deleteWallet);
   const reorderWallets = useSettingsStore((s) => s.reorderWallets);
@@ -307,14 +189,7 @@ export default function ProfileScreen() {
   const [showLoginModal, setShowLoginModal] = useState(false);
 
   const [isAddWalletModalVisible, setIsAddWalletModalVisible] = useState(false);
-  const [newWalletNickname, setNewWalletNickname] = useState('');
-  const [newWalletBalance, setNewWalletBalance] = useState('');
-  const [newWalletAccountNumber, setNewWalletAccountNumber] = useState('');
-  const [selectedMoneySource, setSelectedMoneySource] = useState<'cash' | 'bank' | 'wallet' | null>(null);
-  const [selectedBankApp, setSelectedBankApp] = useState<BankingAppInfo | null>(null);
-  const [isDefaultSource, setIsDefaultSource] = useState(true);
   const [installedBankApps, setInstalledBankApps] = useState<BankingAppInfo[]>([]);
-  const [isDetectingApps, setIsDetectingApps] = useState(false);
 
   const scrollViewRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { reset, openAddWallet } = useLocalSearchParams<{
@@ -409,73 +284,9 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleCreateWallet = async () => {
-    if (!selectedMoneySource) {
-      return;
-    }
-    const balanceNum = parseFloat(newWalletBalance.replace(/[^0-9]/g, '')) || 0;
-    const isCash = selectedMoneySource === 'cash';
-    const baseName = isCash
-      ? t('profile.moneySourceCash')
-      : selectedBankApp?.name || t('profile.moneySourceBank');
-    const trimmedNickname = newWalletNickname.trim();
-    const trimmedAccount = newWalletAccountNumber.trim();
-
-    let displayName = trimmedNickname || baseName;
-    if (!trimmedNickname) {
-      const sameNameCount = wallets.filter(
-        (w) => w.name.toLowerCase() === baseName.toLowerCase() || w.bankName === baseName,
-      ).length;
-      if (sameNameCount > 0) {
-        displayName =
-          !isCash && trimmedAccount.length >= 4
-            ? `${baseName} • ${trimmedAccount.slice(-4)}`
-            : `${baseName} (${sameNameCount + 1})`;
-      }
-    }
-
-    const type: WalletItem['type'] = isCash
-      ? 'cash'
-      : selectedBankApp?.category === 'wallet'
-        ? 'wallet'
-        : 'bank';
-
-    const newSource: WalletItem = {
-      id: Date.now().toString(),
-      name: displayName,
-      bankName: baseName,
-      nickname: trimmedNickname || undefined,
-      type,
-      balance: balanceNum,
-      color: isCash ? '#059669' : selectedBankApp?.brandColor || '#F15C22',
-      icon: isCash ? 'cash' : selectedBankApp?.key,
-      iconBase64: selectedBankApp?.iconBase64,
-      isDefault: isDefaultSource,
-      linkedAppPackage: selectedBankApp?.packageName || undefined,
-      accountNumber: !isCash ? trimmedAccount || undefined : undefined,
-    };
-
-    await addWallet(newSource);
-
-    setNewWalletNickname('');
-    setNewWalletBalance('');
-    setNewWalletAccountNumber('');
-    setSelectedMoneySource(null);
-    setSelectedBankApp(null);
-    setIsDefaultSource(true);
-    setIsAddWalletModalVisible(false);
-  };
-
   const openAddWalletModal = React.useCallback(() => {
-    setIsDefaultSource(true);
-    setSelectedMoneySource(null);
-    setSelectedBankApp(null);
-    setNewWalletNickname('');
-    setNewWalletBalance('');
-    setNewWalletAccountNumber('');
-    setIsDetectingApps(installedBankApps.length === 0);
     setIsAddWalletModalVisible(true);
-  }, [installedBankApps.length]);
+  }, []);
 
   useEffect(() => {
     if (!openAddWallet || openAddWallet === lastOpenAddWalletRef.current) return;
@@ -546,41 +357,12 @@ export default function ProfileScreen() {
             setInstalledBankApps(apps);
           }
         })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) {
-            setIsDetectingApps(false);
-          }
-        });
+        .catch(() => {});
       return () => {
         cancelled = true;
       };
     }, []),
   );
-
-  React.useEffect(() => {
-    if (!isAddWalletModalVisible) return;
-    let cancelled = false;
-    getInstalledBankingApps()
-      .then((apps) => {
-        if (!cancelled) {
-          setInstalledBankApps(apps);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setInstalledBankApps([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsDetectingApps(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAddWalletModalVisible]);
 
   const liveIconMap = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -593,46 +375,6 @@ export default function ProfileScreen() {
     }
     return map;
   }, [installedBankApps]);
-
-  const allBankApps = React.useMemo(
-    () => getAllBankingAppsSorted(installedBankApps),
-    [installedBankApps],
-  );
-
-  const moneySourceOptions = React.useMemo<DropdownOption[]>(() => {
-    const options: DropdownOption[] = [
-      {
-        value: 'cash',
-        label: t('profile.moneySourceCash'),
-        subtitle: t('profile.typeCash'),
-        icon: <PaymentSourceIcon type="cash" size={36} />,
-      },
-    ];
-
-    for (const app of allBankApps) {
-      const localizedDescription =
-        (isVietnamese ? app.fullNameVi : app.fullNameEn) ||
-        (app.category === 'wallet' ? t('profile.typeWallet') : t('profile.typeBank'));
-
-      options.push({
-        value: app.key,
-        label: app.name,
-        subtitle: localizedDescription,
-        badge: app.isInstalled ? t('profile.installedBadge') : undefined,
-        icon: (
-          <PaymentSourceIcon
-            type={app.category}
-            iconKey={app.key}
-            iconBase64={app.iconBase64}
-            brandColor={app.brandColor}
-            size={36}
-          />
-        ),
-      });
-    }
-
-    return options;
-  }, [allBankApps, t, isVietnamese]);
 
   const totalWalletBalance = React.useMemo(
     () => wallets.reduce((sum, item) => sum + (item.balance || 0), 0),
@@ -740,7 +482,7 @@ export default function ProfileScreen() {
         if (res.data.settings) {
           await hydrateFromServerSettings(res.data.settings);
           const serverLang = res.data.settings.language;
-          if ((serverLang === 'vi' || serverLang === 'en') && serverLang !== i18nInstance.language) {
+          if ((serverLang === 'vi' || serverLang === 'en') && serverLang !== i18n.language) {
             await changeLanguage(serverLang);
           }
         }
@@ -750,7 +492,7 @@ export default function ProfileScreen() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [isAuthenticated, updateUser, user, loadSettings, hydrateFromServerSettings, i18nInstance.language]);
+  }, [isAuthenticated, updateUser, user, loadSettings, hydrateFromServerSettings]);
 
   const fullName = user?.fullName || (isAuthenticated ? t('profile.defaultUserName') : '');
   const email = user?.email || '';
@@ -778,7 +520,7 @@ export default function ProfileScreen() {
         if (res.data.settings) {
           await hydrateFromServerSettings(res.data.settings);
           const serverLang = res.data.settings.language;
-          if ((serverLang === 'vi' || serverLang === 'en') && serverLang !== i18nInstance.language) {
+          if ((serverLang === 'vi' || serverLang === 'en') && serverLang !== i18n.language) {
             await changeLanguage(serverLang);
           }
         }
@@ -787,7 +529,7 @@ export default function ProfileScreen() {
       .finally(() => {
         setIsProfileLoading(false);
       });
-  }, [isAuthenticated, updateUser, user, isSettingsLoaded, loadSettings, hydrateFromServerSettings, i18nInstance.language]);
+  }, [isAuthenticated, updateUser, user, isSettingsLoaded, loadSettings, hydrateFromServerSettings]);
 
   const handleLogout = () => {
     setIsLogoutModalVisible(true);
@@ -1348,127 +1090,12 @@ export default function ProfileScreen() {
         message={t('backup.loginMessage')}
       />
 
-      {/* Add Source Modal - Cash fixed first + dynamically detected banks/e-wallets */}
-      <Modal
+      {/* Add Source Modal - Cash fixed first + all popular VN banks/e-wallets */}
+      <AddWalletModal
         visible={isAddWalletModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsAddWalletModalVisible(false)}
-      >
-        <KeyboardAvoidingView
-          behavior="padding"
-          className="flex-1 justify-end bg-black/50"
-        >
-          <Pressable
-            className="flex-1"
-            onPress={() => setIsAddWalletModalVisible(false)}
-          />
-          <View className="bg-white rounded-t-3xl px-6 pt-4 pb-8 shadow-2xl max-h-[85%]">
-            <View className="mb-4 items-center">
-              <View className="h-1 w-12 rounded-full bg-gray-200" />
-            </View>
-            <Text className="text-lg font-extrabold text-text-main text-center mb-4">
-              {t('profile.modalAddSourceTitle')}
-            </Text>
-
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-              nestedScrollEnabled
-            >
-              <Dropdown
-                label={t('profile.moneySourceLabel')}
-                placeholder={t('profile.selectMoneySource')}
-                value={selectedBankApp?.key || selectedMoneySource}
-                options={moneySourceOptions}
-                searchable
-                searchPlaceholder={t('profile.searchBankPlaceholder')}
-                onChange={(value) => {
-                  if (value === 'cash') {
-                    setSelectedMoneySource('cash');
-                    setSelectedBankApp(null);
-                    return;
-                  }
-                  const app = allBankApps.find((a) => a.key === value);
-                  if (app) {
-                    setSelectedMoneySource(app.category);
-                    setSelectedBankApp(app);
-                  }
-                }}
-                required
-                className="mb-2"
-              />
-
-              <View className="flex-row items-center gap-x-2 mb-4">
-                {isDetectingApps && <ActivityIndicator size="small" color="#F15C22" />}
-                <Text className="text-xs text-text-muted font-sans flex-1">
-                  {isDetectingApps
-                    ? t('profile.loadingInstalledApps')
-                    : t('profile.allSourcesHint')}
-                </Text>
-              </View>
-
-              {selectedMoneySource && (
-                <>
-                  <Input
-                    label={t('profile.nicknameLabel')}
-                    placeholder={t('profile.nicknamePlaceholder')}
-                    value={newWalletNickname}
-                    onChangeText={setNewWalletNickname}
-                    className="mb-1"
-                  />
-                  <Text className="text-xs text-text-muted mb-4 font-sans">
-                    {t('profile.nicknameHelper')}
-                  </Text>
-                </>
-              )}
-
-              {(selectedMoneySource === 'bank' || selectedMoneySource === 'wallet') && (
-                <>
-                  <Input
-                    label={t('profile.accountNumberLabel')}
-                    placeholder={t('profile.accountNumberPlaceholder')}
-                    value={newWalletAccountNumber}
-                    onChangeText={setNewWalletAccountNumber}
-                    keyboardType="numeric"
-                    className="mb-1"
-                  />
-                  <Text className="text-xs text-text-muted mb-4 font-sans">
-                    {t('profile.accountNumberHelper')}
-                  </Text>
-                </>
-              )}
-
-              <Input
-                label={t('profile.initialBalanceLabel')}
-                placeholder={t('profile.initialBalancePlaceholder')}
-                keyboardType="numeric"
-                value={newWalletBalance}
-                onChangeText={setNewWalletBalance}
-                className="mb-4"
-              />
-
-              <View className="flex-row items-center justify-between mb-6">
-                <Text className="text-sm font-bold text-text-main">{t('profile.setAsDefault')}</Text>
-                <AnimatedSwitch
-                  value={isDefaultSource}
-                  onValueChange={setIsDefaultSource}
-                  trackColor={{ false: '#E5E7EB', true: '#F15C22' }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              <Button
-                title={t('profile.confirmAddSource')}
-                onPress={handleCreateWallet}
-                disabled={!selectedMoneySource}
-                variant="primary"
-              />
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        onClose={() => setIsAddWalletModalVisible(false)}
+        installedBankApps={installedBankApps}
+      />
 
       {/* Edit / Delete Source Modal */}
       <Modal

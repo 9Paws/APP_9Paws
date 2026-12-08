@@ -593,6 +593,9 @@
     "chooseBankToPaySub": "Transaction saved. Choose which banking app to open:",
     "saveOnly": "Save transaction only",
     "openingBankApp": "Saved & opening {{bank}}...",
+    "openingWalletWithCopy": "Saved & opening {{bank}} — transfer details copied!",
+    "autofillSupported": "VietQR autofill supported",
+    "openAndCopyHint": "Opens wallet • Auto-copies details",
     "copiedTransferFallback": "Saved & copied transfer details to clipboard"
   },
   "budget": {

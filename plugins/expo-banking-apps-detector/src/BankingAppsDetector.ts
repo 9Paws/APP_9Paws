@@ -13,6 +13,7 @@ export interface BankingAppCatalogEntry {
   popularityRank: number;
   vietQrBin?: string;
   vietQrAppId?: string;
+  supportsVietQrDeeplink?: boolean;
   androidPackages: readonly string[];
   urlSchemes: readonly string[];
 }
@@ -31,6 +32,7 @@ export interface BankingAppInfo {
   popularityRank?: number;
   vietQrBin?: string;
   vietQrAppId?: string;
+  supportsVietQrDeeplink?: boolean;
 }
 
 interface NativeBankingAppRecord {
@@ -55,7 +57,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#AE2070',
     category: 'wallet',
     popularityRank: 7,
-    vietQrAppId: 'momo',
+    vietQrBin: '971025',
+    supportsVietQrDeeplink: false,
     androidPackages: ['com.mservice.momotransfer', 'com.mservice.momo'],
     urlSchemes: ['momo'],
   },
@@ -68,7 +71,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#0068FF',
     category: 'wallet',
     popularityRank: 12,
-    vietQrAppId: 'zalopay',
+    vietQrBin: '971101',
+    supportsVietQrDeeplink: false,
     androidPackages: ['vn.com.vng.zalopay', 'com.vng.zalopay'],
     urlSchemes: ['zalopay'],
   },
@@ -81,7 +85,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#005BAA',
     category: 'wallet',
     popularityRank: 15,
-    vietQrAppId: 'vnpay',
+    supportsVietQrDeeplink: false,
     androidPackages: ['vn.vnpay.ewallet', 'vn.vnpay'],
     urlSchemes: ['vnpay'],
   },
@@ -94,7 +98,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#EE0033',
     category: 'wallet',
     popularityRank: 16,
-    vietQrAppId: 'vtpay',
+    supportsVietQrDeeplink: false,
     androidPackages: ['com.bplus.vtpay', 'com.viettelpay'],
     urlSchemes: ['viettelmoney', 'viettelpay', 'vtpay'],
   },
@@ -107,7 +111,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#EE4D2D',
     category: 'wallet',
     popularityRank: 20,
-    vietQrAppId: 'shopeepay',
+    supportsVietQrDeeplink: false,
     androidPackages: ['com.beeasy.toppay'],
     urlSchemes: ['shopeepay', 'airpay'],
   },
@@ -120,7 +124,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#0066B3',
     category: 'wallet',
     popularityRank: 27,
-    vietQrAppId: 'vnptpay',
+    supportsVietQrDeeplink: false,
     androidPackages: ['com.vnpt.vnptpay'],
     urlSchemes: ['vnptmoney', 'vnptpay'],
   },
@@ -133,6 +137,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#1428A0',
     category: 'wallet',
     popularityRank: 41,
+    supportsVietQrDeeplink: false,
     androidPackages: ['com.samsung.android.spay', 'com.sec.android.app.samsungpay'],
     urlSchemes: ['samsungpay'],
   },
@@ -145,6 +150,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#4285F4',
     category: 'wallet',
     popularityRank: 40,
+    supportsVietQrDeeplink: false,
     androidPackages: ['com.google.android.apps.walletnfcrel'],
     urlSchemes: ['googlepay'],
   },
@@ -157,6 +163,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#111827',
     category: 'wallet',
     popularityRank: 39,
+    supportsVietQrDeeplink: false,
     androidPackages: [],
     urlSchemes: ['applepay'],
   },
@@ -675,6 +682,7 @@ function toBankingAppInfo(
     popularityRank: entry.popularityRank,
     vietQrBin: entry.vietQrBin,
     vietQrAppId: entry.vietQrAppId,
+    supportsVietQrDeeplink: entry.supportsVietQrDeeplink ?? Boolean(entry.vietQrAppId),
   };
 }
 

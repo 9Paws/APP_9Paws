@@ -594,6 +594,9 @@
     "chooseBankToPaySub": "Giao dịch đã được lưu. Chọn app ngân hàng bạn muốn dùng để chuyển khoản:",
     "saveOnly": "Chỉ lưu giao dịch",
     "openingBankApp": "Đã lưu & đang mở {{bank}}...",
+    "openingWalletWithCopy": "Đã lưu & mở {{bank}} — thông tin CK đã sao chép để dán!",
+    "autofillSupported": "Tự điền thông tin VietQR",
+    "openAndCopyHint": "Mở ví • Tự sao chép thông tin",
     "copiedTransferFallback": "Đã lưu giao dịch & sao chép thông tin chuyển khoản"
   },
   "budget": {

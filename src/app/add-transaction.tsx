@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -49,6 +49,8 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { NumericKeypad } from '@/components/add/NumericKeypad';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
+import { PaymentSourceIcon } from '@/components/wallet/PaymentSourceIcon';
+import { AddWalletModal } from '@/components/wallet/AddWalletModal';
 
 const MAX_DIGITS = 12;
 
@@ -130,7 +132,6 @@ export default function AddTransactionScreen() {
   const storeWallets = useSettingsStore((s) => s.wallets);
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
-  const openWalletSeqRef = useRef(0);
 
   const initialType: TransactionKind = params.type === 'income' ? 'income' : 'expense';
   const initialDigits = params.amount ? params.amount.replace(/[^0-9]/g, '') : '';
@@ -148,6 +149,7 @@ export default function AddTransactionScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(params.categoryId ?? '');
   const [showDateModal, setShowDateModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [showAddWalletModal, setShowAddWalletModal] = useState(false);
   const [showBankPickerSheet, setShowBankPickerSheet] = useState(false);
   const [installedApps, setInstalledApps] = useState<BankingAppInfo[]>([]);
   const [pendingQrTransfer, setPendingQrTransfer] = useState<{
@@ -158,10 +160,7 @@ export default function AddTransactionScreen() {
   const isFromQr = params.fromQr === '1';
 
   const qrBankChoices = useMemo(
-    () =>
-      getAllBankingAppsSorted(installedApps)
-        .filter((app) => Boolean(app.vietQrAppId))
-        .slice(0, 12),
+    () => getAllBankingAppsSorted(installedApps).slice(0, 15),
     [installedApps],
   );
 
@@ -170,6 +169,11 @@ export default function AddTransactionScreen() {
     storeWallets.find((w) => w.isDefault)?.name ||
     storeWallets[0]?.name ||
     '';
+
+  const activeWalletObj = useMemo(
+    () => storeWallets.find((w) => w.name === effectiveWallet),
+    [storeWallets, effectiveWallet],
+  );
 
   const isExpense = txType === 'expense';
   const accentColor = isExpense ? '#FF6B35' : '#10B981';
@@ -257,9 +261,12 @@ export default function AddTransactionScreen() {
         });
         showToast({
           type: transferResult.opened ? 'success' : 'info',
-          message: transferResult.opened
-            ? t('qr.openingBankApp', { bank: transferResult.appName || linkedApp.name })
-            : t('qr.copiedTransferFallback'),
+          message:
+            transferResult.mode === 'vietqr_deeplink'
+              ? t('qr.openingBankApp', { bank: transferResult.appName || linkedApp.name })
+              : transferResult.mode === 'app_scheme'
+                ? t('qr.openingWalletWithCopy', { bank: transferResult.appName || linkedApp.name })
+                : t('qr.copiedTransferFallback'),
         });
         router.back();
         return;
@@ -289,9 +296,12 @@ export default function AddTransactionScreen() {
     });
     showToast({
       type: transferResult.opened ? 'success' : 'info',
-      message: transferResult.opened
-        ? t('qr.openingBankApp', { bank: app.name })
-        : t('qr.copiedTransferFallback'),
+      message:
+        transferResult.mode === 'vietqr_deeplink'
+          ? t('qr.openingBankApp', { bank: app.name })
+          : transferResult.mode === 'app_scheme'
+            ? t('qr.openingWalletWithCopy', { bank: app.name })
+            : t('qr.copiedTransferFallback'),
     });
     router.back();
   };
@@ -302,13 +312,9 @@ export default function AddTransactionScreen() {
     router.back();
   };
 
-  const handleOpenMainAddWallet = () => {
+  const handleOpenInScreenAddWallet = () => {
     setShowWalletModal(false);
-    openWalletSeqRef.current += 1;
-    router.navigate({
-      pathname: '/(tabs)/profile',
-      params: { openAddWallet: String(openWalletSeqRef.current) },
-    });
+    setShowAddWalletModal(true);
   };
 
   const formattedAmount = formatNumberDots(amountDigits);
@@ -470,7 +476,17 @@ export default function AddTransactionScreen() {
               accessibilityRole="button"
             >
               <View className="flex-row items-center gap-x-2 flex-1 pr-1">
-                <Landmark size={16} color={accentColor} />
+                {activeWalletObj ? (
+                  <PaymentSourceIcon
+                    type={activeWalletObj.type}
+                    iconKey={activeWalletObj.icon || activeWalletObj.linkedAppPackage}
+                    iconBase64={activeWalletObj.iconBase64}
+                    brandColor={activeWalletObj.color}
+                    size={22}
+                  />
+                ) : (
+                  <Landmark size={16} color={accentColor} />
+                )}
                 <Text
                   className={`text-xs font-bold ${
                     effectiveWallet ? 'text-text-main' : 'text-text-muted'
@@ -593,19 +609,29 @@ export default function AddTransactionScreen() {
                       : 'bg-[#FAF5EE] border-[#EDE3D6]'
                   }`}
                 >
-                  <View className="flex-1 pr-2">
-                    <Text
-                      className={`text-sm font-bold ${
-                        active ? 'text-[#FF6B35]' : 'text-text-main'
-                      }`}
-                    >
-                      {wallet.name}
-                    </Text>
-                    <Text className="text-xs text-text-muted mt-0.5">
-                      {t('addTx.walletBalance', {
-                        balance: formatVnd(wallet.balance),
-                      })}
-                    </Text>
+                  <View className="flex-row items-center gap-x-3 flex-1 pr-2">
+                    <PaymentSourceIcon
+                      type={wallet.type}
+                      iconKey={wallet.icon || wallet.linkedAppPackage}
+                      iconBase64={wallet.iconBase64}
+                      brandColor={wallet.color}
+                      size={38}
+                    />
+                    <View className="flex-1 min-w-0">
+                      <Text
+                        className={`text-sm font-bold ${
+                          active ? 'text-[#FF6B35]' : 'text-text-main'
+                        }`}
+                        numberOfLines={1}
+                      >
+                        {wallet.name}
+                      </Text>
+                      <Text className="text-xs text-text-muted mt-0.5" numberOfLines={1}>
+                        {t('addTx.walletBalance', {
+                          balance: formatVnd(wallet.balance),
+                        })}
+                      </Text>
+                    </View>
                   </View>
                   {active ? <Check size={18} color="#FF6B35" strokeWidth={2.5} /> : null}
                 </Pressable>
@@ -615,7 +641,7 @@ export default function AddTransactionScreen() {
         )}
 
         <Pressable
-          onPress={handleOpenMainAddWallet}
+          onPress={handleOpenInScreenAddWallet}
           className="flex-row items-center justify-center gap-x-2 rounded-2xl py-3 border border-dashed border-[#FF6B35] bg-[#FFF8F4]"
           accessibilityRole="button"
         >
@@ -625,6 +651,13 @@ export default function AddTransactionScreen() {
           </Text>
         </Pressable>
       </AnimatedBottomSheet>
+
+      {/* In-Screen Add Funding Source Popup */}
+      <AddWalletModal
+        visible={showAddWalletModal}
+        onClose={() => setShowAddWalletModal(false)}
+        onCreated={(wallet) => setSelectedWallet(wallet.name)}
+      />
 
       {/* Bank App Picker Sheet after QR Transaction Save */}
       <AnimatedBottomSheet
@@ -651,20 +684,22 @@ export default function AddTransactionScreen() {
                 className="flex-row items-center justify-between rounded-2xl px-3.5 py-2.5 border bg-[#FAF5EE] border-[#EDE3D6]"
               >
                 <View className="flex-row items-center gap-x-3 flex-1 pr-2">
-                  <View
-                    style={{ backgroundColor: app.brandColor }}
-                    className="h-9 w-9 rounded-xl items-center justify-center"
-                  >
-                    <Text className="text-[10px] font-extrabold text-white" numberOfLines={1}>
-                      {app.shortLabel}
-                    </Text>
-                  </View>
+                  <PaymentSourceIcon
+                    type={app.category}
+                    iconKey={app.key}
+                    iconBase64={app.iconBase64}
+                    brandColor={app.brandColor}
+                    size={38}
+                  />
                   <View className="flex-1 min-w-0">
                     <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
                       {app.name}
                     </Text>
                     <Text className="text-[11px] text-text-muted" numberOfLines={1}>
-                      {app.isInstalled ? t('profile.installedBadge') : t('profile.typeBank')}
+                      {app.isInstalled ? `${t('profile.installedBadge')} • ` : ''}
+                      {app.supportsVietQrDeeplink
+                        ? t('qr.autofillSupported')
+                        : t('qr.openAndCopyHint')}
                     </Text>
                   </View>
                 </View>
