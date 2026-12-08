@@ -1,0 +1,247 @@
+import { Linking } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import {
+  findBankingAppByBin,
+  findBankingAppByKey,
+  type BankingAppCatalogEntry,
+} from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
+
+export interface ParsedQrPayment {
+  raw: string;
+  isVietQr: boolean;
+  bankBin?: string;
+  bankKey?: string;
+  bankName?: string;
+  accountNumber?: string;
+  amount?: number;
+  recipientName?: string;
+  description?: string;
+  providerHint?: 'vietqr' | 'vnpay' | 'momo' | 'zalopay' | 'unknown';
+}
+
+function parseTlvMap(payload: string): Map<string, string> {
+  const map = new Map<string, string>();
+  let idx = 0;
+
+  while (idx + 4 <= payload.length) {
+    const tag = payload.slice(idx, idx + 2);
+    const lenStr = payload.slice(idx + 2, idx + 4);
+    const len = Number.parseInt(lenStr, 10);
+
+    if (!/^\d{2}$/.test(lenStr) || Number.isNaN(len) || len < 0) {
+      break;
+    }
+
+    const valueStart = idx + 4;
+    const valueEnd = valueStart + len;
+    if (valueEnd > payload.length) {
+      break;
+    }
+
+    map.set(tag, payload.slice(valueStart, valueEnd));
+    idx = valueEnd;
+  }
+
+  return map;
+}
+
+export function parseVietQr(raw: string): ParsedQrPayment {
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (!trimmed) {
+    return { raw: trimmed, isVietQr: false, providerHint: 'unknown' };
+  }
+
+  const root = parseTlvMap(trimmed);
+  const tag38 = root.get('38') ?? root.get('26');
+
+  let bankBin: string | undefined;
+  let accountNumber: string | undefined;
+  let bankKey: string | undefined;
+  let bankName: string | undefined;
+
+  if (tag38) {
+    const merchantInfo = parseTlvMap(tag38);
+    const beneficiaryRaw = merchantInfo.get('01');
+    if (beneficiaryRaw) {
+      const beneficiary = parseTlvMap(beneficiaryRaw);
+      bankBin = beneficiary.get('00')?.trim() || undefined;
+      accountNumber = beneficiary.get('01')?.trim() || undefined;
+    }
+  }
+
+  if (bankBin) {
+    const matchedBank = findBankingAppByBin(bankBin);
+    if (matchedBank) {
+      bankKey = matchedBank.key;
+      bankName = matchedBank.name;
+    }
+  }
+
+  const rawAmount = root.get('54');
+  const parsedAmount = rawAmount
+    ? Math.round(Number.parseFloat(rawAmount.replace(/[^0-9.]/g, '')))
+    : undefined;
+  const amount =
+    parsedAmount && Number.isFinite(parsedAmount) && parsedAmount > 0
+      ? parsedAmount
+      : undefined;
+
+  const recipientName = root.get('59')?.trim() || undefined;
+
+  let description: string | undefined;
+  const tag62 = root.get('62');
+  if (tag62) {
+    const additionalData = parseTlvMap(tag62);
+    description = additionalData.get('08')?.trim() || additionalData.get('05')?.trim() || undefined;
+  }
+
+  const isVietQr = Boolean(bankBin || accountNumber);
+
+  let providerHint: ParsedQrPayment['providerHint'] = 'unknown';
+  if (isVietQr) {
+    providerHint = 'vietqr';
+  } else if (lower.includes('vnpay')) {
+    providerHint = 'vnpay';
+  } else if (lower.includes('momo')) {
+    providerHint = 'momo';
+  } else if (lower.includes('zalopay')) {
+    providerHint = 'zalopay';
+  }
+
+  return {
+    raw: trimmed,
+    isVietQr,
+    bankBin,
+    bankKey,
+    bankName,
+    accountNumber,
+    amount,
+    recipientName,
+    description,
+    providerHint,
+  };
+}
+
+export interface VietQrDeepLinkParams {
+  appId: string;
+  bankBin: string;
+  accountNumber: string;
+  amount?: number;
+  description?: string;
+  recipientName?: string;
+}
+
+export function buildVietQrDeepLink(params: VietQrDeepLinkParams): string {
+  const queryParts: string[] = [
+    `app=${encodeURIComponent(params.appId)}`,
+    `ba=${encodeURIComponent(`${params.accountNumber}@${params.bankBin}`)}`,
+  ];
+
+  if (params.amount && params.amount > 0) {
+    queryParts.push(`am=${Math.round(params.amount)}`);
+  }
+  if (params.description?.trim()) {
+    queryParts.push(`tn=${encodeURIComponent(params.description.trim())}`);
+  }
+  if (params.recipientName?.trim()) {
+    queryParts.push(`bn=${encodeURIComponent(params.recipientName.trim())}`);
+  }
+
+  return `https://dl.vietqr.io/pay?${queryParts.join('&')}`;
+}
+
+export interface OpenTransferParams {
+  senderAppKey?: string | null;
+  recipientBankBin?: string;
+  recipientAccountNumber?: string;
+  recipientName?: string;
+  amount: number;
+  description: string;
+}
+
+export type OpenTransferResult = {
+  opened: boolean;
+  mode: 'vietqr_deeplink' | 'app_scheme' | 'clipboard_only';
+  appName?: string;
+};
+
+async function tryOpenAppSchemes(entry: BankingAppCatalogEntry): Promise<boolean> {
+  for (const scheme of entry.urlSchemes) {
+    const url = `${scheme}://`;
+    try {
+      const canOpen = await Linking.canOpenURL(url);
+      if (canOpen) {
+        await Linking.openURL(url);
+        return true;
+      }
+    } catch {
+      // Try next URL scheme
+    }
+  }
+  return false;
+}
+
+export async function openBankingAppWithTransfer(
+  params: OpenTransferParams,
+): Promise<OpenTransferResult> {
+  const senderEntry = findBankingAppByKey(params.senderAppKey);
+
+  if (
+    senderEntry?.vietQrAppId &&
+    params.recipientBankBin &&
+    params.recipientAccountNumber
+  ) {
+    const deepLink = buildVietQrDeepLink({
+      appId: senderEntry.vietQrAppId,
+      bankBin: params.recipientBankBin,
+      accountNumber: params.recipientAccountNumber,
+      amount: params.amount,
+      description: params.description,
+      recipientName: params.recipientName,
+    });
+
+    try {
+      await Linking.openURL(deepLink);
+      return {
+        opened: true,
+        mode: 'vietqr_deeplink',
+        appName: senderEntry.name,
+      };
+    } catch {
+      // Fall through to URL scheme + clipboard
+    }
+  }
+
+  const clipboardLines = [
+    params.recipientAccountNumber ? `STK: ${params.recipientAccountNumber}` : null,
+    params.amount > 0 ? `Số tiền: ${params.amount}` : null,
+    params.description ? `Nội dung: ${params.description}` : null,
+  ].filter(Boolean);
+
+  if (clipboardLines.length > 0) {
+    await Clipboard.setStringAsync(
+      params.recipientAccountNumber && !params.description
+        ? params.recipientAccountNumber
+        : clipboardLines.join(' | '),
+    ).catch(() => {});
+  }
+
+  if (senderEntry) {
+    const openedScheme = await tryOpenAppSchemes(senderEntry);
+    if (openedScheme) {
+      return {
+        opened: true,
+        mode: 'app_scheme',
+        appName: senderEntry.name,
+      };
+    }
+  }
+
+  return {
+    opened: false,
+    mode: 'clipboard_only',
+    appName: senderEntry?.name,
+  };
+}

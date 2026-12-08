@@ -21,6 +21,7 @@ import {
   Pencil,
   Plus,
   PlusCircle,
+  QrCode,
   SlidersHorizontal,
   X,
 } from 'lucide-react-native';
@@ -29,6 +30,13 @@ import { useFinanceStore, type CategoryItem, type TransactionKind } from '@/stor
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { useResponsive } from '@/hooks/useResponsive';
+import {
+  findBankingAppByKey,
+  getAllBankingAppsSorted,
+  getInstalledBankingApps,
+  type BankingAppInfo,
+} from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
+import { openBankingAppWithTransfer } from '@/lib/vietqr';
 import {
   formatAmountInputDisplay,
   formatNumberDots,
@@ -109,6 +117,12 @@ export default function AddTransactionScreen() {
     walletName?: string;
     note?: string;
     planName?: string;
+    fromQr?: string;
+    qrRaw?: string;
+    qrBankBin?: string;
+    qrBankName?: string;
+    qrAccountNumber?: string;
+    qrRecipientName?: string;
   }>();
 
   const categories = useFinanceStore((s) => s.categories);
@@ -134,6 +148,22 @@ export default function AddTransactionScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(params.categoryId ?? '');
   const [showDateModal, setShowDateModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [showBankPickerSheet, setShowBankPickerSheet] = useState(false);
+  const [installedApps, setInstalledApps] = useState<BankingAppInfo[]>([]);
+  const [pendingQrTransfer, setPendingQrTransfer] = useState<{
+    amount: number;
+    description: string;
+  } | null>(null);
+
+  const isFromQr = params.fromQr === '1';
+
+  const qrBankChoices = useMemo(
+    () =>
+      getAllBankingAppsSorted(installedApps)
+        .filter((app) => Boolean(app.vietQrAppId))
+        .slice(0, 12),
+    [installedApps],
+  );
 
   const effectiveWallet =
     selectedWallet ||
@@ -194,19 +224,80 @@ export default function AddTransactionScreen() {
       return;
     }
 
+    const finalNote =
+      note.trim() ||
+      activeCategory?.name ||
+      (isExpense ? t('addTx.expense') : t('addTx.income'));
+
     await addTransaction({
       type: txType,
       amount: numericAmount,
       categoryId: activeCategory?.id ?? (isExpense ? 'exp-other' : 'inc-other'),
       walletName: effectiveWallet || t('addTx.unassignedWallet'),
-      note:
-        note.trim() ||
-        activeCategory?.name ||
-        (isExpense ? t('addTx.expense') : t('addTx.income')),
+      note: finalNote,
       date: selectedDateKey,
       time: selectedTime,
     });
 
+    if (isFromQr) {
+      const selectedWalletObj = storeWallets.find((w) => w.name === effectiveWallet);
+      const linkedApp =
+        selectedWalletObj && selectedWalletObj.type !== 'cash'
+          ? findBankingAppByKey(selectedWalletObj.icon || selectedWalletObj.linkedAppPackage)
+          : undefined;
+
+      if (linkedApp) {
+        const transferResult = await openBankingAppWithTransfer({
+          senderAppKey: linkedApp.key,
+          recipientBankBin: params.qrBankBin || undefined,
+          recipientAccountNumber: params.qrAccountNumber || undefined,
+          recipientName: params.qrRecipientName || undefined,
+          amount: numericAmount,
+          description: finalNote,
+        });
+        showToast({
+          type: transferResult.opened ? 'success' : 'info',
+          message: transferResult.opened
+            ? t('qr.openingBankApp', { bank: transferResult.appName || linkedApp.name })
+            : t('qr.copiedTransferFallback'),
+        });
+        router.back();
+        return;
+      }
+
+      const detected = await getInstalledBankingApps().catch(() => []);
+      setInstalledApps(detected);
+      setPendingQrTransfer({ amount: numericAmount, description: finalNote });
+      setShowBankPickerSheet(true);
+      return;
+    }
+
+    showToast({ type: 'success', message: t('addTx.savedSuccess') });
+    router.back();
+  };
+
+  const handleSelectBankForQrPay = async (app: BankingAppInfo) => {
+    if (!pendingQrTransfer) return;
+    setShowBankPickerSheet(false);
+    const transferResult = await openBankingAppWithTransfer({
+      senderAppKey: app.key,
+      recipientBankBin: params.qrBankBin || undefined,
+      recipientAccountNumber: params.qrAccountNumber || undefined,
+      recipientName: params.qrRecipientName || undefined,
+      amount: pendingQrTransfer.amount,
+      description: pendingQrTransfer.description,
+    });
+    showToast({
+      type: transferResult.opened ? 'success' : 'info',
+      message: transferResult.opened
+        ? t('qr.openingBankApp', { bank: app.name })
+        : t('qr.copiedTransferFallback'),
+    });
+    router.back();
+  };
+
+  const handleSkipBankAndClose = () => {
+    setShowBankPickerSheet(false);
     showToast({ type: 'success', message: t('addTx.savedSuccess') });
     router.back();
   };
@@ -250,6 +341,23 @@ export default function AddTransactionScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {isFromQr ? (
+            <View className="flex-row items-center gap-x-2.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-2xl px-3.5 py-2.5 mb-2.5">
+              <View className="h-8 w-8 rounded-xl bg-white items-center justify-center">
+                <QrCode size={16} color="#059669" />
+              </View>
+              <View className="flex-1 min-w-0">
+                <Text className="text-xs font-extrabold text-[#065F46]" numberOfLines={1}>
+                  {params.qrRecipientName || params.qrBankName || t('qr.bannerTitle')}
+                </Text>
+                <Text className="text-[11px] font-medium text-[#047857]" numberOfLines={1}>
+                  {[params.qrBankName, params.qrAccountNumber].filter(Boolean).join(' • ') ||
+                    t('qr.bannerSub')}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
           {params.planName ? (
             <View className="flex-row items-center gap-x-2 bg-[#FFF0EA] border border-[#FFD6C4] rounded-2xl px-3.5 py-2.5 mb-2.5">
               <BellRing size={16} color="#FF6B35" />
@@ -514,6 +622,65 @@ export default function AddTransactionScreen() {
           <PlusCircle size={17} color="#FF6B35" />
           <Text className="text-xs font-extrabold text-[#FF6B35]">
             {t('addTx.otherWallet')}
+          </Text>
+        </Pressable>
+      </AnimatedBottomSheet>
+
+      {/* Bank App Picker Sheet after QR Transaction Save */}
+      <AnimatedBottomSheet
+        visible={showBankPickerSheet}
+        onClose={handleSkipBankAndClose}
+      >
+        <Text className="text-base font-extrabold text-text-main mb-1">
+          {t('qr.chooseBankToPayTitle')}
+        </Text>
+        <Text className="text-xs text-text-muted mb-3">
+          {t('qr.chooseBankToPaySub')}
+        </Text>
+
+        <ScrollView
+          style={{ maxHeight: 280 }}
+          showsVerticalScrollIndicator={false}
+          className="mb-3"
+        >
+          <View className="gap-y-2">
+            {qrBankChoices.map((app) => (
+              <Pressable
+                key={app.key}
+                onPress={() => handleSelectBankForQrPay(app)}
+                className="flex-row items-center justify-between rounded-2xl px-3.5 py-2.5 border bg-[#FAF5EE] border-[#EDE3D6]"
+              >
+                <View className="flex-row items-center gap-x-3 flex-1 pr-2">
+                  <View
+                    style={{ backgroundColor: app.brandColor }}
+                    className="h-9 w-9 rounded-xl items-center justify-center"
+                  >
+                    <Text className="text-[10px] font-extrabold text-white" numberOfLines={1}>
+                      {app.shortLabel}
+                    </Text>
+                  </View>
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
+                      {app.name}
+                    </Text>
+                    <Text className="text-[11px] text-text-muted" numberOfLines={1}>
+                      {app.isInstalled ? t('profile.installedBadge') : t('profile.typeBank')}
+                    </Text>
+                  </View>
+                </View>
+                <QrCode size={16} color="#FF6B35" />
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+
+        <Pressable
+          onPress={handleSkipBankAndClose}
+          className="flex-row items-center justify-center rounded-2xl py-3 bg-[#F3ECE3]"
+          accessibilityRole="button"
+        >
+          <Text className="text-xs font-extrabold text-text-main">
+            {t('qr.saveOnly')}
           </Text>
         </Pressable>
       </AnimatedBottomSheet>

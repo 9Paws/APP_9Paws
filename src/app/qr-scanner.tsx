@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useToastStore } from '@/stores/toast.store';
+import { parseVietQr } from '@/lib/vietqr';
 
 const SCAN_BOX_SIZE = 248;
 
@@ -70,9 +71,17 @@ export default function QrScannerScreen() {
     setScanned(true);
 
     const raw = result.data?.trim() ?? '';
-    const note = raw.toLowerCase().includes('vnpay')
-      ? t('qr.defaultNoteVnPay')
-      : t('qr.defaultNoteVietQr');
+    const parsed = parseVietQr(raw);
+
+    const note =
+      parsed.description ||
+      (parsed.recipientName
+        ? t('qr.transferTo', { name: parsed.recipientName })
+        : parsed.bankName
+          ? t('qr.transferViaBank', { bank: parsed.bankName })
+          : parsed.providerHint === 'vnpay'
+            ? t('qr.defaultNoteVnPay')
+            : t('qr.defaultNoteVietQr'));
 
     showToast({
       type: 'success',
@@ -81,7 +90,16 @@ export default function QrScannerScreen() {
 
     router.replace({
       pathname: '/add-transaction',
-      params: { note },
+      params: {
+        fromQr: '1',
+        qrRaw: raw,
+        qrBankBin: parsed.bankBin ?? '',
+        qrBankName: parsed.bankName ?? '',
+        qrAccountNumber: parsed.accountNumber ?? '',
+        qrRecipientName: parsed.recipientName ?? '',
+        amount: parsed.amount ? String(parsed.amount) : '',
+        note,
+      },
     });
   };
 
@@ -108,7 +126,10 @@ export default function QrScannerScreen() {
         });
         router.replace({
           pathname: '/add-transaction',
-          params: { note: t('qr.defaultNoteVietQr') },
+          params: {
+            fromQr: '1',
+            note: t('qr.defaultNoteVietQr'),
+          },
         });
       }
     } catch {
