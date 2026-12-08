@@ -597,7 +597,14 @@
     "openingWalletWithCopy": "Đã lưu & mở {{bank}} — thông tin CK đã sao chép để dán!",
     "autofillSupported": "Tự điền thông tin VietQR",
     "openAndCopyHint": "Mở ví • Tự sao chép thông tin",
-    "copiedTransferFallback": "Đã lưu giao dịch & sao chép thông tin chuyển khoản"
+    "copiedTransferFallback": "Đã lưu giao dịch & sao chép thông tin chuyển khoản",
+    "dynamicQrTitle": "Mã VietQR cho {{app}}",
+    "dynamicQrSubtitle": "Đã nhúng sẵn số tiền & nội dung chuyển khoản",
+    "dynamicQrGuide": "1. Lưu / Chia sẻ ảnh mã QR  →  2. Mở {{app}} chọn Quét mã từ ảnh để tự điền 100%",
+    "shareOrSaveQrBtn": "Chia sẻ / Lưu ảnh mã QR",
+    "openWalletNowBtn": "Mở {{app}} ngay",
+    "qrDownloadError": "Không thể tải ảnh mã QR. Vui lòng kiểm tra mạng và thử lại.",
+    "copiedTransferInfo": "Đã sao chép thông tin chuyển khoản"
   },
   "budget": {
     "title": "Ngân sách",

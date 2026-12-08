@@ -596,7 +596,14 @@
     "openingWalletWithCopy": "Saved & opening {{bank}} — transfer details copied!",
     "autofillSupported": "VietQR autofill supported",
     "openAndCopyHint": "Opens wallet • Auto-copies details",
-    "copiedTransferFallback": "Saved & copied transfer details to clipboard"
+    "copiedTransferFallback": "Saved & copied transfer details to clipboard",
+    "dynamicQrTitle": "VietQR Code for {{app}}",
+    "dynamicQrSubtitle": "Amount & transfer note pre-embedded",
+    "dynamicQrGuide": "1. Share / Save QR image  →  2. Open {{app}} & scan from gallery to auto-fill 100%",
+    "shareOrSaveQrBtn": "Share / Save QR Image",
+    "openWalletNowBtn": "Open {{app}} now",
+    "qrDownloadError": "Could not load QR image. Please check your connection and try again.",
+    "copiedTransferInfo": "Transfer details copied"
   },
   "budget": {
     "title": "Budgets",

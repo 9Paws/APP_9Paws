@@ -34,9 +34,11 @@ import {
   findBankingAppByKey,
   getAllBankingAppsSorted,
   getInstalledBankingApps,
+  type BankingAppCatalogEntry,
   type BankingAppInfo,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
 import { openBankingAppWithTransfer } from '@/lib/vietqr';
+import { DynamicVietQrSheet } from '@/components/wallet/DynamicVietQrSheet';
 import {
   formatAmountInputDisplay,
   formatNumberDots,
@@ -156,6 +158,11 @@ export default function AddTransactionScreen() {
     amount: number;
     description: string;
   } | null>(null);
+  const [dynamicQrState, setDynamicQrState] = useState<{
+    app: BankingAppCatalogEntry | BankingAppInfo;
+    amount: number;
+    description: string;
+  } | null>(null);
 
   const isFromQr = params.fromQr === '1';
 
@@ -251,6 +258,15 @@ export default function AddTransactionScreen() {
           : undefined;
 
       if (linkedApp) {
+        if (!linkedApp.supportsVietQrDeeplink && params.qrBankBin && params.qrAccountNumber) {
+          setDynamicQrState({
+            app: linkedApp,
+            amount: numericAmount,
+            description: finalNote,
+          });
+          return;
+        }
+
         const transferResult = await openBankingAppWithTransfer({
           senderAppKey: linkedApp.key,
           recipientBankBin: params.qrBankBin || undefined,
@@ -286,6 +302,16 @@ export default function AddTransactionScreen() {
   const handleSelectBankForQrPay = async (app: BankingAppInfo) => {
     if (!pendingQrTransfer) return;
     setShowBankPickerSheet(false);
+
+    if (!app.supportsVietQrDeeplink && params.qrBankBin && params.qrAccountNumber) {
+      setDynamicQrState({
+        app,
+        amount: pendingQrTransfer.amount,
+        description: pendingQrTransfer.description,
+      });
+      return;
+    }
+
     const transferResult = await openBankingAppWithTransfer({
       senderAppKey: app.key,
       recipientBankBin: params.qrBankBin || undefined,
@@ -719,6 +745,22 @@ export default function AddTransactionScreen() {
           </Text>
         </Pressable>
       </AnimatedBottomSheet>
+
+      {/* Dynamic VietQR Sheet for E-Wallets */}
+      <DynamicVietQrSheet
+        visible={Boolean(dynamicQrState)}
+        onClose={() => {
+          setDynamicQrState(null);
+          router.back();
+        }}
+        walletApp={dynamicQrState?.app ?? null}
+        recipientBankBin={params.qrBankBin ?? ''}
+        recipientBankName={params.qrBankName}
+        recipientAccountNumber={params.qrAccountNumber ?? ''}
+        recipientName={params.qrRecipientName}
+        amount={dynamicQrState?.amount ?? 0}
+        description={dynamicQrState?.description ?? ''}
+      />
     </View>
   );
 }

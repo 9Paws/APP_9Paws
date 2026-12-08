@@ -1,5 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import {
   findBankingAppByBin,
   findBankingAppByKey,
@@ -263,4 +265,62 @@ export async function openBankingAppWithTransfer(
     mode: 'clipboard_only',
     appName: senderEntry?.name,
   };
+}
+
+export interface DynamicVietQrImageParams {
+  bankBin: string;
+  accountNumber: string;
+  amount?: number;
+  description?: string;
+  recipientName?: string;
+  template?: 'compact2' | 'compact' | 'qr_only';
+}
+
+export function buildDynamicVietQrImageUrl(params: DynamicVietQrImageParams): string {
+  const template = params.template ?? 'compact2';
+  const base = `https://img.vietqr.io/image/${encodeURIComponent(params.bankBin)}-${encodeURIComponent(params.accountNumber)}-${template}.png`;
+  const queryParts: string[] = [];
+
+  if (params.amount && params.amount > 0) {
+    queryParts.push(`amount=${Math.round(params.amount)}`);
+  }
+  if (params.description?.trim()) {
+    queryParts.push(`addInfo=${encodeURIComponent(params.description.trim())}`);
+  }
+  if (params.recipientName?.trim()) {
+    queryParts.push(`accountName=${encodeURIComponent(params.recipientName.trim())}`);
+  }
+
+  return queryParts.length > 0 ? `${base}?${queryParts.join('&')}` : base;
+}
+
+export async function shareDynamicVietQrImage(
+  imageUrl: string,
+  dialogTitle?: string,
+): Promise<{ ok: boolean }> {
+  try {
+    if (Platform.OS === 'web') {
+      await Linking.openURL(imageUrl);
+      return { ok: true };
+    }
+
+    const destination = new File(Paths.cache, '9paws-vietqr-pay.png');
+    const downloaded = await File.downloadFileAsync(imageUrl, destination, {
+      idempotent: true,
+    });
+
+    const canShare = await Sharing.isAvailableAsync();
+    if (!canShare) {
+      return { ok: false };
+    }
+
+    await Sharing.shareAsync(downloaded.uri, {
+      mimeType: 'image/png',
+      UTI: 'public.png',
+      dialogTitle,
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
 }
