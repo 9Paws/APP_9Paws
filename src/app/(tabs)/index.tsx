@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -25,7 +25,7 @@ import {
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
-import { useFinanceStore } from '@/stores/finance.store';
+import { useFinanceStore, type TransactionItem } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import {
   formatMonthName,
@@ -33,7 +33,6 @@ import {
   formatShortMonth,
   formatVnd,
   isAtOrAfterCurrentMonth,
-  parseDateKey,
 } from '@/lib/format';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import {
@@ -58,6 +57,15 @@ export default function OverviewScreen() {
   const budgets = useFinanceStore((s) => s.budgets);
   useSettingsStore((s) => s.currentCurrency);
   const resetCounterRef = useRef(0);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) {
+        clearTimeout(refreshTimerRef.current);
+      }
+    };
+  }, []);
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
@@ -86,26 +94,32 @@ export default function OverviewScreen() {
     [categories],
   );
 
+  const txByMonth = useMemo(() => {
+    const map = new Map<string, TransactionItem[]>();
+    for (const tx of transactions) {
+      const key = tx.date.slice(0, 7);
+      const bucket = map.get(key);
+      if (bucket) bucket.push(tx);
+      else map.set(key, [tx]);
+    }
+    return map;
+  }, [transactions]);
+
   const monthTransactions = useMemo(() => {
-    return transactions.filter((tx) => {
-      const d = parseDateKey(tx.date);
-      return d.getFullYear() === selectedYear && d.getMonth() === selectedMonth;
-    });
-  }, [transactions, selectedYear, selectedMonth]);
+    const key = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+    return txByMonth.get(key) ?? [];
+  }, [txByMonth, selectedYear, selectedMonth]);
 
   const prevMonthExpense = useMemo(() => {
     const prev = new Date(selectedYear, selectedMonth - 1, 1);
-    return transactions
-      .filter((tx) => {
-        const d = parseDateKey(tx.date);
-        return (
-          tx.type === 'expense' &&
-          d.getFullYear() === prev.getFullYear() &&
-          d.getMonth() === prev.getMonth()
-        );
-      })
-      .reduce((sum, tx) => sum + tx.amount, 0);
-  }, [transactions, selectedYear, selectedMonth]);
+    const key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    const bucket = txByMonth.get(key) ?? [];
+    let sum = 0;
+    for (const tx of bucket) {
+      if (tx.type === 'expense') sum += tx.amount;
+    }
+    return sum;
+  }, [txByMonth, selectedYear, selectedMonth]);
 
   const { totalExpense, totalIncome, categoryBreakdown } = useMemo(() => {
     let exp = 0;
@@ -165,14 +179,13 @@ export default function OverviewScreen() {
       const target = new Date(selectedYear, selectedMonth - offset, 1);
       const y = target.getFullYear();
       const m = target.getMonth();
+      const key = `${y}-${String(m + 1).padStart(2, '0')}`;
+      const bucket = txByMonth.get(key) ?? [];
       let expense = 0;
       let income = 0;
-      for (const tx of transactions) {
-        const d = parseDateKey(tx.date);
-        if (d.getFullYear() === y && d.getMonth() === m) {
-          if (tx.type === 'expense') expense += tx.amount;
-          else income += tx.amount;
-        }
+      for (const tx of bucket) {
+        if (tx.type === 'expense') expense += tx.amount;
+        else income += tx.amount;
       }
       points.push({
         label: formatShortMonth(m, i18n.language),
@@ -182,7 +195,7 @@ export default function OverviewScreen() {
       });
     }
     return points;
-  }, [transactions, selectedYear, selectedMonth, i18n.language]);
+  }, [txByMonth, selectedYear, selectedMonth, i18n.language]);
 
   const expenseDeltaPercent = useMemo(() => {
     if (prevMonthExpense <= 0) return totalExpense > 0 ? 100 : 0;
@@ -202,7 +215,13 @@ export default function OverviewScreen() {
 
   const onRefresh = React.useCallback(() => {
     setIsRefreshing(true);
-    setTimeout(() => setIsRefreshing(false), 450);
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current);
+    }
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null;
+      setIsRefreshing(false);
+    }, 450);
   }, []);
 
   const handleOpenDefaultProfile = () => {

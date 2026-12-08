@@ -12,6 +12,7 @@ declare module 'axios' {
         _globalLoadingTracked?: boolean;
         /** Skip auth handling for guest requests */
         skipAuth?: boolean;
+        _transientRetried?: boolean;
     }
 }
 
@@ -75,6 +76,20 @@ api.interceptors.response.use(
             console.warn(
                 `[API Network Error] Unable to reach the API server: ${error.message}`
             );
+        }
+
+        // Safe 1-time retry for idempotent GET requests on transient network/5xx errors
+        const method = originalRequest?.method?.toUpperCase();
+        const status = error.response?.status;
+        const isTransient =
+            !error.response || status === 502 || status === 503 || status === 504;
+        if (
+            method === 'GET' &&
+            isTransient &&
+            !originalRequest?._transientRetried
+        ) {
+            originalRequest._transientRetried = true;
+            return api(originalRequest);
         }
 
         // Chỉ kích hoạt khi bị 401 và không phải là request refresh hay login

@@ -9,12 +9,14 @@ interface TransactionRowProps {
   item: TransactionItem;
   category?: CategoryItem;
   onPress?: () => void;
+  onPressItem?: (id: string) => void;
 }
 
 export const TransactionRow = React.memo(function TransactionRow({
   item,
   category,
   onPress,
+  onPressItem,
 }: TransactionRowProps) {
   const { t } = useTranslation();
   const isIncome = item.type === 'income';
@@ -48,9 +50,11 @@ export const TransactionRow = React.memo(function TransactionRow({
     </>
   );
 
-  if (onPress) {
+  const handlePress = onPress ?? (onPressItem ? () => onPressItem(item.id) : undefined);
+
+  if (handlePress) {
     return (
-      <Pressable onPress={onPress} style={styles.row} accessibilityRole="button">
+      <Pressable onPress={handlePress} style={styles.row} accessibilityRole="button">
         {body}
       </Pressable>
     );

@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
+  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -18,7 +19,7 @@ import {
   Sparkles,
 } from 'lucide-react-native';
 
-import { useFinanceStore } from '@/stores/finance.store';
+import { useFinanceStore, type TransactionItem } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import {
   formatCompactVnd,
@@ -79,7 +80,15 @@ export default function HistoryScreen() {
   const [showFullMonth, setShowFullMonth] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const tapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    return () => {
+      if (tapTimeoutRef.current) clearTimeout(tapTimeoutRef.current);
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
 
   const holidayTheme = useMemo(
     () => getMonthHolidayTheme(viewMonth, i18n.language),
@@ -173,25 +182,44 @@ export default function HistoryScreen() {
     }, DOUBLE_TAP_WINDOW_MS);
   };
 
-  const onRefresh = React.useCallback(() => {
+  const onRefresh = useCallback(() => {
     setIsRefreshing(true);
-    setTimeout(() => setIsRefreshing(false), 450);
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current);
+    }
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null;
+      setIsRefreshing(false);
+    }, 450);
   }, []);
 
-  return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={onRefresh}
-            tintColor="#FF6B35"
-            colors={['#FF6B35']}
-          />
-        }
-      >
+  const handlePressTx = useCallback(
+    (id: string) => {
+      router.push({
+        pathname: '/edit-transaction',
+        params: { id },
+      });
+    },
+    [router],
+  );
+
+  const renderTxItem = useCallback(
+    ({ item }: { item: TransactionItem }) => (
+      <TransactionRow
+        item={item}
+        category={categoryMap.get(item.categoryId)}
+        onPressItem={handlePressTx}
+      />
+    ),
+    [categoryMap, handlePressTx],
+  );
+
+  const txKeyExtractor = useCallback((item: TransactionItem) => item.id, []);
+
+  const renderTxSeparator = useCallback(() => <View style={styles.txSeparator} />, []);
+
+  const listHeader = (
+    <>
         {/* Top Month Navigation Pill */}
         <View style={styles.monthBar}>
           <Pressable
@@ -412,9 +440,18 @@ export default function HistoryScreen() {
             </Text>
           </Pressable>
         </View>
+    </>
+  );
 
-        {/* Transactions List or Empty State */}
-        {displayedTransactions.length === 0 ? (
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <FlatList
+        data={displayedTransactions}
+        keyExtractor={txKeyExtractor}
+        renderItem={renderTxItem}
+        ItemSeparatorComponent={renderTxSeparator}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>{t('history.emptyTransactions')}</Text>
             <Pressable
@@ -431,24 +468,22 @@ export default function HistoryScreen() {
               <Text style={styles.emptyCtaText}>{t('history.addForThisDay')}</Text>
             </Pressable>
           </View>
-        ) : (
-          <View style={styles.txList}>
-            {displayedTransactions.map((tx) => (
-              <TransactionRow
-                key={tx.id}
-                item={tx}
-                category={categoryMap.get(tx.categoryId)}
-                onPress={() =>
-                  router.push({
-                    pathname: '/edit-transaction',
-                    params: { id: tx.id },
-                  })
-                }
-              />
-            ))}
-          </View>
-        )}
-      </ScrollView>
+        }
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={onRefresh}
+            tintColor="#FF6B35"
+            colors={['#FF6B35']}
+          />
+        }
+      />
     </View>
   );
 }
@@ -457,6 +492,9 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: '#FDF8F2',
+  },
+  txSeparator: {
+    height: 10,
   },
   scrollContent: {
     paddingHorizontal: 16,
