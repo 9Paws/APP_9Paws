@@ -66,7 +66,8 @@ const isImageUri = (uri?: string | null) => {
 export default function EditProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, updateUser } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+  const updateUser = useAuthStore((s) => s.updateUser);
   const showToast = useToastStore((state) => state.showToast);
 
   // Profile fields state

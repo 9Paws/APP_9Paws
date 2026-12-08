@@ -6,6 +6,7 @@ import { Stack, useRouter } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Platform, View } from 'react-native';
+import { enableScreens } from 'react-native-screens';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SplashScreen from 'expo-splash-screen';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { Toast } from '@/components/ui/Toast';
+import { AppErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { AnimatedSplashScreen } from '@/components/ui/AnimatedSplashScreen';
 import { api } from '@/lib/api';
 import { STORAGE_KEYS } from '@/lib/constants';
@@ -34,13 +36,19 @@ import {
 } from '@/services/notification.service';
 import { googleAuthService } from '@/services/google-auth.service';
 
+enableScreens(true);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setupNotificationHandler();
+
+const MIN_SPLASH_MS = 450;
 
 export default function RootLayout() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { isAuthenticated, isGuestMode, isLoading, initializeAuth } = useAuthStore();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isGuestMode = useAuthStore((s) => s.isGuestMode);
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const initializeAuth = useAuthStore((s) => s.initializeAuth);
   const [isI18nReady, setIsI18nReady] = useState(false);
   const [isBiometricVerified, setIsBiometricVerified] = useState(false);
   const [minSplashTimePassed, setMinSplashTimePassed] = useState(false);
@@ -60,10 +68,10 @@ export default function RootLayout() {
     // Hide static native splash as soon as our React tree mounts
     SplashScreen.hideAsync().catch(() => {});
 
-    // Giữ splash animation tối thiểu 1.4s để hiệu ứng xuất hiện mượt mà
+    // Giữ splash animation tối thiểu 450ms để hiệu ứng xuất hiện mượt mà
     const timer = setTimeout(() => {
       setMinSplashTimePassed(true);
-    }, 1400);
+    }, MIN_SPLASH_MS);
 
     return () => clearTimeout(timer);
   }, []);
@@ -72,27 +80,37 @@ export default function RootLayout() {
     // Khởi tạo cấu hình Google Sign-In SDK
     googleAuthService.configure();
 
-    // Pre-warm kết nối backend ngầm ngay khi app vừa mở
-    api.get('/', { timeout: 4000, skipGlobalLoading: true }).catch(() => {});
+    let deferredTimer: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
+      deferredTimer = setTimeout(() => {
+        // Pre-warm kết nối backend ngầm sau khi UI đã render khung hình đầu tiên
+        api.get('/', { timeout: 4000, skipGlobalLoading: true }).catch(() => {});
 
-    // Yêu cầu quyền thông báo đẩy lần đầu mở app
-    const requestInitialPushPermission = async () => {
-      if (Platform.OS === 'web') return;
-      try {
-        const requested = await getItem(STORAGE_KEYS.PUSH_PERMISSION_REQUESTED);
-        if (!requested) {
-          await setItem(STORAGE_KEYS.PUSH_PERMISSION_REQUESTED, 'true');
-          const granted = await requestPushPermissions();
-          await setItem(
-            STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED,
-            granted ? 'true' : 'false'
-          );
-        }
-      } catch {
-        // Ignored in unsupported platforms
-      }
+        // Yêu cầu quyền thông báo đẩy lần đầu mở app
+        const requestInitialPushPermission = async () => {
+          if (Platform.OS === 'web') return;
+          try {
+            const requested = await getItem(STORAGE_KEYS.PUSH_PERMISSION_REQUESTED);
+            if (!requested) {
+              await setItem(STORAGE_KEYS.PUSH_PERMISSION_REQUESTED, 'true');
+              const granted = await requestPushPermissions();
+              await setItem(
+                STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED,
+                granted ? 'true' : 'false'
+              );
+            }
+          } catch {
+            // Ignored in unsupported platforms
+          }
+        };
+        requestInitialPushPermission();
+      }, 0);
+    });
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (deferredTimer) clearTimeout(deferredTimer);
     };
-    requestInitialPushPermission();
   }, []);
 
   useEffect(() => {
@@ -119,6 +137,7 @@ export default function RootLayout() {
   }, [router]);
 
   useEffect(() => {
+    let cancelled = false;
     if (prevIsAuthenticatedRef.current && !isAuthenticated) {
       hasHandledInitialAuthRef.current = false;
     }
@@ -128,14 +147,17 @@ export default function RootLayout() {
       if (isAuthenticated) {
         // Kiểm tra xem người dùng có bật khóa sinh trắc học không
         getItem(STORAGE_KEYS.BIOMETRIC_ENABLED).then(async (enabled) => {
+          if (cancelled) return;
           if (enabled === 'true' && !isBiometricVerified) {
             const hasHardware = await LocalAuthentication.hasHardwareAsync();
             const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+            if (cancelled) return;
             if (hasHardware && isEnrolled) {
               const res = await LocalAuthentication.authenticateAsync({
                 promptMessage: t('common.biometricPrompt'),
                 fallbackLabel: t('common.biometricFallback'),
               });
+              if (cancelled) return;
               if (res.success) {
                 setIsBiometricVerified(true);
                 hasHandledInitialAuthRef.current = true;
@@ -155,6 +177,9 @@ export default function RootLayout() {
         router.replace('/(auth)/login' as any);
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, [isLoading, fontsLoaded, isI18nReady, isAuthenticated, isGuestMode, isBiometricVerified, router, t]);
 
   const isAppReady = fontsLoaded && isI18nReady && !isLoading && minSplashTimePassed;
@@ -170,7 +195,15 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false, animation: 'fade', animationDuration: 220 }}>
+        <AppErrorBoundary>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'fade',
+              animationDuration: 220,
+              freezeOnBlur: true,
+            }}
+          >
           <Stack.Screen
             name="add-transaction"
             options={{
@@ -266,7 +299,8 @@ export default function RootLayout() {
               gestureEnabled: true,
             }}
           />
-        </Stack>
+          </Stack>
+        </AppErrorBoundary>
         <Toast />
         {!isSplashFinished && (
           <AnimatedSplashScreen

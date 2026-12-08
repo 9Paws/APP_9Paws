@@ -31,7 +31,7 @@ export default function OtpScreen() {
   const email = params.email || 'mai.nguyen@example.com';
   const redirect = params.redirect;
 
-  const { setAuth } = useAuthStore();
+  const setAuth = useAuthStore((s) => s.setAuth);
   const showToast = useToastStore((state) => state.showToast);
   const [otp, setOtp] = useState('');
   const [isLoading, setIsLoading] = useState(false);

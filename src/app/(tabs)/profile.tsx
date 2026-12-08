@@ -275,7 +275,10 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { t, i18n: i18nInstance } = useTranslation();
   const isVietnamese = i18nInstance.language.startsWith('vi');
-  const { user, logout, updateUser, isAuthenticated } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const updateUser = useAuthStore((s) => s.updateUser);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const showToast = useToastStore((state) => state.showToast);
 
   const [isProfileLoading, setIsProfileLoading] = useState(isAuthenticated);
