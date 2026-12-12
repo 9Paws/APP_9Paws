@@ -55,6 +55,35 @@ export function parseVietQr(raw: string): ParsedQrPayment {
     return { raw: trimmed, isVietQr: false, providerHint: 'unknown' };
   }
 
+  // MoMo personal QR format: 2|99|<phone>|<name>||0|0|<amount>|<note>|transfer_myqr
+  if (trimmed.startsWith('2|99|')) {
+    const parts = trimmed.split('|');
+    if (parts.length >= 4) {
+      const momoAccount = parts[2]?.trim() || undefined;
+      const momoName = parts[3]?.trim() || undefined;
+      const momoAmountRaw = parts[7]?.trim();
+      const momoAmountParsed = momoAmountRaw
+        ? Math.round(Number.parseFloat(momoAmountRaw.replace(/[^0-9.]/g, '')))
+        : undefined;
+      const momoAmount =
+        momoAmountParsed && Number.isFinite(momoAmountParsed) && momoAmountParsed > 0
+          ? momoAmountParsed
+          : undefined;
+      const momoNote = parts[8]?.trim() || undefined;
+      return {
+        raw: trimmed,
+        isVietQr: false,
+        bankKey: 'momo',
+        bankName: 'MoMo',
+        accountNumber: momoAccount,
+        amount: momoAmount,
+        recipientName: momoName,
+        description: momoNote,
+        providerHint: 'momo',
+      };
+    }
+  }
+
   const root = parseTlvMap(trimmed);
   const tag38 = root.get('38') ?? root.get('26');
 
@@ -90,7 +119,13 @@ export function parseVietQr(raw: string): ParsedQrPayment {
       ? parsedAmount
       : undefined;
 
-  const recipientName = root.get('59')?.trim() || undefined;
+  let recipientName = root.get('59')?.trim() || undefined;
+  if (!recipientName) {
+    const tag64 = root.get('64');
+    if (tag64) {
+      recipientName = parseTlvMap(tag64).get('01')?.trim() || undefined;
+    }
+  }
 
   let description: string | undefined;
   const tag62 = root.get('62');
@@ -323,4 +358,45 @@ export async function shareDynamicVietQrImage(
   } catch {
     return { ok: false };
   }
+}
+
+export function normalizeTransferText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^a-zA-Z0-9\s/{}_-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
+}
+
+export function getDefaultTransferNoteTemplate(language: string): string {
+  return language.startsWith('vi')
+    ? '{tên} trả tiền {hóa đơn} {ngày}'
+    : '{name} pays for {bill} {date}';
+}
+
+export function resolveBillTransferNote(params: {
+  template?: string;
+  billTitle: string;
+  dateKey: string;
+  memberName?: string;
+  language?: string;
+}): string {
+  const cleanBill = normalizeTransferText(params.billTitle) || 'CHIA BILL';
+  const cleanMember = normalizeTransferText(params.memberName || '');
+  const [, m, d] = params.dateKey.split('-');
+  const shortDate = d && m ? `${d}/${m}` : '';
+
+  const raw =
+    params.template?.trim() ||
+    getDefaultTransferNoteTemplate(params.language || 'vi');
+  const replaced = raw
+    .replace(/\{tên\}|\{ten\}|\{name\}/gi, cleanMember)
+    .replace(/\{hoá đơn\}|\{hóa đơn\}|\{hoa don\}|\{hoa_don\}|\{bill\}/gi, cleanBill)
+    .replace(/\{ngày\}|\{ngay\}|\{date\}/gi, shortDate);
+
+  return normalizeTransferText(replaced).slice(0, 50) || 'CHIA BILL';
 }

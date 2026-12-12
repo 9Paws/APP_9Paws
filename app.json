@@ -48,7 +48,15 @@
       ],
       "./plugins/withBankingAppsDetector.js",
       "./plugins/withAndroidOptimizations.js",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Cho phép 9Paws truy cập thư viện ảnh để lưu mã QR thanh toán.",
+          "savePhotosPermission": "Cho phép 9Paws lưu ảnh mã QR vào bộ sưu tập của bạn.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
