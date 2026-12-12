@@ -9,16 +9,34 @@ import type {
     UserSettingsDto,
 } from '@/types';
 
+let inFlightProfileRequest: Promise<SingleResponse<UserProfileResponse>> | null = null;
+
 export const userService = {
-    // 1. Lấy thông tin cá nhân và cài đặt người dùng
+    // 1. Lấy thông tin cá nhân và cài đặt người dùng (deduplicate concurrent calls)
     getProfile: async () => {
-        const response = await api.get<SingleResponse<UserProfileResponse>>('/users/me');
-        return response.data;
+        if (!inFlightProfileRequest) {
+            inFlightProfileRequest = api
+                .get<SingleResponse<UserProfileResponse>>('/users/me')
+                .then((response) => response.data)
+                .finally(() => {
+                    inFlightProfileRequest = null;
+                });
+        }
+        return inFlightProfileRequest;
     },
 
     // 2. Cập nhật thông tin profile (họ tên, số điện thoại)
     updateProfile: async (payload: UpdateProfileRequest) => {
-        const response = await api.put<SingleResponse<UserProfileResponse>>('/users/me', payload);
+        const sanitizedPayload: UpdateProfileRequest = {
+            fullName: payload.fullName.trim(),
+            ...(payload.phoneNumber?.trim()
+                ? { phoneNumber: payload.phoneNumber.trim() }
+                : { phoneNumber: null }),
+        };
+        const response = await api.put<SingleResponse<UserProfileResponse>>(
+            '/users/me',
+            sanitizedPayload
+        );
         return response.data;
     },
 
@@ -31,11 +49,12 @@ export const userService = {
         return response.data;
     },
 
-    // 4. Cập nhật cài đặt người dùng (biometric, reminder, currency, language)
+    // 4. Cập nhật cài đặt người dùng (biometric, reminder, currency — ngôn ngữ lưu local)
     updateSettings: async (payload: UpdateSettingsRequest) => {
+        const { language: _ignoredLang, ...serverPayload } = payload;
         const response = await api.patch<SingleResponse<UserSettingsDto>>(
             '/users/me/settings',
-            payload
+            serverPayload
         );
         return response.data;
     },
