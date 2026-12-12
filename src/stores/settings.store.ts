@@ -24,6 +24,7 @@ export interface WalletItem {
   isDefault?: boolean;
   linkedAppPackage?: string;
   accountNumber?: string;
+  accountHolder?: string;
 }
 
 function syncSettingsToBackend(payload: UpdateSettingsRequest): void {
@@ -55,6 +56,7 @@ interface SettingsState {
   autoBackupEnabled: boolean;
   autoBackupFrequency: AutoBackupFrequency;
   wallets: WalletItem[];
+  justCreatedWallet: boolean;
 
   loadSettings: () => Promise<void>;
   setFaceIdEnabled: (enabled: boolean) => Promise<void>;
@@ -69,6 +71,7 @@ interface SettingsState {
   reorderWallets: (fromIndex: number, toIndex: number) => Promise<void>;
   adjustWalletBalance: (walletName: string, delta: number) => Promise<void>;
   restoreWallets: (wallets: WalletItem[], currency?: string) => Promise<void>;
+  clearJustCreatedWallet: () => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -80,6 +83,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   autoBackupEnabled: false,
   autoBackupFrequency: 'daily',
   wallets: [],
+  justCreatedWallet: false,
 
   loadSettings: async () => {
     try {
@@ -239,7 +243,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       ? get().wallets.map((item) => ({ ...item, isDefault: false }))
       : get().wallets;
     const nextWallets = normalizeWalletOrder([...existing, wallet]);
-    set({ wallets: nextWallets });
+    set({ wallets: nextWallets, justCreatedWallet: true });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
   },
 
@@ -315,4 +319,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       await setItem(STORAGE_KEYS.CURRENCY, currency);
     }
   },
+
+  clearJustCreatedWallet: () => set({ justCreatedWallet: false }),
 }));
