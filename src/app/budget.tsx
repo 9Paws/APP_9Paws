@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   Modal,
   Pressable,
   ScrollView,
@@ -420,8 +421,14 @@ export default function BudgetScreen() {
         animationType="fade"
         onRequestClose={() => setModalVisible(false)}
       >
-        <Pressable onPress={() => setModalVisible(false)} style={styles.modalBackdrop}>
-          <Pressable onPress={() => {}} style={styles.modalCard}>
+        <Pressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setModalVisible(false);
+          }}
+          style={styles.modalBackdrop}
+        >
+          <Pressable onPress={Keyboard.dismiss} style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
                 {editingId ? t('budget.editTitle') : t('budget.createTitle')}

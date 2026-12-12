@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -213,6 +215,7 @@ export default function ForgotPasswordScreen() {
           keyboardShouldPersistTaps="handled"
           className="px-6 py-4"
         >
+          <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
           {/* Back button */}
           <TouchableOpacity
             activeOpacity={0.7}
@@ -408,6 +411,7 @@ export default function ForgotPasswordScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

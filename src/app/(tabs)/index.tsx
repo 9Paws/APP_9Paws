@@ -27,6 +27,7 @@ import {
 import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore, type TransactionItem } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
+import { useResponsive } from '@/hooks/useResponsive';
 import {
   formatMonthName,
   formatMonthYear,
@@ -51,6 +52,7 @@ export default function OverviewScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { horizontalPadding, floatingFabClearance } = useResponsive();
   const user = useAuthStore((s) => s.user);
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
@@ -236,7 +238,13 @@ export default function OverviewScreen() {
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingHorizontal: horizontalPadding,
+            paddingBottom: Math.max(insets.bottom, 12) + floatingFabClearance,
+          },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -342,18 +350,44 @@ export default function OverviewScreen() {
               <Text style={styles.expenseAmount} numberOfLines={1} adjustsFontSizeToFit>
                 {formatVnd(totalExpense)}
               </Text>
-              <View style={styles.deltaRow}>
-                <View style={styles.deltaBadge}>
-                  <Text style={styles.deltaBadgeText}>
-                    {expenseDeltaPercent >= 0
-                      ? `+${expenseDeltaPercent}%`
-                      : `${expenseDeltaPercent}%`}
+              {totalExpense === 0 && prevMonthExpense === 0 ? (
+                <Text style={styles.incomeSubText} numberOfLines={1}>
+                  {t('overview.tapToAddExpense', {
+                    defaultValue: i18n.language.startsWith('vi')
+                      ? 'Chạm để ghi chi tiêu'
+                      : 'Tap to record expense',
+                  })}
+                </Text>
+              ) : (
+                <View style={styles.deltaRow}>
+                  <View
+                    style={[
+                      styles.deltaBadge,
+                      {
+                        backgroundColor:
+                          expenseDeltaPercent > 0
+                            ? '#FF6B35'
+                            : expenseDeltaPercent < 0
+                              ? '#10B981'
+                              : '#9CA3AF',
+                      },
+                    ]}
+                  >
+                    <Text style={styles.deltaBadgeText}>
+                      {expenseDeltaPercent > 0
+                        ? `+${expenseDeltaPercent}%`
+                        : `${expenseDeltaPercent}%`}
+                    </Text>
+                  </View>
+                  <Text style={styles.deltaSubText} numberOfLines={1}>
+                    {t('overview.vsLastMonth', {
+                      defaultValue: i18n.language.startsWith('vi')
+                        ? 'so với tháng trước'
+                        : 'vs last month',
+                    })}
                   </Text>
                 </View>
-                <Text style={styles.deltaSubText} numberOfLines={1}>
-                  {t('overview.vsLastMonth')}
-                </Text>
-              </View>
+              )}
             </Pressable>
 
             <Pressable

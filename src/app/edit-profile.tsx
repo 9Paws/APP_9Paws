@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -353,8 +355,10 @@ export default function EditProfileScreen() {
       >
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 60 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 }}
         >
+          <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
           {/* Avatar Section */}
           <View className="items-center py-6">
             <View className="relative">
@@ -697,6 +701,7 @@ export default function EditProfileScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
 

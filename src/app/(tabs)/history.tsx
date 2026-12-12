@@ -16,11 +16,12 @@ import {
   ChevronLeft,
   ChevronRight,
   PlusCircle,
-  Sparkles,
 } from 'lucide-react-native';
 
 import { useFinanceStore, type TransactionItem } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
+import { useToastStore } from '@/stores/toast.store';
+import { useResponsive } from '@/hooks/useResponsive';
 import {
   formatCompactVnd,
   formatDisplayDate,
@@ -31,10 +32,6 @@ import {
   toDateKey,
 } from '@/lib/format';
 import { TransactionRow } from '@/components/history/TransactionRow';
-import {
-  getMonthHolidayTheme,
-  MonthHolidayBackdrop,
-} from '@/components/history/MonthHolidayBackdrop';
 
 const DOUBLE_TAP_WINDOW_MS = 350;
 
@@ -66,10 +63,12 @@ export default function HistoryScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { horizontalPadding, floatingFabClearance } = useResponsive();
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
   const wallets = useSettingsStore((s) => s.wallets);
   useSettingsStore((s) => s.currentCurrency);
+  const showToast = useToastStore((s) => s.showToast);
 
   const today = new Date();
   const todayKey = toDateKey(today);
@@ -90,10 +89,6 @@ export default function HistoryScreen() {
     };
   }, []);
 
-  const holidayTheme = useMemo(
-    () => getMonthHolidayTheme(viewMonth, i18n.language),
-    [viewMonth, i18n.language],
-  );
   const cells = useMemo(() => buildCalendarCells(viewYear, viewMonth), [viewYear, viewMonth]);
   const categoryMap = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -168,6 +163,10 @@ export default function HistoryScreen() {
 
     if (isDoubleTap) {
       lastTapKeyRef.current = '';
+      if (cell.dateKey > todayKey) {
+        showToast({ type: 'error', message: t('addTx.futureDateError') });
+        return;
+      }
       router.push({
         pathname: '/add-transaction',
         params: { date: cell.dateKey },
@@ -254,28 +253,8 @@ export default function HistoryScreen() {
           </Pressable>
         </View>
 
-        {/* Monthly Calendar Grid Card with Vietnamese Holiday Backdrop */}
+        {/* Monthly Calendar Grid Card */}
         <View style={styles.calendarCard}>
-          <MonthHolidayBackdrop monthIndex={viewMonth} />
-
-          {/* Holiday Theme Ribbon */}
-          <View style={styles.holidayRow}>
-            <View
-              style={[
-                styles.holidayBadge,
-                {
-                  backgroundColor: holidayTheme.badgeBg,
-                  borderColor: holidayTheme.badgeBorder,
-                },
-              ]}
-            >
-              <Sparkles size={12} color={holidayTheme.accentColor} />
-              <Text style={[styles.holidayText, { color: holidayTheme.accentColor }]}>
-                {holidayTheme.name}
-              </Text>
-            </View>
-          </View>
-
           {/* Weekday Headers */}
           <View style={styles.weekHeaderRow}>
             {(Array.isArray(weekdays) ? weekdays : ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN']).map(
@@ -300,8 +279,6 @@ export default function HistoryScreen() {
               const totals = dailyTotals.get(cell.dateKey);
               const isSelected = cell.dateKey === selectedDateKey;
               const isToday = cell.dateKey === todayKey;
-              const isHoliday =
-                cell.inCurrentMonth && holidayTheme.holidayDays.includes(cell.dayNumber);
 
               return (
                 <Pressable
@@ -326,22 +303,11 @@ export default function HistoryScreen() {
                           ? styles.dayNumMuted
                           : isSelected
                             ? styles.dayNumSelected
-                            : isHoliday
-                              ? styles.dayNumHoliday
-                              : styles.dayNumNormal,
+                            : styles.dayNumNormal,
                       ]}
                     >
                       {cell.dayNumber}
                     </Text>
-
-                    {isHoliday ? (
-                      <View
-                        style={[
-                          styles.holidayDot,
-                          { backgroundColor: holidayTheme.accentColor },
-                        ]}
-                      />
-                    ) : null}
                   </View>
 
                   <View style={styles.dayAmountsCol}>
@@ -454,23 +420,31 @@ export default function HistoryScreen() {
         ListEmptyComponent={
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>{t('history.emptyTransactions')}</Text>
-            <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: '/add-transaction',
-                  params: { date: selectedDateKey },
-                })
-              }
-              style={styles.emptyCtaBtn}
-              accessibilityRole="button"
-            >
-              <PlusCircle size={16} color="#FF6B35" />
-              <Text style={styles.emptyCtaText}>{t('history.addForThisDay')}</Text>
-            </Pressable>
+            {selectedDateKey <= todayKey && (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: '/add-transaction',
+                    params: { date: selectedDateKey },
+                  })
+                }
+                style={styles.emptyCtaBtn}
+                accessibilityRole="button"
+              >
+                <PlusCircle size={16} color="#FF6B35" />
+                <Text style={styles.emptyCtaText}>{t('history.addForThisDay')}</Text>
+              </Pressable>
+            )}
           </View>
         }
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingHorizontal: horizontalPadding,
+            paddingBottom: Math.max(insets.bottom, 12) + floatingFabClearance,
+          },
+        ]}
         initialNumToRender={12}
         maxToRenderPerBatch={10}
         windowSize={5}
@@ -546,25 +520,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     overflow: 'hidden',
   },
-  holidayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  holidayBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderWidth: 1,
-  },
-  holidayText: {
-    fontSize: 11,
-    fontFamily: 'BeVietnamPro_700Bold',
-  },
   weekHeaderRow: {
     flexDirection: 'row',
     marginBottom: 8,
@@ -628,16 +583,8 @@ const styles = StyleSheet.create({
   dayNumSelected: {
     color: '#FF6B35',
   },
-  dayNumHoliday: {
-    color: '#DC2626',
-  },
   dayNumNormal: {
     color: '#1F2937',
-  },
-  holidayDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   dayAmountsCol: {
     width: '100%',

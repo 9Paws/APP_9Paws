@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
-import { formatDisplayDate, formatVnd } from '@/lib/format';
+import { formatDisplayDate, formatDisplayTime, formatVnd } from '@/lib/format';
 import type { CategoryItem, TransactionItem } from '@/stores/finance.store';
 
 interface TransactionRowProps {
@@ -18,7 +18,7 @@ export const TransactionRow = React.memo(function TransactionRow({
   onPress,
   onPressItem,
 }: TransactionRowProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isIncome = item.type === 'income';
   const title =
     item.note.trim() ||
@@ -38,7 +38,7 @@ export const TransactionRow = React.memo(function TransactionRow({
             {title}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            {item.walletName} • {formatDisplayDate(item.date)} {item.time}
+            {item.walletName} • {formatDisplayDate(item.date)} {formatDisplayTime(item.time, i18n.language)}
           </Text>
         </View>
       </View>

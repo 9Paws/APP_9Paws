@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -137,13 +138,14 @@ export default function AddTransactionScreen() {
 
   const initialType: TransactionKind = params.type === 'income' ? 'income' : 'expense';
   const initialDigits = params.amount ? params.amount.replace(/[^0-9]/g, '') : '';
-  const initialDateKey =
-    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-      ? params.date
-      : toDateKey(new Date());
+  const todayKey = toDateKey(new Date());
+  const rawParamDate =
+    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : todayKey;
+  const initialDateKey = rawParamDate > todayKey ? todayKey : rawParamDate;
 
   const [txType, setTxType] = useState<TransactionKind>(initialType);
   const [amountDigits, setAmountDigits] = useState<string>(initialDigits);
+  const [showKeypad, setShowKeypad] = useState(false);
   const [note, setNote] = useState<string>(params.note ?? '');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(initialDateKey);
   const [selectedTime, setSelectedTime] = useState<string>(() => formatShortTime(new Date()));
@@ -228,10 +230,24 @@ export default function AddTransactionScreen() {
     setAmountDigits('');
   };
 
+  const navigateAfterSave = () => {
+    const settingsState = useSettingsStore.getState();
+    if (settingsState.justCreatedWallet) {
+      settingsState.clearJustCreatedWallet();
+      router.replace('/(tabs)' as any);
+      return;
+    }
+    router.back();
+  };
+
   const handleSave = async () => {
     const numericAmount = Number.parseInt(amountDigits, 10) || 0;
     if (numericAmount <= 0) {
       showToast({ type: 'error', message: t('addTx.enterValidAmount') });
+      return;
+    }
+    if (selectedDateKey > toDateKey(new Date())) {
+      showToast({ type: 'error', message: t('addTx.futureDateError') });
       return;
     }
 
@@ -284,7 +300,7 @@ export default function AddTransactionScreen() {
                 ? t('qr.openingWalletWithCopy', { bank: transferResult.appName || linkedApp.name })
                 : t('qr.copiedTransferFallback'),
         });
-        router.back();
+        navigateAfterSave();
         return;
       }
 
@@ -296,7 +312,7 @@ export default function AddTransactionScreen() {
     }
 
     showToast({ type: 'success', message: t('addTx.savedSuccess') });
-    router.back();
+    navigateAfterSave();
   };
 
   const handleSelectBankForQrPay = async (app: BankingAppInfo) => {
@@ -329,13 +345,13 @@ export default function AddTransactionScreen() {
             ? t('qr.openingWalletWithCopy', { bank: app.name })
             : t('qr.copiedTransferFallback'),
     });
-    router.back();
+    navigateAfterSave();
   };
 
   const handleSkipBankAndClose = () => {
     setShowBankPickerSheet(false);
     showToast({ type: 'success', message: t('addTx.savedSuccess') });
-    router.back();
+    navigateAfterSave();
   };
 
   const handleOpenInScreenAddWallet = () => {
@@ -343,7 +359,7 @@ export default function AddTransactionScreen() {
     setShowAddWalletModal(true);
   };
 
-  const formattedAmount = formatNumberDots(amountDigits);
+  const formattedAmount = formatNumberDots(amountDigits, i18n.language);
 
   return (
     <View className="flex-1 bg-[#FDF8F2]" style={{ paddingTop: insets.top }}>
@@ -353,26 +369,42 @@ export default function AddTransactionScreen() {
         style={{ maxWidth: isTablet ? maxContentWidth : undefined }}
       >
         {/* Top Modal Handle + Close Button */}
-        <View className="flex-row items-center justify-between px-4 pt-2 pb-1">
-          <View className="w-11" />
-          <View className="h-1.5 w-10 rounded-full bg-[#E5DCD0]" />
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            className="h-11 w-11 rounded-full bg-white border border-[#EFE6DA] items-center justify-center shadow-sm"
-            accessibilityRole="button"
-            accessibilityLabel={t('dateTime.cancel')}
-          >
-            <X size={20} color="#4B5563" />
-          </Pressable>
-        </View>
+        <Pressable
+          accessible={false}
+          onPress={() => {
+            Keyboard.dismiss();
+            setShowKeypad(false);
+          }}
+        >
+          <View className="flex-row items-center justify-between px-4 pt-2 pb-1">
+            <View className="w-11" />
+            <View className="h-1.5 w-10 rounded-full bg-[#E5DCD0]" />
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={8}
+              className="h-11 w-11 rounded-full bg-white border border-[#EFE6DA] items-center justify-center shadow-sm"
+              accessibilityRole="button"
+              accessibilityLabel={t('dateTime.cancel')}
+            >
+              <X size={20} color="#4B5563" />
+            </Pressable>
+          </View>
+        </Pressable>
 
         <ScrollView
           className="flex-1 px-4"
-          contentContainerStyle={{ paddingBottom: 10 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 10 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <Pressable
+            accessible={false}
+            style={{ flexGrow: 1 }}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowKeypad(false);
+            }}
+          >
           {isFromQr ? (
             <View className="flex-row items-center gap-x-2.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-2xl px-3.5 py-2.5 mb-2.5">
               <View className="h-8 w-8 rounded-xl bg-white items-center justify-center">
@@ -436,13 +468,21 @@ export default function AddTransactionScreen() {
             </Pressable>
           </View>
 
-          {/* Large Amount Display */}
-          <View
+          {/* Large Amount Display — tap to open custom numpad */}
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              Keyboard.dismiss();
+              setShowKeypad(true);
+            }}
             style={[
               styles.amountCard,
               isExpense ? styles.amountCardExpense : styles.amountCardIncome,
+              showKeypad && { borderColor: accentColor, borderWidth: 1.5 },
               { paddingVertical: isSmallDevice ? 10 : 14 },
             ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('addTx.enterValidAmount')}
           >
             <Text
               style={[
@@ -461,7 +501,7 @@ export default function AddTransactionScreen() {
                 currentCurrency,
               )}
             </Text>
-          </View>
+          </Pressable>
 
           {/* Note Input Pill */}
           <View className="flex-row items-center bg-white border border-[#EDE3D6] rounded-2xl px-3.5 py-2.5 mb-2.5 shadow-sm">
@@ -476,6 +516,7 @@ export default function AddTransactionScreen() {
               placeholderTextColor="#9CA3AF"
               value={note}
               onChangeText={setNote}
+              onFocus={() => setShowKeypad(false)}
               returnKeyType="done"
             />
           </View>
@@ -483,7 +524,11 @@ export default function AddTransactionScreen() {
           {/* Date/Time & Wallet Selector */}
           <View className="flex-row gap-2.5 mb-3.5">
             <Pressable
-              onPress={() => setShowDateModal(true)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowKeypad(false);
+                setShowDateModal(true);
+              }}
               className="flex-1 min-h-[44px] flex-row items-center justify-between bg-white border border-[#EDE3D6] rounded-2xl px-3 py-2 shadow-sm"
               accessibilityRole="button"
             >
@@ -497,7 +542,11 @@ export default function AddTransactionScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() => setShowWalletModal(true)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowKeypad(false);
+                setShowWalletModal(true);
+              }}
               className="flex-1 min-h-[44px] flex-row items-center justify-between bg-white border border-[#EDE3D6] rounded-2xl px-3 py-2 shadow-sm"
               accessibilityRole="button"
             >
@@ -557,11 +606,17 @@ export default function AddTransactionScreen() {
                 isSelected={activeCategory?.id === cat.id}
                 isExpense={isExpense}
                 isSmallDevice={isSmallDevice}
-                onSelect={setSelectedCategoryId}
+                onSelect={(id) => {
+                  setShowKeypad(false);
+                  setSelectedCategoryId(id);
+                }}
               />
             ))}
             <Pressable
-              onPress={() => router.push('/categories')}
+              onPress={() => {
+                setShowKeypad(false);
+                router.push('/categories');
+              }}
               style={[
                 styles.catCard,
                 styles.addCatTile,
@@ -577,16 +632,37 @@ export default function AddTransactionScreen() {
               </Text>
             </Pressable>
           </View>
+          </Pressable>
         </ScrollView>
 
-        <NumericKeypad
-          onDigit={handleDigit}
-          onTripleZero={handleTripleZero}
-          onClear={handleClear}
-          onBackspace={handleBackspace}
-          onSave={handleSave}
-          accentColor={accentColor}
-        />
+        {showKeypad ? (
+          <NumericKeypad
+            onDigit={handleDigit}
+            onTripleZero={handleTripleZero}
+            onClear={handleClear}
+            onBackspace={handleBackspace}
+            onSave={handleSave}
+            accentColor={accentColor}
+          />
+        ) : (
+          <View
+            className="bg-[#FDF8F2] border-t border-[#ECE1D3] px-4 pt-3"
+            style={{ paddingBottom: Math.max(insets.bottom, 14) }}
+          >
+            <Pressable
+              onPress={handleSave}
+              className="h-14 rounded-2xl flex-row items-center justify-center gap-x-2 shadow-sm active:opacity-85"
+              style={{ backgroundColor: accentColor }}
+              accessibilityRole="button"
+              accessibilityLabel={t('addTx.saveKey')}
+            >
+              <Check size={20} color="#FFFFFF" strokeWidth={3} />
+              <Text className="text-base font-extrabold tracking-wide text-white">
+                {t('addTx.saveKey')}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </KeyboardAvoidingView>
 
       {/* Date & Analog Clock Picker */}
@@ -751,7 +827,7 @@ export default function AddTransactionScreen() {
         visible={Boolean(dynamicQrState)}
         onClose={() => {
           setDynamicQrState(null);
-          router.back();
+          navigateAfterSave();
         }}
         walletApp={dynamicQrState?.app ?? null}
         recipientBankBin={params.qrBankBin ?? ''}

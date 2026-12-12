@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
@@ -84,6 +85,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
   }, [options, searchable, searchQuery]);
 
   const setOpenState = (nextOpen: boolean) => {
+    if (!nextOpen || !searchable) {
+      Keyboard.dismiss();
+    }
     setIsOpen(nextOpen);
     onOpenChange?.(nextOpen);
 

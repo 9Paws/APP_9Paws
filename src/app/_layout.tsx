@@ -26,7 +26,6 @@ import { useSettingsStore } from '@/stores/settings.store';
 import { Toast } from '@/components/ui/Toast';
 import { AppErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { AnimatedSplashScreen } from '@/components/ui/AnimatedSplashScreen';
-import { api } from '@/lib/api';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { getItem, setItem } from '@/lib/secure-storage';
 import {
@@ -83,9 +82,6 @@ export default function RootLayout() {
     let deferredTimer: ReturnType<typeof setTimeout> | null = null;
     const rafId = requestAnimationFrame(() => {
       deferredTimer = setTimeout(() => {
-        // Pre-warm kết nối backend ngầm sau khi UI đã render khung hình đầu tiên
-        api.get('/', { timeout: 4000, skipGlobalLoading: true }).catch(() => {});
-
         // Yêu cầu quyền thông báo đẩy lần đầu mở app
         const requestInitialPushPermission = async () => {
           if (Platform.OS === 'web') return;
@@ -249,6 +245,14 @@ export default function RootLayout() {
               presentation: 'modal',
               animation: 'slide_from_bottom',
               animationDuration: 280,
+            }}
+          />
+          <Stack.Screen
+            name="create-split"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 260,
+              gestureEnabled: true,
             }}
           />
           <Stack.Screen
