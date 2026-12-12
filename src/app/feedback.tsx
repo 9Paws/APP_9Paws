@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
+  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -79,8 +81,9 @@ export default function FeedbackScreen() {
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+          contentContainerStyle={{ flexGrow: 1, padding: 20, paddingBottom: 40 }}
         >
+          <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
           <View className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm">
             <Text className="mb-2.5 text-sm font-semibold text-text-main">
               {t('profile.feedbackTypeLabel')}
@@ -168,6 +171,7 @@ export default function FeedbackScreen() {
               variant="primary"
             />
           </View>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

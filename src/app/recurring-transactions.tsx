@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -417,10 +418,11 @@ export default function RecurringTransactionsScreen() {
 
             <ScrollView
               className="flex-1 px-5 pt-5"
-              contentContainerStyle={{ paddingBottom: 48 }}
+              contentContainerStyle={{ flexGrow: 1, paddingBottom: 48 }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
+              <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
               <SectionLabel text={t('recurringTransactions.nameLabel')} />
               <Input
                 label=""
@@ -549,6 +551,7 @@ export default function RecurringTransactionsScreen() {
                   thumbColor="#FFFFFF"
                 />
               </View>
+              </Pressable>
             </ScrollView>
           </SafeAreaView>
         </KeyboardAvoidingView>

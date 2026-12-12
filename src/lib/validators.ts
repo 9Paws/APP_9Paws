@@ -5,6 +5,7 @@ import i18n from '@/i18n';
 // Yêu cầu: tối thiểu 8 ký tự, gồm chữ in hoa, chữ in thường và chữ số
 export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 export const OTP_REGEX = /^\d{6}$/;
+export const PHONE_REGEX = /^(0|\+84)[35789]\d{8}$/;
 
 // Zod v4: `message` chỉ nhận chuỗi (đã deprecated), dùng `error` (error map) để hỗ trợ i18n
 const t = (key: string) => i18n.t(key);

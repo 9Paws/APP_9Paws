@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -66,7 +68,8 @@ const isImageUri = (uri?: string | null) => {
 export default function EditProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, updateUser } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+  const updateUser = useAuthStore((s) => s.updateUser);
   const showToast = useToastStore((state) => state.showToast);
 
   // Profile fields state
@@ -352,8 +355,10 @@ export default function EditProfileScreen() {
       >
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 60 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 }}
         >
+          <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
           {/* Avatar Section */}
           <View className="items-center py-6">
             <View className="relative">
@@ -696,6 +701,7 @@ export default function EditProfileScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
 

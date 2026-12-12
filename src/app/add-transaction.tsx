@@ -1,5 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,6 +22,7 @@ import {
   Pencil,
   Plus,
   PlusCircle,
+  QrCode,
   SlidersHorizontal,
   X,
 } from 'lucide-react-native';
@@ -29,6 +31,15 @@ import { useFinanceStore, type CategoryItem, type TransactionKind } from '@/stor
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { useResponsive } from '@/hooks/useResponsive';
+import {
+  findBankingAppByKey,
+  getAllBankingAppsSorted,
+  getInstalledBankingApps,
+  type BankingAppCatalogEntry,
+  type BankingAppInfo,
+} from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
+import { openBankingAppWithTransfer } from '@/lib/vietqr';
+import { DynamicVietQrSheet } from '@/components/wallet/DynamicVietQrSheet';
 import {
   formatAmountInputDisplay,
   formatNumberDots,
@@ -41,6 +52,8 @@ import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { NumericKeypad } from '@/components/add/NumericKeypad';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
+import { PaymentSourceIcon } from '@/components/wallet/PaymentSourceIcon';
+import { AddWalletModal } from '@/components/wallet/AddWalletModal';
 
 const MAX_DIGITS = 12;
 
@@ -109,6 +122,12 @@ export default function AddTransactionScreen() {
     walletName?: string;
     note?: string;
     planName?: string;
+    fromQr?: string;
+    qrRaw?: string;
+    qrBankBin?: string;
+    qrBankName?: string;
+    qrAccountNumber?: string;
+    qrRecipientName?: string;
   }>();
 
   const categories = useFinanceStore((s) => s.categories);
@@ -116,17 +135,17 @@ export default function AddTransactionScreen() {
   const storeWallets = useSettingsStore((s) => s.wallets);
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
-  const openWalletSeqRef = useRef(0);
 
   const initialType: TransactionKind = params.type === 'income' ? 'income' : 'expense';
   const initialDigits = params.amount ? params.amount.replace(/[^0-9]/g, '') : '';
-  const initialDateKey =
-    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
-      ? params.date
-      : toDateKey(new Date());
+  const todayKey = toDateKey(new Date());
+  const rawParamDate =
+    params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : todayKey;
+  const initialDateKey = rawParamDate > todayKey ? todayKey : rawParamDate;
 
   const [txType, setTxType] = useState<TransactionKind>(initialType);
   const [amountDigits, setAmountDigits] = useState<string>(initialDigits);
+  const [showKeypad, setShowKeypad] = useState(false);
   const [note, setNote] = useState<string>(params.note ?? '');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(initialDateKey);
   const [selectedTime, setSelectedTime] = useState<string>(() => formatShortTime(new Date()));
@@ -134,12 +153,36 @@ export default function AddTransactionScreen() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(params.categoryId ?? '');
   const [showDateModal, setShowDateModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [showAddWalletModal, setShowAddWalletModal] = useState(false);
+  const [showBankPickerSheet, setShowBankPickerSheet] = useState(false);
+  const [installedApps, setInstalledApps] = useState<BankingAppInfo[]>([]);
+  const [pendingQrTransfer, setPendingQrTransfer] = useState<{
+    amount: number;
+    description: string;
+  } | null>(null);
+  const [dynamicQrState, setDynamicQrState] = useState<{
+    app: BankingAppCatalogEntry | BankingAppInfo;
+    amount: number;
+    description: string;
+  } | null>(null);
+
+  const isFromQr = params.fromQr === '1';
+
+  const qrBankChoices = useMemo(
+    () => getAllBankingAppsSorted(installedApps).slice(0, 15),
+    [installedApps],
+  );
 
   const effectiveWallet =
     selectedWallet ||
     storeWallets.find((w) => w.isDefault)?.name ||
     storeWallets[0]?.name ||
     '';
+
+  const activeWalletObj = useMemo(
+    () => storeWallets.find((w) => w.name === effectiveWallet),
+    [storeWallets, effectiveWallet],
+  );
 
   const isExpense = txType === 'expense';
   const accentColor = isExpense ? '#FF6B35' : '#10B981';
@@ -187,40 +230,136 @@ export default function AddTransactionScreen() {
     setAmountDigits('');
   };
 
+  const navigateAfterSave = () => {
+    const settingsState = useSettingsStore.getState();
+    if (settingsState.justCreatedWallet) {
+      settingsState.clearJustCreatedWallet();
+      router.replace('/(tabs)' as any);
+      return;
+    }
+    router.back();
+  };
+
   const handleSave = async () => {
     const numericAmount = Number.parseInt(amountDigits, 10) || 0;
     if (numericAmount <= 0) {
       showToast({ type: 'error', message: t('addTx.enterValidAmount') });
       return;
     }
+    if (selectedDateKey > toDateKey(new Date())) {
+      showToast({ type: 'error', message: t('addTx.futureDateError') });
+      return;
+    }
+
+    const finalNote =
+      note.trim() ||
+      activeCategory?.name ||
+      (isExpense ? t('addTx.expense') : t('addTx.income'));
 
     await addTransaction({
       type: txType,
       amount: numericAmount,
       categoryId: activeCategory?.id ?? (isExpense ? 'exp-other' : 'inc-other'),
       walletName: effectiveWallet || t('addTx.unassignedWallet'),
-      note:
-        note.trim() ||
-        activeCategory?.name ||
-        (isExpense ? t('addTx.expense') : t('addTx.income')),
+      note: finalNote,
       date: selectedDateKey,
       time: selectedTime,
     });
 
+    if (isFromQr) {
+      const selectedWalletObj = storeWallets.find((w) => w.name === effectiveWallet);
+      const linkedApp =
+        selectedWalletObj && selectedWalletObj.type !== 'cash'
+          ? findBankingAppByKey(selectedWalletObj.icon || selectedWalletObj.linkedAppPackage)
+          : undefined;
+
+      if (linkedApp) {
+        if (!linkedApp.supportsVietQrDeeplink && params.qrBankBin && params.qrAccountNumber) {
+          setDynamicQrState({
+            app: linkedApp,
+            amount: numericAmount,
+            description: finalNote,
+          });
+          return;
+        }
+
+        const transferResult = await openBankingAppWithTransfer({
+          senderAppKey: linkedApp.key,
+          recipientBankBin: params.qrBankBin || undefined,
+          recipientAccountNumber: params.qrAccountNumber || undefined,
+          recipientName: params.qrRecipientName || undefined,
+          amount: numericAmount,
+          description: finalNote,
+        });
+        showToast({
+          type: transferResult.opened ? 'success' : 'info',
+          message:
+            transferResult.mode === 'vietqr_deeplink'
+              ? t('qr.openingBankApp', { bank: transferResult.appName || linkedApp.name })
+              : transferResult.mode === 'app_scheme'
+                ? t('qr.openingWalletWithCopy', { bank: transferResult.appName || linkedApp.name })
+                : t('qr.copiedTransferFallback'),
+        });
+        navigateAfterSave();
+        return;
+      }
+
+      const detected = await getInstalledBankingApps().catch(() => []);
+      setInstalledApps(detected);
+      setPendingQrTransfer({ amount: numericAmount, description: finalNote });
+      setShowBankPickerSheet(true);
+      return;
+    }
+
     showToast({ type: 'success', message: t('addTx.savedSuccess') });
-    router.back();
+    navigateAfterSave();
   };
 
-  const handleOpenMainAddWallet = () => {
-    setShowWalletModal(false);
-    openWalletSeqRef.current += 1;
-    router.navigate({
-      pathname: '/(tabs)/profile',
-      params: { openAddWallet: String(openWalletSeqRef.current) },
+  const handleSelectBankForQrPay = async (app: BankingAppInfo) => {
+    if (!pendingQrTransfer) return;
+    setShowBankPickerSheet(false);
+
+    if (!app.supportsVietQrDeeplink && params.qrBankBin && params.qrAccountNumber) {
+      setDynamicQrState({
+        app,
+        amount: pendingQrTransfer.amount,
+        description: pendingQrTransfer.description,
+      });
+      return;
+    }
+
+    const transferResult = await openBankingAppWithTransfer({
+      senderAppKey: app.key,
+      recipientBankBin: params.qrBankBin || undefined,
+      recipientAccountNumber: params.qrAccountNumber || undefined,
+      recipientName: params.qrRecipientName || undefined,
+      amount: pendingQrTransfer.amount,
+      description: pendingQrTransfer.description,
     });
+    showToast({
+      type: transferResult.opened ? 'success' : 'info',
+      message:
+        transferResult.mode === 'vietqr_deeplink'
+          ? t('qr.openingBankApp', { bank: app.name })
+          : transferResult.mode === 'app_scheme'
+            ? t('qr.openingWalletWithCopy', { bank: app.name })
+            : t('qr.copiedTransferFallback'),
+    });
+    navigateAfterSave();
   };
 
-  const formattedAmount = formatNumberDots(amountDigits);
+  const handleSkipBankAndClose = () => {
+    setShowBankPickerSheet(false);
+    showToast({ type: 'success', message: t('addTx.savedSuccess') });
+    navigateAfterSave();
+  };
+
+  const handleOpenInScreenAddWallet = () => {
+    setShowWalletModal(false);
+    setShowAddWalletModal(true);
+  };
+
+  const formattedAmount = formatNumberDots(amountDigits, i18n.language);
 
   return (
     <View className="flex-1 bg-[#FDF8F2]" style={{ paddingTop: insets.top }}>
@@ -230,26 +369,59 @@ export default function AddTransactionScreen() {
         style={{ maxWidth: isTablet ? maxContentWidth : undefined }}
       >
         {/* Top Modal Handle + Close Button */}
-        <View className="flex-row items-center justify-between px-4 pt-2 pb-1">
-          <View className="w-11" />
-          <View className="h-1.5 w-10 rounded-full bg-[#E5DCD0]" />
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            className="h-11 w-11 rounded-full bg-white border border-[#EFE6DA] items-center justify-center shadow-sm"
-            accessibilityRole="button"
-            accessibilityLabel={t('dateTime.cancel')}
-          >
-            <X size={20} color="#4B5563" />
-          </Pressable>
-        </View>
+        <Pressable
+          accessible={false}
+          onPress={() => {
+            Keyboard.dismiss();
+            setShowKeypad(false);
+          }}
+        >
+          <View className="flex-row items-center justify-between px-4 pt-2 pb-1">
+            <View className="w-11" />
+            <View className="h-1.5 w-10 rounded-full bg-[#E5DCD0]" />
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={8}
+              className="h-11 w-11 rounded-full bg-white border border-[#EFE6DA] items-center justify-center shadow-sm"
+              accessibilityRole="button"
+              accessibilityLabel={t('dateTime.cancel')}
+            >
+              <X size={20} color="#4B5563" />
+            </Pressable>
+          </View>
+        </Pressable>
 
         <ScrollView
           className="flex-1 px-4"
-          contentContainerStyle={{ paddingBottom: 10 }}
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: 10 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <Pressable
+            accessible={false}
+            style={{ flexGrow: 1 }}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowKeypad(false);
+            }}
+          >
+          {isFromQr ? (
+            <View className="flex-row items-center gap-x-2.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-2xl px-3.5 py-2.5 mb-2.5">
+              <View className="h-8 w-8 rounded-xl bg-white items-center justify-center">
+                <QrCode size={16} color="#059669" />
+              </View>
+              <View className="flex-1 min-w-0">
+                <Text className="text-xs font-extrabold text-[#065F46]" numberOfLines={1}>
+                  {params.qrRecipientName || params.qrBankName || t('qr.bannerTitle')}
+                </Text>
+                <Text className="text-[11px] font-medium text-[#047857]" numberOfLines={1}>
+                  {[params.qrBankName, params.qrAccountNumber].filter(Boolean).join(' • ') ||
+                    t('qr.bannerSub')}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
           {params.planName ? (
             <View className="flex-row items-center gap-x-2 bg-[#FFF0EA] border border-[#FFD6C4] rounded-2xl px-3.5 py-2.5 mb-2.5">
               <BellRing size={16} color="#FF6B35" />
@@ -296,13 +468,21 @@ export default function AddTransactionScreen() {
             </Pressable>
           </View>
 
-          {/* Large Amount Display */}
-          <View
+          {/* Large Amount Display — tap to open custom numpad */}
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              Keyboard.dismiss();
+              setShowKeypad(true);
+            }}
             style={[
               styles.amountCard,
               isExpense ? styles.amountCardExpense : styles.amountCardIncome,
+              showKeypad && { borderColor: accentColor, borderWidth: 1.5 },
               { paddingVertical: isSmallDevice ? 10 : 14 },
             ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('addTx.enterValidAmount')}
           >
             <Text
               style={[
@@ -321,7 +501,7 @@ export default function AddTransactionScreen() {
                 currentCurrency,
               )}
             </Text>
-          </View>
+          </Pressable>
 
           {/* Note Input Pill */}
           <View className="flex-row items-center bg-white border border-[#EDE3D6] rounded-2xl px-3.5 py-2.5 mb-2.5 shadow-sm">
@@ -336,6 +516,7 @@ export default function AddTransactionScreen() {
               placeholderTextColor="#9CA3AF"
               value={note}
               onChangeText={setNote}
+              onFocus={() => setShowKeypad(false)}
               returnKeyType="done"
             />
           </View>
@@ -343,7 +524,11 @@ export default function AddTransactionScreen() {
           {/* Date/Time & Wallet Selector */}
           <View className="flex-row gap-2.5 mb-3.5">
             <Pressable
-              onPress={() => setShowDateModal(true)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowKeypad(false);
+                setShowDateModal(true);
+              }}
               className="flex-1 min-h-[44px] flex-row items-center justify-between bg-white border border-[#EDE3D6] rounded-2xl px-3 py-2 shadow-sm"
               accessibilityRole="button"
             >
@@ -357,12 +542,26 @@ export default function AddTransactionScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() => setShowWalletModal(true)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowKeypad(false);
+                setShowWalletModal(true);
+              }}
               className="flex-1 min-h-[44px] flex-row items-center justify-between bg-white border border-[#EDE3D6] rounded-2xl px-3 py-2 shadow-sm"
               accessibilityRole="button"
             >
               <View className="flex-row items-center gap-x-2 flex-1 pr-1">
-                <Landmark size={16} color={accentColor} />
+                {activeWalletObj ? (
+                  <PaymentSourceIcon
+                    type={activeWalletObj.type}
+                    iconKey={activeWalletObj.icon || activeWalletObj.linkedAppPackage}
+                    iconBase64={activeWalletObj.iconBase64}
+                    brandColor={activeWalletObj.color}
+                    size={22}
+                  />
+                ) : (
+                  <Landmark size={16} color={accentColor} />
+                )}
                 <Text
                   className={`text-xs font-bold ${
                     effectiveWallet ? 'text-text-main' : 'text-text-muted'
@@ -407,11 +606,17 @@ export default function AddTransactionScreen() {
                 isSelected={activeCategory?.id === cat.id}
                 isExpense={isExpense}
                 isSmallDevice={isSmallDevice}
-                onSelect={setSelectedCategoryId}
+                onSelect={(id) => {
+                  setShowKeypad(false);
+                  setSelectedCategoryId(id);
+                }}
               />
             ))}
             <Pressable
-              onPress={() => router.push('/categories')}
+              onPress={() => {
+                setShowKeypad(false);
+                router.push('/categories');
+              }}
               style={[
                 styles.catCard,
                 styles.addCatTile,
@@ -427,16 +632,37 @@ export default function AddTransactionScreen() {
               </Text>
             </Pressable>
           </View>
+          </Pressable>
         </ScrollView>
 
-        <NumericKeypad
-          onDigit={handleDigit}
-          onTripleZero={handleTripleZero}
-          onClear={handleClear}
-          onBackspace={handleBackspace}
-          onSave={handleSave}
-          accentColor={accentColor}
-        />
+        {showKeypad ? (
+          <NumericKeypad
+            onDigit={handleDigit}
+            onTripleZero={handleTripleZero}
+            onClear={handleClear}
+            onBackspace={handleBackspace}
+            onSave={handleSave}
+            accentColor={accentColor}
+          />
+        ) : (
+          <View
+            className="bg-[#FDF8F2] border-t border-[#ECE1D3] px-4 pt-3"
+            style={{ paddingBottom: Math.max(insets.bottom, 14) }}
+          >
+            <Pressable
+              onPress={handleSave}
+              className="h-14 rounded-2xl flex-row items-center justify-center gap-x-2 shadow-sm active:opacity-85"
+              style={{ backgroundColor: accentColor }}
+              accessibilityRole="button"
+              accessibilityLabel={t('addTx.saveKey')}
+            >
+              <Check size={20} color="#FFFFFF" strokeWidth={3} />
+              <Text className="text-base font-extrabold tracking-wide text-white">
+                {t('addTx.saveKey')}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </KeyboardAvoidingView>
 
       {/* Date & Analog Clock Picker */}
@@ -485,19 +711,29 @@ export default function AddTransactionScreen() {
                       : 'bg-[#FAF5EE] border-[#EDE3D6]'
                   }`}
                 >
-                  <View className="flex-1 pr-2">
-                    <Text
-                      className={`text-sm font-bold ${
-                        active ? 'text-[#FF6B35]' : 'text-text-main'
-                      }`}
-                    >
-                      {wallet.name}
-                    </Text>
-                    <Text className="text-xs text-text-muted mt-0.5">
-                      {t('addTx.walletBalance', {
-                        balance: formatVnd(wallet.balance),
-                      })}
-                    </Text>
+                  <View className="flex-row items-center gap-x-3 flex-1 pr-2">
+                    <PaymentSourceIcon
+                      type={wallet.type}
+                      iconKey={wallet.icon || wallet.linkedAppPackage}
+                      iconBase64={wallet.iconBase64}
+                      brandColor={wallet.color}
+                      size={38}
+                    />
+                    <View className="flex-1 min-w-0">
+                      <Text
+                        className={`text-sm font-bold ${
+                          active ? 'text-[#FF6B35]' : 'text-text-main'
+                        }`}
+                        numberOfLines={1}
+                      >
+                        {wallet.name}
+                      </Text>
+                      <Text className="text-xs text-text-muted mt-0.5" numberOfLines={1}>
+                        {t('addTx.walletBalance', {
+                          balance: formatVnd(wallet.balance),
+                        })}
+                      </Text>
+                    </View>
                   </View>
                   {active ? <Check size={18} color="#FF6B35" strokeWidth={2.5} /> : null}
                 </Pressable>
@@ -507,7 +743,7 @@ export default function AddTransactionScreen() {
         )}
 
         <Pressable
-          onPress={handleOpenMainAddWallet}
+          onPress={handleOpenInScreenAddWallet}
           className="flex-row items-center justify-center gap-x-2 rounded-2xl py-3 border border-dashed border-[#FF6B35] bg-[#FFF8F4]"
           accessibilityRole="button"
         >
@@ -517,6 +753,90 @@ export default function AddTransactionScreen() {
           </Text>
         </Pressable>
       </AnimatedBottomSheet>
+
+      {/* In-Screen Add Funding Source Popup */}
+      <AddWalletModal
+        visible={showAddWalletModal}
+        onClose={() => setShowAddWalletModal(false)}
+        onCreated={(wallet) => setSelectedWallet(wallet.name)}
+      />
+
+      {/* Bank App Picker Sheet after QR Transaction Save */}
+      <AnimatedBottomSheet
+        visible={showBankPickerSheet}
+        onClose={handleSkipBankAndClose}
+      >
+        <Text className="text-base font-extrabold text-text-main mb-1">
+          {t('qr.chooseBankToPayTitle')}
+        </Text>
+        <Text className="text-xs text-text-muted mb-3">
+          {t('qr.chooseBankToPaySub')}
+        </Text>
+
+        <ScrollView
+          style={{ maxHeight: 280 }}
+          showsVerticalScrollIndicator={false}
+          className="mb-3"
+        >
+          <View className="gap-y-2">
+            {qrBankChoices.map((app) => (
+              <Pressable
+                key={app.key}
+                onPress={() => handleSelectBankForQrPay(app)}
+                className="flex-row items-center justify-between rounded-2xl px-3.5 py-2.5 border bg-[#FAF5EE] border-[#EDE3D6]"
+              >
+                <View className="flex-row items-center gap-x-3 flex-1 pr-2">
+                  <PaymentSourceIcon
+                    type={app.category}
+                    iconKey={app.key}
+                    iconBase64={app.iconBase64}
+                    brandColor={app.brandColor}
+                    size={38}
+                  />
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
+                      {app.name}
+                    </Text>
+                    <Text className="text-[11px] text-text-muted" numberOfLines={1}>
+                      {app.isInstalled ? `${t('profile.installedBadge')} • ` : ''}
+                      {app.supportsVietQrDeeplink
+                        ? t('qr.autofillSupported')
+                        : t('qr.openAndCopyHint')}
+                    </Text>
+                  </View>
+                </View>
+                <QrCode size={16} color="#FF6B35" />
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+
+        <Pressable
+          onPress={handleSkipBankAndClose}
+          className="flex-row items-center justify-center rounded-2xl py-3 bg-[#F3ECE3]"
+          accessibilityRole="button"
+        >
+          <Text className="text-xs font-extrabold text-text-main">
+            {t('qr.saveOnly')}
+          </Text>
+        </Pressable>
+      </AnimatedBottomSheet>
+
+      {/* Dynamic VietQR Sheet for E-Wallets */}
+      <DynamicVietQrSheet
+        visible={Boolean(dynamicQrState)}
+        onClose={() => {
+          setDynamicQrState(null);
+          navigateAfterSave();
+        }}
+        walletApp={dynamicQrState?.app ?? null}
+        recipientBankBin={params.qrBankBin ?? ''}
+        recipientBankName={params.qrBankName}
+        recipientAccountNumber={params.qrAccountNumber ?? ''}
+        recipientName={params.qrRecipientName}
+        amount={dynamicQrState?.amount ?? 0}
+        description={dynamicQrState?.description ?? ''}
+      />
     </View>
   );
 }

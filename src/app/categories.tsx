@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -261,7 +262,9 @@ export default function CategoriesScreen() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               bounces={false}
+              contentContainerStyle={{ flexGrow: 1 }}
             >
+              <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
               <Input
                 label={t('categories.nameLabel')}
                 placeholder={t('categories.namePlaceholder')}
@@ -361,6 +364,7 @@ export default function CategoriesScreen() {
                   className="flex-1"
                 />
               </View>
+              </Pressable>
             </ScrollView>
           </View>
         </KeyboardAvoidingView>

@@ -5,6 +5,14 @@ const config = getDefaultConfig(__dirname);
 
 config.transformer = {
   ...config.transformer,
+  minifierConfig: {
+    compress: {
+      drop_console: true,
+      drop_debugger: true,
+      dead_code: true,
+      unused: true,
+    },
+  },
   getTransformOptions: async () => ({
     transform: {
       experimentalImportSupport: false,

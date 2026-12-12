@@ -11,6 +11,7 @@ interface NumericKeypadProps {
   onBackspace: () => void;
   onSave: () => void;
   accentColor?: string;
+  saveLabel?: string;
 }
 
 function KeyButton({
@@ -48,6 +49,7 @@ export const NumericKeypad = React.memo(function NumericKeypad({
   onBackspace,
   onSave,
   accentColor = '#FF6B35',
+  saveLabel,
 }: NumericKeypadProps) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -118,11 +120,11 @@ export const NumericKeypad = React.memo(function NumericKeypad({
           className="flex-1 rounded-2xl items-center justify-center shadow-sm active:opacity-85"
           style={{ backgroundColor: accentColor }}
           accessibilityRole="button"
-          accessibilityLabel={t('addTx.saveKey')}
+          accessibilityLabel={saveLabel ?? t('addTx.saveKey')}
         >
           <Check size={24} color="#FFFFFF" strokeWidth={3} />
           <Text className="mt-1 text-sm font-extrabold tracking-wide text-white">
-            {t('addTx.saveKey')}
+            {saveLabel ?? t('addTx.saveKey')}
           </Text>
         </Pressable>
       </View>

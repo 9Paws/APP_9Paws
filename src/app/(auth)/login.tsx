@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -139,6 +141,11 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <Pressable
+          accessible={false}
+          style={{ flexGrow: 1, justifyContent: 'center' }}
+          onPress={Keyboard.dismiss}
+        >
         <View
           className="w-full self-center px-6 py-8 sm:py-12"
           style={{ maxWidth: maxContentWidth }}
@@ -289,6 +296,7 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );

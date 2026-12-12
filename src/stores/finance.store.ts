@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { z } from 'zod';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { formatShortTime, toDateKey } from '@/lib/format';
 import { readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { useSettingsStore } from '@/stores/settings.store';
@@ -67,9 +68,21 @@ export const SplitMemberSchema = z.object({
   paid: z.boolean(),
   paidAt: z.string().nullable(),
   paidMethod: z.enum(['transfer', 'cash']).nullable(),
+  linkedTxId: z.string().nullable().optional(),
+  paidWalletName: z.string().nullable().optional(),
 });
 
 export type SplitMember = z.infer<typeof SplitMemberSchema>;
+
+export interface SplitPaymentTxOptions {
+  recordTx?: boolean;
+  txType?: TransactionKind;
+  walletName?: string;
+  categoryId?: string;
+  note?: string;
+  date?: string;
+  time?: string;
+}
 
 export const SplitDishSchema = z.object({
   id: z.string(),
@@ -88,12 +101,17 @@ export const SplitBillSchema = z.object({
   time: z.string(),
   location: z.string(),
   hostId: z.string(),
+  isOwnerHost: z.boolean().optional(),
   mode: z.enum(['equal', 'itemized', 'custom']),
   members: z.array(SplitMemberSchema),
   dishes: z.array(SplitDishSchema),
   bankName: z.string(),
+  bankBin: z.string().optional(),
   accountNumber: z.string(),
   accountHolder: z.string(),
+  transferNote: z.string().optional(),
+  categoryId: z.string().optional(),
+  walletName: z.string().optional(),
   createdAt: z.string(),
 });
 
@@ -157,6 +175,7 @@ interface FinanceState {
     billId: string,
     memberId: string,
     method: 'transfer' | 'cash' | null,
+    txOptions?: SplitPaymentTxOptions,
   ) => Promise<void>;
   deleteSplitBill: (billId: string) => Promise<void>;
 
@@ -392,20 +411,55 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     return created;
   },
 
-  toggleSplitMemberPaid: async (billId, memberId, method) => {
-    const nowIso = new Date().toISOString();
+  toggleSplitMemberPaid: async (billId, memberId, method, txOptions) => {
+    const targetBill = get().splitBills.find((b) => b.id === billId);
+    const targetMember = targetBill?.members.find((m) => m.id === memberId);
+    if (!targetBill || !targetMember) return;
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const nextPaid = method !== null ? true : !targetMember.paid;
+    let linkedTxId: string | null = targetMember.linkedTxId ?? null;
+    let paidWalletName: string | null = targetMember.paidWalletName ?? null;
+
+    if (nextPaid) {
+      if (txOptions?.recordTx && targetMember.amount > 0 && txOptions.walletName) {
+        if (targetMember.linkedTxId) {
+          await get().deleteTransaction(targetMember.linkedTxId);
+        }
+        const createdTx = await get().addTransaction({
+          type: txOptions.txType ?? 'expense',
+          amount: targetMember.amount,
+          categoryId: txOptions.categoryId ?? 'exp-food',
+          walletName: txOptions.walletName,
+          note: txOptions.note ?? targetBill.title,
+          date: txOptions.date ?? toDateKey(now),
+          time: txOptions.time ?? formatShortTime(now),
+        });
+        linkedTxId = createdTx.id;
+        paidWalletName = txOptions.walletName;
+      }
+    } else {
+      if (targetMember.linkedTxId) {
+        await get().deleteTransaction(targetMember.linkedTxId);
+      }
+      linkedTxId = null;
+      paidWalletName = null;
+    }
+
     const next = get().splitBills.map((bill) => {
       if (bill.id !== billId) return bill;
       return {
         ...bill,
         members: bill.members.map((m) => {
           if (m.id !== memberId) return m;
-          const nextPaid = method !== null ? true : !m.paid;
           return {
             ...m,
             paid: nextPaid,
             paidAt: nextPaid ? nowIso : null,
             paidMethod: nextPaid ? (method ?? 'transfer') : null,
+            linkedTxId,
+            paidWalletName,
           };
         }),
       };

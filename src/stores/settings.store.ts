@@ -6,10 +6,15 @@ import { setActiveCurrency } from '@/lib/format';
 import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { getPushPermissions, scheduleFixedReminders } from '@/services/notification.service';
+import { userService } from '@/services/user.service';
+import { useAuthStore } from '@/stores/auth.store';
+import type { UpdateSettingsRequest, UserSettingsDto } from '@/types';
 
 export interface WalletItem {
   id: string;
   name: string;
+  bankName?: string;
+  nickname?: string;
   type: 'bank' | 'wallet' | 'cash' | 'payment_account';
   balance: number;
   badge?: string;
@@ -19,6 +24,12 @@ export interface WalletItem {
   isDefault?: boolean;
   linkedAppPackage?: string;
   accountNumber?: string;
+  accountHolder?: string;
+}
+
+function syncSettingsToBackend(payload: UpdateSettingsRequest): void {
+  if (!useAuthStore.getState().isAuthenticated) return;
+  userService.updateSettings(payload).catch(() => {});
 }
 
 function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
@@ -45,11 +56,13 @@ interface SettingsState {
   autoBackupEnabled: boolean;
   autoBackupFrequency: AutoBackupFrequency;
   wallets: WalletItem[];
+  justCreatedWallet: boolean;
 
   loadSettings: () => Promise<void>;
   setFaceIdEnabled: (enabled: boolean) => Promise<void>;
   setPushNotificationEnabled: (enabled: boolean) => Promise<void>;
   setCurrentCurrency: (currency: string) => Promise<void>;
+  hydrateFromServerSettings: (settings?: UserSettingsDto | null) => Promise<void>;
   setAutoBackup: (enabled: boolean, frequency?: AutoBackupFrequency) => Promise<void>;
   setWallets: (wallets: WalletItem[]) => Promise<void>;
   addWallet: (wallet: WalletItem) => Promise<void>;
@@ -58,6 +71,7 @@ interface SettingsState {
   reorderWallets: (fromIndex: number, toIndex: number) => Promise<void>;
   adjustWalletBalance: (walletName: string, delta: number) => Promise<void>;
   restoreWallets: (wallets: WalletItem[], currency?: string) => Promise<void>;
+  clearJustCreatedWallet: () => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -69,6 +83,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   autoBackupEnabled: false,
   autoBackupFrequency: 'daily',
   wallets: [],
+  justCreatedWallet: false,
 
   loadSettings: async () => {
     try {
@@ -144,6 +159,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setFaceIdEnabled: async (enabled) => {
     set({ faceIdEnabled: enabled });
     await setItem(STORAGE_KEYS.BIOMETRIC_ENABLED, enabled ? 'true' : 'false');
+    syncSettingsToBackend({ biometricEnabled: enabled });
   },
 
   setPushNotificationEnabled: async (enabled) => {
@@ -152,12 +168,59 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (enabled) {
       scheduleFixedReminders();
     }
+    syncSettingsToBackend({ dailyReminderEnabled: enabled });
   },
 
   setCurrentCurrency: async (currency) => {
     setActiveCurrency(currency);
     set({ currentCurrency: currency });
     await setItem(STORAGE_KEYS.CURRENCY, currency);
+    syncSettingsToBackend({ currency });
+  },
+
+  hydrateFromServerSettings: async (settings) => {
+    if (!settings) return;
+    const state = get();
+    const updates: Partial<SettingsState> = {};
+    const storageWrites: Promise<void>[] = [];
+
+    if (settings.currency && settings.currency !== state.currentCurrency) {
+      setActiveCurrency(settings.currency);
+      updates.currentCurrency = settings.currency;
+      storageWrites.push(setItem(STORAGE_KEYS.CURRENCY, settings.currency));
+    }
+
+    if (
+      typeof settings.dailyReminderEnabled === 'boolean' &&
+      settings.dailyReminderEnabled !== state.pushNotificationEnabled
+    ) {
+      updates.pushNotificationEnabled = settings.dailyReminderEnabled;
+      storageWrites.push(
+        setItem(
+          STORAGE_KEYS.PUSH_NOTIFICATIONS_ENABLED,
+          settings.dailyReminderEnabled ? 'true' : 'false',
+        ),
+      );
+    }
+
+    if (
+      typeof settings.biometricEnabled === 'boolean' &&
+      state.isBiometricSupported &&
+      settings.biometricEnabled !== state.faceIdEnabled
+    ) {
+      updates.faceIdEnabled = settings.biometricEnabled;
+      storageWrites.push(
+        setItem(
+          STORAGE_KEYS.BIOMETRIC_ENABLED,
+          settings.biometricEnabled ? 'true' : 'false',
+        ),
+      );
+    }
+
+    if (Object.keys(updates).length > 0) {
+      set(updates);
+      await Promise.all(storageWrites);
+    }
   },
 
   setAutoBackup: async (enabled, frequency) => {
@@ -180,7 +243,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       ? get().wallets.map((item) => ({ ...item, isDefault: false }))
       : get().wallets;
     const nextWallets = normalizeWalletOrder([...existing, wallet]);
-    set({ wallets: nextWallets });
+    set({ wallets: nextWallets, justCreatedWallet: true });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
   },
 
@@ -256,4 +319,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       await setItem(STORAGE_KEYS.CURRENCY, currency);
     }
   },
+
+  clearJustCreatedWallet: () => set({ justCreatedWallet: false }),
 }));

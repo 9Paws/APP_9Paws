@@ -1,4 +1,19 @@
-const { withGradleProperties, withAppBuildGradle } = require('expo/config-plugins');
+const {
+  withAppBuildGradle,
+  withDangerousMod,
+  withGradleProperties,
+} = require('expo/config-plugins');
+const { existsSync, readFileSync, writeFileSync } = require('fs');
+const { resolve } = require('path');
+
+const PROGUARD_MARKER = '# 9Paws R8 Keep Rules';
+const PROGUARD_RULES = `
+${PROGUARD_MARKER}
+-keep class com.ninepaws.bankingappsdetector.** { *; }
+-keep class com.swmansion.reanimated.** { *; }
+-keep class com.facebook.hermes.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+`;
 
 /**
  * Expo Config Plugin tối ưu hóa kích thước APK và đảm bảo tương thích 100% thiết bị Android
@@ -125,6 +140,21 @@ const withAndroidOptimizations = (config) => {
     config.modResults.contents = content;
     return config;
   });
+
+  // 3. Đảm bảo ProGuard keep-rules cho R8 Full Mode
+  config = withDangerousMod(config, [
+    'android',
+    async (modConfig) => {
+      const proguardPath = resolve(modConfig.modRequest.projectRoot, 'android/app/proguard-rules.pro');
+      if (existsSync(proguardPath)) {
+        const current = readFileSync(proguardPath, 'utf8');
+        if (!current.includes(PROGUARD_MARKER)) {
+          writeFileSync(proguardPath, `${current.trimEnd()}\n${PROGUARD_RULES}`);
+        }
+      }
+      return modConfig;
+    },
+  ]);
 
   return config;
 };

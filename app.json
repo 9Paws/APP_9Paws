@@ -2,7 +2,7 @@
   "expo": {
     "name": "9Paws",
     "slug": "9Paws",
-    "version": "3.0.0",
+    "version": "3.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "app9pawsfe",
@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.ninepaws.app",
       "infoPlist": {},
-      "buildNumber": "9"
+      "buildNumber": "11"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ninepaws.app",
-      "versionCode": 9
+      "versionCode": 11
     },
     "web": {
       "output": "server",
@@ -48,7 +48,15 @@
       ],
       "./plugins/withBankingAppsDetector.js",
       "./plugins/withAndroidOptimizations.js",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Cho phép 9Paws truy cập thư viện ảnh để lưu mã QR thanh toán.",
+          "savePhotosPermission": "Cho phép 9Paws lưu ảnh mã QR vào bộ sưu tập của bạn.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
