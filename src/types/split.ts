@@ -107,6 +107,8 @@ export interface SplitBillSummaryResponse {
   totalToCollect?: number;
   collectedAmount?: number;
   progressPercent?: number;
+  paidFriendsCount?: number;
+  totalFriendsCount?: number;
   createdAt?: string;
 }
 
