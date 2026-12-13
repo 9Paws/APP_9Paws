@@ -542,6 +542,12 @@
     "cancel": "Hủy",
     "confirm": "Xác nhận"
   },
+  "offline": {
+    "title": "Cần kết nối internet",
+    "chatMessage": "Miu Miu cần kết nối internet để trò chuyện với bạn. Vui lòng bật mạng rồi thử lại.",
+    "splitMessage": "Chia bill cần kết nối internet để tải và cập nhật dữ liệu. Vui lòng bật mạng rồi thử lại.",
+    "retry": "Thử lại"
+  },
   "chat": {
     "title": "Trợ lý Miu Miu",
     "status": "Trợ lý tài chính AI • Trực tuyến",

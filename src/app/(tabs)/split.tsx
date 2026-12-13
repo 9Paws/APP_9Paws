@@ -23,6 +23,7 @@ import type { SplitBillSummaryResponse } from '@/types/split';
 import { useResponsive } from '@/hooks/useResponsive';
 import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
+import { OfflineRequired } from '@/components/ui/OfflineRequired';
 
 export default function SplitScreen() {
   const router = useRouter();
@@ -33,6 +34,7 @@ export default function SplitScreen() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [splitBills, setSplitBills] = useState<SplitBillSummaryResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
   const loadBills = useCallback(async () => {
@@ -41,8 +43,10 @@ export default function SplitScreen() {
     try {
       const response = await splitService.list({ page: 0, size: 50 });
       setSplitBills(response.data.items);
+      setIsOffline(false);
     } catch {
       setSplitBills([]);
+      setIsOffline(true);
     } finally {
       setIsLoading(false);
     }
@@ -73,6 +77,20 @@ export default function SplitScreen() {
     }
     router.push('/create-split');
   };
+
+  if (isAuthenticated && isOffline && !isLoading) {
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
+        <OfflineRequired
+          title={t('offline.title')}
+          message={t('offline.splitMessage')}
+          retryLabel={t('offline.retry')}
+          onRetry={() => void loadBills()}
+          isRetrying={isLoading}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>

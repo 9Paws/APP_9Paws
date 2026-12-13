@@ -22,7 +22,6 @@ import {
   CheckCircle2,
   ListPlus,
   Mic,
-  RotateCcw,
   Send,
 } from 'lucide-react-native';
 
@@ -36,6 +35,7 @@ import { chatService } from '@/services/chat.service';
 import type { ChatMessageResponse } from '@/types/chat';
 import { TransactionExtractCard } from '@/components/chat/TransactionExtractCard';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
+import { OfflineRequired } from '@/components/ui/OfflineRequired';
 
 const MIU_MIU_AVATAR = require('@/assets/images/miu-miu.webp');
 
@@ -55,8 +55,6 @@ export default function MiuMiuChatScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatMessage>>(null);
-  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const showToast = useToastStore((s) => s.showToast);
@@ -74,17 +72,12 @@ export default function MiuMiuChatScreen() {
       timestamp: formatShortTime(new Date()),
     },
   ]);
-  const [followUpPrompts, setFollowUpPrompts] = useState<string[] | null>(null);
+  const [followUpPrompts] = useState<string[] | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [inputText, setInputText] = useState('');
+  const [isOffline, setIsOffline] = useState(false);
+  const [isCheckingConnection, setIsCheckingConnection] = useState(true);
 
-  useEffect(() => {
-    return () => {
-      if (replyTimerRef.current) {
-        clearTimeout(replyTimerRef.current);
-      }
-    };
-  }, []);
 
   const visiblePrompts = followUpPrompts ?? defaultPrompts;
 
@@ -95,45 +88,25 @@ export default function MiuMiuChatScreen() {
     timestamp: formatShortTime(new Date(message.createdAt)),
   }), []);
 
-  useEffect(() => {
+  const checkConnection = useCallback(async () => {
     if (!isAuthenticated) return;
-    let active = true;
-    chatService.getMessages({ mode: 'ADVISOR_RAG', page: 0, size: 50 })
-      .then((response) => {
-        if (!active) return;
-        const serverMessages = response.data.items.map(mapServerMessage);
-        if (serverMessages.length > 0) setMessages(serverMessages);
-      })
-      .catch(() => {
-        // Chat errors are surfaced when sending; keep the welcome message available.
-      });
-    return () => {
-      active = false;
-    };
+    setIsCheckingConnection(true);
+    try {
+      const response = await chatService.getMessages({ mode: 'ADVISOR_RAG', page: 0, size: 50 });
+      setIsOffline(false);
+      const serverMessages = response.data.items.map(mapServerMessage);
+      if (serverMessages.length > 0) setMessages(serverMessages);
+    } catch {
+      setIsOffline(true);
+    } finally {
+      setIsCheckingConnection(false);
+    }
   }, [isAuthenticated, mapServerMessage]);
 
-  const handleResetChat = useCallback(async () => {
-    if (replyTimerRef.current) {
-      clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = null;
-    }
-    try {
-      await chatService.clearHistory('ADVISOR_RAG');
-    } catch {
-      showToast({ type: 'error', message: t('common.error') });
-      return;
-    }
-    setIsTyping(false);
-    setFollowUpPrompts(null);
-    setMessages([
-      {
-        id: 'msg-welcome',
-        sender: 'miumiu',
-        text: t('chat.welcome'),
-        timestamp: formatShortTime(new Date()),
-      },
-    ]);
-  }, [showToast, t]);
+  useEffect(() => {
+    const timer = setTimeout(() => void checkConnection(), 0);
+    return () => clearTimeout(timer);
+  }, [checkConnection]);
 
   const handleSend = useCallback(
     async (rawText?: string) => {
@@ -309,6 +282,20 @@ export default function MiuMiuChatScreen() {
     [handleConfirmExtract, handleEditExtract, router, t],
   );
 
+  if (isAuthenticated && (isOffline || isCheckingConnection)) {
+    return (
+      <View className="flex-1 bg-[#FDF8F2]" style={{ paddingTop: insets.top }}>
+        <OfflineRequired
+          title={t('offline.title')}
+          message={t('offline.chatMessage')}
+          retryLabel={t('offline.retry')}
+          onRetry={() => void checkConnection()}
+          isRetrying={isCheckingConnection}
+        />
+      </View>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <View className="flex-1 bg-[#FDF8F2]" style={{ paddingTop: insets.top }}>
@@ -373,15 +360,6 @@ export default function MiuMiuChatScreen() {
           </Text>
         </View>
 
-        <Pressable
-          onPress={handleResetChat}
-          hitSlop={8}
-          className="h-10 w-10 rounded-full bg-[#FAF5EE] items-center justify-center active:opacity-75"
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.clearChat')}
-        >
-          <RotateCcw size={17} color="#6B7280" />
-        </Pressable>
       </View>
 
       <KeyboardAvoidingView
