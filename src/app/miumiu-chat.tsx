@@ -31,11 +31,9 @@ import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { formatShortTime, formatVnd } from '@/lib/format';
-import {
-  generateMiuMiuReply,
-  type ExtractedTransaction,
-  type MiuMiuActionLink,
-} from '@/lib/miumiu-parser';
+import type { ExtractedTransaction, MiuMiuActionLink } from '@/lib/miumiu-parser';
+import { chatService } from '@/services/chat.service';
+import type { ChatMessageResponse } from '@/types/chat';
 import { TransactionExtractCard } from '@/components/chat/TransactionExtractCard';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 
@@ -54,19 +52,13 @@ interface ChatMessage {
 
 export default function MiuMiuChatScreen() {
   const router = useRouter();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatMessage>>(null);
-  const msgCounterRef = useRef(0);
   const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const user = useAuthStore((s) => s.user);
-  const transactions = useFinanceStore((s) => s.transactions);
-  const categories = useFinanceStore((s) => s.categories);
-  const budgets = useFinanceStore((s) => s.budgets);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
-  const wallets = useSettingsStore((s) => s.wallets);
   const showToast = useToastStore((s) => s.showToast);
 
   const defaultPrompts = useMemo(() => {
@@ -96,17 +88,40 @@ export default function MiuMiuChatScreen() {
 
   const visiblePrompts = followUpPrompts ?? defaultPrompts;
 
-  const userFirstName = useMemo(() => {
-    const raw = user?.fullName?.trim();
-    if (!raw) return undefined;
-    const parts = raw.split(/\s+/);
-    return parts[parts.length - 1] || raw;
-  }, [user?.fullName]);
+  const mapServerMessage = useCallback((message: ChatMessageResponse): ChatMessage => ({
+    id: message.id,
+    sender: message.sender === 'USER' ? 'user' : 'miumiu',
+    text: message.content,
+    timestamp: formatShortTime(new Date(message.createdAt)),
+  }), []);
 
-  const handleResetChat = useCallback(() => {
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    chatService.getMessages({ mode: 'ADVISOR_RAG', page: 0, size: 50 })
+      .then((response) => {
+        if (!active) return;
+        const serverMessages = response.data.items.map(mapServerMessage);
+        if (serverMessages.length > 0) setMessages(serverMessages);
+      })
+      .catch(() => {
+        // Chat errors are surfaced when sending; keep the welcome message available.
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, mapServerMessage]);
+
+  const handleResetChat = useCallback(async () => {
     if (replyTimerRef.current) {
       clearTimeout(replyTimerRef.current);
       replyTimerRef.current = null;
+    }
+    try {
+      await chatService.clearHistory('ADVISOR_RAG');
+    } catch {
+      showToast({ type: 'error', message: t('common.error') });
+      return;
     }
     setIsTyping(false);
     setFollowUpPrompts(null);
@@ -118,86 +133,40 @@ export default function MiuMiuChatScreen() {
         timestamp: formatShortTime(new Date()),
       },
     ]);
-  }, [t]);
+  }, [showToast, t]);
 
   const handleSend = useCallback(
-    (rawText?: string) => {
+    async (rawText?: string) => {
       if (!isAuthenticated) return;
       const content = (rawText ?? inputText).trim();
-      if (!content) return;
-
-      const nowTime = formatShortTime(new Date());
-      msgCounterRef.current += 1;
-      const userSeq = msgCounterRef.current;
-      msgCounterRef.current += 1;
-      const botSeq = msgCounterRef.current;
+      if (!content || isTyping) return;
 
       const userMsg: ChatMessage = {
-        id: `msg-u-${userSeq}`,
+        id: `pending-${Date.now()}`,
         sender: 'user',
         text: content,
-        timestamp: nowTime,
+        timestamp: formatShortTime(new Date()),
       };
-
       setMessages((prev) => [...prev, userMsg]);
       if (!rawText) setInputText('');
       setIsTyping(true);
 
-      setTimeout(() => {
-        listRef.current?.scrollToEnd({ animated: true });
-      }, 60);
-
-      if (replyTimerRef.current) {
-        clearTimeout(replyTimerRef.current);
-      }
-
-      replyTimerRef.current = setTimeout(() => {
-        const reply = generateMiuMiuReply(content, {
-          transactions,
-          categories,
-          budgets,
-          wallets,
-          lang: i18n.language,
-          userName: userFirstName,
-          unassignedWalletLabel: t('addTx.unassignedWallet'),
-          actionLabels: {
-            split: t('chat.openSplitCta'),
-            budget: t('chat.openBudgetCta'),
-            wallet: t('chat.openWalletCta'),
-            history: t('chat.openHistoryCta'),
-          },
+      try {
+        const response = await chatService.sendMessage({
+          chatMode: 'ADVISOR_RAG',
+          content,
         });
-
-        const miuMsg: ChatMessage = {
-          id: `msg-m-${botSeq}`,
-          sender: 'miumiu',
-          text: reply.text,
-          timestamp: formatShortTime(new Date()),
-          extracted: reply.extracted,
-          action: reply.action,
-          isConfirmed: false,
-        };
-
-        setMessages((prev) => [...prev, miuMsg]);
-        setFollowUpPrompts(reply.followUpSuggestions ?? null);
+        const serverMessages = [response.data.userMessage, response.data.botMessage]
+          .map(mapServerMessage);
+        setMessages((prev) => [...prev.filter((message) => message.id !== userMsg.id), ...serverMessages]);
+      } catch {
+        setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
+        showToast({ type: 'error', message: t('common.error') });
+      } finally {
         setIsTyping(false);
-
-        setTimeout(() => {
-          listRef.current?.scrollToEnd({ animated: true });
-        }, 80);
-      }, 340);
+      }
     },
-    [
-      isAuthenticated,
-      inputText,
-      transactions,
-      categories,
-      budgets,
-      wallets,
-      i18n.language,
-      userFirstName,
-      t,
-    ],
+    [inputText, isAuthenticated, isTyping, mapServerMessage, showToast, t],
   );
 
   const handleConfirmExtract = useCallback(
