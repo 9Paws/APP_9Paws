@@ -48,6 +48,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useAuthStore } from '@/stores/auth.store';
+import { splitService } from '@/services/split.service';
+import type { CreateSplitBillRequest } from '@/types/split';
 import {
   useFinanceStore,
   type SplitDish,
@@ -126,7 +128,6 @@ export default function CreateSplitScreen() {
   const { isTablet, maxContentWidth, horizontalPadding } = useResponsive();
   const user = useAuthStore((s) => s.user);
   const categories = useFinanceStore((s) => s.categories);
-  const addSplitBill = useFinanceStore((s) => s.addSplitBill);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const wallets = useSettingsStore((s) => s.wallets);
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
@@ -594,6 +595,9 @@ export default function CreateSplitScreen() {
     [wallets, selectedWalletId],
   );
 
+  const isUuid = (value: string): boolean =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
   const handleFinishAndSave = async () => {
     const finalTotal =
       splitMode === 'itemized' && allocatedSum > 0 ? allocatedSum : totalAmount;
@@ -608,29 +612,43 @@ export default function CreateSplitScreen() {
     const resolvedTemplate =
       transferNote.trim() || getDefaultTransferNoteTemplate(i18n.language);
 
-    const created = await addSplitBill({
+    if (!selectedWalletObj || !isUuid(selectedWalletObj.id)) {
+      showToast({ type: 'error', message: t('common.error') });
+      return;
+    }
+
+    const participants = computedMembers.map((member) => ({
+      name: member.name,
+      isHost: member.isHost,
+      amountOwed: member.amount,
+    }));
+    const participantIndexById = new Map(
+      computedMembers.map((member, index) => [member.id, index]),
+    );
+    const request: CreateSplitBillRequest = {
+      receivingWalletId: selectedWalletObj.id,
       title: title.trim(),
       totalAmount: finalTotal,
-      date: dateKey,
-      time,
-      location: location.trim() || t('split.noLocation'),
-      hostId: 'host-1',
-      isOwnerHost,
-      mode: splitMode,
-      members: computedMembers,
-      dishes,
-      bankName:
-        bankName.trim() ||
-        (isOwnerHost ? selectedWalletObj?.name : undefined) ||
-        t('addTx.unassignedWallet'),
-      bankBin: bankBin || undefined,
-      accountNumber: accountNumber.trim() || '—',
-      accountHolder:
-        accountHolder.trim().toUpperCase() || hostDisplayName.toUpperCase(),
-      transferNote: resolvedTemplate,
-      categoryId: selectedCategoryId,
-      walletName: resolvedWalletName,
-    });
+      splitMethod: splitMode === 'equal' ? 'EQUAL' : splitMode === 'itemized' ? 'BY_ITEM' : 'CUSTOM',
+      eventDate: new Date(`${dateKey}T${time}:00`).toISOString(),
+      locationName: location.trim() || t('split.noLocation'),
+      vietqrBankBin: bankBin || undefined,
+      vietqrAccountNo: accountNumber.trim(),
+      vietqrAccountName: accountHolder.trim().toUpperCase() || hostDisplayName.toUpperCase(),
+      vietqrTransferMessage: resolvedTemplate,
+      recordHostExpense: isOwnerHost,
+      hostExpenseWalletId: isOwnerHost ? selectedWalletObj.id : undefined,
+      participants,
+      items: splitMode === 'itemized' ? dishes.map((dish) => ({
+        name: dish.name,
+        quantity: 1,
+        unitPrice: dish.price,
+        sharedParticipantIndexes: dish.memberIds
+          .map((memberId) => participantIndexById.get(memberId))
+          .filter((index): index is number => index !== undefined),
+      })) : undefined,
+    };
+    const created = (await splitService.create(request)).data;
 
     if (isOwnerHost && selectedWalletId !== 'manual' && finalTotal > 0) {
       await addTransaction({
@@ -646,10 +664,10 @@ export default function CreateSplitScreen() {
 
     const summaryLines = [
       `Bill: ${created.title} (${formatVnd(created.totalAmount)})`,
-      ...created.members
-        .filter((m) => !m.isHost)
-        .map((m) => `• ${m.name}: ${formatVnd(m.amount)}`),
-      `${created.bankName} - ${created.accountNumber} (${created.accountHolder})`,
+      ...created.participants
+        .filter((participant) => !participant.isHost)
+        .map((participant) => `• ${participant.name}: ${formatVnd(participant.amountOwed ?? 0)}`),
+      `${created.vietqrBankName ?? ''} - ${created.vietqrAccountNo} (${created.vietqrAccountName})`,
     ].join('\n');
 
     await Clipboard.setStringAsync(summaryLines);
