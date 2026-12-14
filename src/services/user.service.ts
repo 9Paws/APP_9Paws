@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { api } from '@/lib/api';
 import type {
     GoogleLoginRequest,
@@ -56,6 +57,37 @@ export const userService = {
             '/users/me/settings',
             serverPayload
         );
+        return response.data;
+    },
+
+    // 5. Upload ảnh đại diện (multipart/form-data)
+    uploadAvatar: async (file: { uri: string; name?: string; type?: string }) => {
+        const formData = new FormData();
+        const fileName = file.name || 'avatar.jpg';
+        const mimeType = file.type || 'image/jpeg';
+
+        if (Platform.OS === 'web') {
+            const blob = await fetch(file.uri).then((r) => r.blob());
+            formData.append('file', blob, fileName);
+        } else {
+            formData.append('file', {
+                uri: file.uri,
+                name: fileName,
+                type: mimeType,
+            } as unknown as Blob);
+        }
+
+        const response = await api.post<SingleResponse<UserProfileResponse>>(
+            '/users/me/avatar',
+            formData,
+            { headers: { 'Content-Type': 'multipart/form-data' } }
+        );
+        return response.data;
+    },
+
+    // 6. Xoá ảnh đại diện
+    deleteAvatar: async () => {
+        const response = await api.delete<SingleResponse<UserProfileResponse>>('/users/me/avatar');
         return response.data;
     },
 };

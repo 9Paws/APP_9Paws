@@ -76,6 +76,11 @@ export default function EditProfileScreen() {
   const [fullNameInput, setFullNameInput] = useState(user?.fullName || '');
   const [phoneInput, setPhoneInput] = useState(user?.phoneNumber || '');
   const [selectedAvatar, setSelectedAvatar] = useState(user?.avatarUrl || '🐱');
+  const [pickedAvatarAsset, setPickedAvatarAsset] = useState<{
+    uri: string;
+    name?: string;
+    type?: string;
+  } | null>(null);
   const [isAvatarModalVisible, setIsAvatarModalVisible] = useState(false);
 
   // Change password section expansion state
@@ -219,8 +224,13 @@ export default function EditProfileScreen() {
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const uri = result.assets[0].uri;
-        setSelectedAvatar(uri);
+        const asset = result.assets[0];
+        setSelectedAvatar(asset.uri);
+        setPickedAvatarAsset({
+          uri: asset.uri,
+          name: asset.fileName || undefined,
+          type: asset.mimeType || undefined,
+        });
         setIsAvatarModalVisible(false);
       }
     } catch {
@@ -292,17 +302,30 @@ export default function EditProfileScreen() {
         }
       }
 
-      // 3. Persist avatar in local storage so it survives app restarts
-      await setItem(STORAGE_KEYS.AVATAR, selectedAvatar);
+      // 3. Upload or delete avatar on backend if changed
+      let finalAvatarUrl = selectedAvatar;
+      if (pickedAvatarAsset) {
+        const avatarRes = await userService.uploadAvatar(pickedAvatarAsset);
+        if (avatarRes.data?.avatarUrl) {
+          finalAvatarUrl = avatarRes.data.avatarUrl;
+          setSelectedAvatar(finalAvatarUrl);
+        }
+        setPickedAvatarAsset(null);
+      } else if (!isImageUri(selectedAvatar) && isImageUri(user?.avatarUrl)) {
+        await userService.deleteAvatar().catch(() => {});
+      }
 
-      // 4. Update user profile state in Zustand and storage
+      // 4. Persist avatar in local storage so it survives app restarts
+      await setItem(STORAGE_KEYS.AVATAR, finalAvatarUrl);
+
+      // 5. Update user profile state in Zustand and storage
       updateUser({
         fullName: updatedUserFromApi?.fullName || trimmedName,
         phoneNumber:
           updatedUserFromApi?.phoneNumber !== undefined
             ? updatedUserFromApi.phoneNumber
             : trimmedPhone || null,
-        avatarUrl: selectedAvatar,
+        avatarUrl: finalAvatarUrl,
         companionDays: updatedUserFromApi?.companionDays ?? user?.companionDays,
       });
 
@@ -758,6 +781,7 @@ export default function EditProfileScreen() {
                     activeOpacity={0.7}
                     onPress={() => {
                       setSelectedAvatar(item.id);
+                      setPickedAvatarAsset(null);
                       setIsAvatarModalVisible(false);
                     }}
                     className={`h-13 w-13 rounded-full items-center justify-center border-2 p-1 ${
