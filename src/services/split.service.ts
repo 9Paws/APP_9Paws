@@ -1,7 +1,9 @@
 import { api } from '@/lib/api';
-import type { SingleResponse } from '@/types';
+import type { SingleResponse, SuccessResponse } from '@/types';
 import type {
   CreateSplitBillRequest,
+  ParticipantFilter,
+  PublicSplitBillResponse,
   SplitBillDetailResponse,
   SplitBillPageResponse,
   SplitStatus,
@@ -23,8 +25,10 @@ export const splitService = {
     return response.data;
   },
 
-  getById: async (id: string) => {
-    const response = await api.get<SingleResponse<SplitBillDetailResponse>>(`/split-bills/${id}`);
+  getById: async (id: string, participantFilter?: ParticipantFilter) => {
+    const response = await api.get<SingleResponse<SplitBillDetailResponse>>(`/split-bills/${id}`, {
+      params: participantFilter ? { participantFilter } : undefined,
+    });
     return response.data;
   },
 
@@ -41,6 +45,18 @@ export const splitService = {
     const response = await api.patch<SingleResponse<SplitBillDetailResponse>>(
       `/split-bills/${billId}/participants/${participantId}/status`,
       payload,
+    );
+    return response.data;
+  },
+
+  delete: async (billId: string) => {
+    const response = await api.delete<SuccessResponse>(`/split-bills/${billId}`);
+    return response.data;
+  },
+
+  getPublic: async (shareToken: string) => {
+    const response = await api.get<SingleResponse<PublicSplitBillResponse>>(
+      `/public/split-bills/${encodeURIComponent(shareToken)}`,
     );
     return response.data;
   },

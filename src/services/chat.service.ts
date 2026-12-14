@@ -47,4 +47,14 @@ export const chatService = {
     );
     return response.data;
   },
+
+  getSuggestions: async () => {
+    const response = await api.get<
+      SingleResponse<{
+        advisorSuggestions: string[];
+        addTransactionSuggestions: string[];
+      }>
+    >('/chat/suggestions');
+    return response.data;
+  },
 };
