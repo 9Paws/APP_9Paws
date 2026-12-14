@@ -477,12 +477,11 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
   const [parsedPayload, setParsedPayload] = useState<LocalBackupPayload | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
 
-  useEffect(() => {
-    if (!visible) {
-      setPickedFileName(null);
-      setParsedPayload(null);
-    }
-  }, [visible]);
+  const handleClose = () => {
+    setPickedFileName(null);
+    setParsedPayload(null);
+    onClose();
+  };
 
   const handlePickJson = async () => {
     try {
@@ -551,7 +550,7 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
   };
 
   return (
-    <AnimatedBottomSheet visible={visible} onClose={onClose}>
+    <AnimatedBottomSheet visible={visible} onClose={handleClose}>
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
           <View style={styles.iconBadge}>
@@ -562,7 +561,7 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
             <Text style={styles.subtitle}>{t('backup.modalSub')}</Text>
           </View>
         </View>
-        <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
+        <Pressable onPress={handleClose} hitSlop={8} style={styles.closeBtn}>
           <X size={18} color="#4B5563" />
         </Pressable>
       </View>

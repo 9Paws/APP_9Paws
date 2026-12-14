@@ -1,7 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
-import * as MediaLibrary from 'expo-media-library';
+import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import {
   findBankingAppByBin,
   findBankingAppByKey,
@@ -339,7 +339,7 @@ export async function shareDynamicVietQrImage(
       return { ok: true };
     }
 
-    const permission = await MediaLibrary.requestPermissionsAsync();
+    const permission = await requestPermissionsAsync();
     if (!permission.granted) {
       return { ok: false };
     }
@@ -349,7 +349,7 @@ export async function shareDynamicVietQrImage(
       idempotent: true,
     });
 
-    await MediaLibrary.createAssetAsync(downloaded.uri);
+    await Asset.create(downloaded.uri);
     return { ok: true };
   } catch {
     return { ok: false };

@@ -54,7 +54,7 @@ export const StylizedBillQr = React.memo(
       [],
     );
 
-    const { moduleCount, cell, rects, badgeSize } = useMemo(() => {
+    const { cell, rects, badgeSize } = useMemo(() => {
       const qr = QRCode.create(payload, { errorCorrectionLevel: 'H' });
       const count = qr.modules.size;
       const innerSize = size - padding * 2;
@@ -81,7 +81,6 @@ export const StylizedBillQr = React.memo(
 
       const computedBadgeSize = Math.round(innerSize * 0.22);
       return {
-        moduleCount: count,
         cell: cellSize,
         rects: items,
         badgeSize: computedBadgeSize,

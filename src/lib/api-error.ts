@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 
 export interface ApiErrorInfo {
   status?: number;
@@ -27,7 +27,7 @@ function formatErrorValue(item: unknown): string {
 }
 
 export function extractApiError(err: unknown): ApiErrorInfo {
-  if (axios.isAxiosError(err)) {
+  if (isAxiosError(err)) {
     const status = err.response?.status;
     const method = err.config?.method?.toUpperCase();
     const url = err.config?.url;

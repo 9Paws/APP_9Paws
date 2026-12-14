@@ -59,7 +59,6 @@ import { getItem } from '@/lib/secure-storage';
 import { extractApiError, formatApiError } from '@/lib/api-error';
 import {
   useFinanceStore,
-  type SplitBill,
   type SplitDish,
   type SplitMember,
   type SplitMode,
