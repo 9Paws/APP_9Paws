@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -49,9 +51,15 @@ import Animated, {
 
 import { useAuthStore } from '@/stores/auth.store';
 import { splitService } from '@/services/split.service';
+import { walletService } from '@/services/wallet.service';
 import type { CreateSplitBillRequest } from '@/types/split';
+import type { WalletResponse } from '@/types/wallet';
+import { STORAGE_KEYS } from '@/lib/constants';
+import { getItem } from '@/lib/secure-storage';
+import { extractApiError, formatApiError } from '@/lib/api-error';
 import {
   useFinanceStore,
+  type SplitBill,
   type SplitDish,
   type SplitMember,
   type SplitMode,
@@ -136,6 +144,7 @@ export default function CreateSplitScreen() {
   const pendingReceivingQr = useUiStore((s) => s.pendingReceivingQr);
   const setPendingReceivingQr = useUiStore((s) => s.setPendingReceivingQr);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+  const [isSavingBill, setIsSavingBill] = useState(false);
 
   const quickTitles = t('split.quickTitles', { returnObjects: true }) as string[];
   const stepLabels = t('split.steps', { returnObjects: true }) as string[];
@@ -205,22 +214,35 @@ export default function CreateSplitScreen() {
   const [dishMemberIds, setDishMemberIds] = useState<string[]>(['host-1']);
   const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
 
-  // Step 4 VietQR fields
-  const defaultWallet = wallets.find((w) => w.isDefault) ?? wallets[0];
-  const [selectedWalletId, setSelectedWalletId] = useState<string>(
-    defaultWallet?.id ?? 'manual',
+  // Step 4 VietQR & Payment source fields
+  const receivingWallets = useMemo(
+    () => wallets.filter((w) => w.type === 'bank' || w.type === 'wallet'),
+    [wallets],
   );
-  const [isEditingBankInfo, setIsEditingBankInfo] = useState(!defaultWallet);
+  const defaultWallet = wallets.find((w) => w.isDefault) ?? wallets[0];
+  const defaultReceivingWallet =
+    receivingWallets.find((w) => w.isDefault) ?? receivingWallets[0];
+  const [paidWalletId, setPaidWalletId] = useState<string>(defaultWallet?.id ?? '');
+  const [selectedWalletId, setSelectedWalletId] = useState<string>(
+    defaultReceivingWallet?.id ?? 'manual',
+  );
+  const [isEditingBankInfo, setIsEditingBankInfo] = useState(!defaultReceivingWallet);
   const [manualBankKey, setManualBankKey] = useState<string | null>(null);
-  const [bankName, setBankName] = useState(defaultWallet?.bankName || defaultWallet?.name || '');
+  const [bankName, setBankName] = useState(
+    defaultReceivingWallet?.bankName || defaultReceivingWallet?.name || '',
+  );
   const [bankBin, setBankBin] = useState(() => {
-    const app = findBankingAppByKey(defaultWallet?.icon || defaultWallet?.linkedAppPackage);
+    const app = findBankingAppByKey(
+      defaultReceivingWallet?.icon || defaultReceivingWallet?.linkedAppPackage,
+    );
     return app?.vietQrBin || '';
   });
-  const [accountNumber, setAccountNumber] = useState(defaultWallet?.accountNumber ?? '');
+  const [accountNumber, setAccountNumber] = useState(
+    defaultReceivingWallet?.accountNumber ?? '',
+  );
   const [accountHolder, setAccountHolder] = useState(
-    defaultWallet
-      ? (defaultWallet.accountHolder || user?.fullName || defaultHostName).toUpperCase()
+    defaultReceivingWallet
+      ? (defaultReceivingWallet.accountHolder || user?.fullName || defaultHostName).toUpperCase()
       : '',
   );
   const [transferNote, setTransferNote] = useState(() =>
@@ -330,7 +352,10 @@ export default function CreateSplitScreen() {
       return;
     }
 
-    const nextDefaultWallet = wallets.find((w) => w.isDefault) ?? wallets[0];
+    const nextPaidWallet = wallets.find((w) => w.isDefault) ?? wallets[0];
+    setPaidWalletId(nextPaidWallet?.id ?? '');
+    const nextDefaultWallet =
+      receivingWallets.find((w) => w.isDefault) ?? receivingWallets[0];
     setSelectedWalletId(nextDefaultWallet?.id ?? 'manual');
     setIsEditingBankInfo(!nextDefaultWallet);
     setManualBankKey(null);
@@ -555,8 +580,33 @@ export default function CreateSplitScreen() {
     return opts;
   }, [allBankCatalog, i18n.language, manualBankKey, bankName, bankBin, t]);
 
-  const walletSourceOptions = useMemo<DropdownOption[]>(() => {
-    const opts: DropdownOption[] = wallets.map((w) => ({
+  const paidWalletOptions = useMemo<DropdownOption[]>(() => {
+    return wallets.map((w) => ({
+      value: w.id,
+      label: w.name,
+      subtitle: [w.bankName !== w.name ? w.bankName : '', w.accountNumber]
+        .filter(Boolean)
+        .join(' • '),
+      icon: (
+        <PrimaryWalletIcon
+          isPrimary={Boolean(w.isDefault)}
+          size={34}
+          animate={false}
+        >
+          <PaymentSourceIcon
+            type={w.type}
+            iconKey={w.icon || w.linkedAppPackage}
+            iconBase64={w.iconBase64}
+            brandColor={w.color}
+            size={34}
+          />
+        </PrimaryWalletIcon>
+      ),
+    }));
+  }, [wallets]);
+
+  const receivingWalletOptions = useMemo<DropdownOption[]>(() => {
+    const opts: DropdownOption[] = receivingWallets.map((w) => ({
       value: w.id,
       label: w.name,
       subtitle: [w.bankName !== w.name ? w.bankName : '', w.accountNumber]
@@ -588,95 +638,294 @@ export default function CreateSplitScreen() {
       ),
     });
     return opts;
-  }, [wallets, t]);
+  }, [receivingWallets, t]);
+
+  const paidWalletObj = useMemo(
+    () => wallets.find((w) => w.id === paidWalletId) ?? defaultWallet,
+    [wallets, paidWalletId, defaultWallet],
+  );
 
   const selectedWalletObj = useMemo(
-    () => wallets.find((w) => w.id === selectedWalletId),
-    [wallets, selectedWalletId],
+    () => receivingWallets.find((w) => w.id === selectedWalletId),
+    [receivingWallets, selectedWalletId],
   );
 
   const isUuid = (value: string): boolean =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
-  const handleFinishAndSave = async () => {
-    const finalTotal =
-      splitMode === 'itemized' && allocatedSum > 0 ? allocatedSum : totalAmount;
-    const isOwnerHost = payerType === 'me';
-    const hostDisplayName = isOwnerHost
-      ? hostName.trim() || defaultHostName
-      : otherPayerName.trim() || defaultHostName;
-    const resolvedWalletName =
-      isOwnerHost && selectedWalletObj
-        ? selectedWalletObj.name
-        : bankName.trim() || t('addTx.unassignedWallet');
-    const resolvedTemplate =
-      transferNote.trim() || getDefaultTransferNoteTemplate(i18n.language);
-
-    if (!selectedWalletObj || !isUuid(selectedWalletObj.id)) {
-      showToast({ type: 'error', message: t('common.error') });
-      return;
+  const showBeError = (dialogTitle: string, err: unknown) => {
+    const text = formatApiError(extractApiError(err));
+    if (__DEV__) {
+      console.warn('[CreateSplit]', dialogTitle, text);
     }
+    Alert.alert(dialogTitle, text, [
+      {
+        text: 'Sao chép lỗi',
+        onPress: () => {
+          void Clipboard.setStringAsync(text);
+        },
+      },
+      { text: 'Đóng', style: 'cancel' },
+    ]);
+  };
 
-    const participants = computedMembers.map((member) => ({
-      name: member.name,
-      isHost: member.isHost,
-      amountOwed: member.amount,
-    }));
-    const participantIndexById = new Map(
-      computedMembers.map((member, index) => [member.id, index]),
-    );
-    const request: CreateSplitBillRequest = {
-      receivingWalletId: selectedWalletObj.id,
-      title: title.trim(),
-      totalAmount: finalTotal,
-      splitMethod: splitMode === 'equal' ? 'EQUAL' : splitMode === 'itemized' ? 'BY_ITEM' : 'CUSTOM',
-      eventDate: new Date(`${dateKey}T${time}:00`).toISOString(),
-      locationName: location.trim() || t('split.noLocation'),
-      vietqrBankBin: bankBin || undefined,
-      vietqrAccountNo: accountNumber.trim(),
-      vietqrAccountName: accountHolder.trim().toUpperCase() || hostDisplayName.toUpperCase(),
-      vietqrTransferMessage: resolvedTemplate,
-      recordHostExpense: isOwnerHost,
-      hostExpenseWalletId: isOwnerHost ? selectedWalletObj.id : undefined,
-      participants,
-      items: splitMode === 'itemized' ? dishes.map((dish) => ({
-        name: dish.name,
-        quantity: 1,
-        unitPrice: dish.price,
-        sharedParticipantIndexes: dish.memberIds
-          .map((memberId) => participantIndexById.get(memberId))
-          .filter((index): index is number => index !== undefined),
-      })) : undefined,
-    };
-    const created = (await splitService.create(request)).data;
+  const handleFinishAndSave = async () => {
+    if (isSavingBill) return;
+    setIsSavingBill(true);
 
-    if (isOwnerHost && selectedWalletId !== 'manual' && finalTotal > 0) {
-      await addTransaction({
-        type: 'expense',
-        amount: finalTotal,
-        categoryId: selectedCategoryId,
-        walletName: resolvedWalletName,
-        note: title.trim(),
+    try {
+      const finalTotal =
+        splitMode === 'itemized' && allocatedSum > 0 ? allocatedSum : totalAmount;
+      const isOwnerHost = payerType === 'me';
+      const hostDisplayName = isOwnerHost
+        ? hostName.trim() || defaultHostName
+        : otherPayerName.trim() || defaultHostName;
+      const resolvedWalletName =
+        isOwnerHost && selectedWalletObj
+          ? selectedWalletObj.name
+          : bankName.trim() || t('addTx.unassignedWallet');
+      const resolvedTemplate =
+        transferNote.trim() || getDefaultTransferNoteTemplate(i18n.language);
+
+      const resolvedAccountNo = accountNumber.trim() || selectedWalletObj?.accountNumber?.trim() || '';
+      const resolvedAccountName =
+        accountHolder.trim().toUpperCase() ||
+        selectedWalletObj?.accountHolder?.trim().toUpperCase() ||
+        hostDisplayName.toUpperCase();
+      const resolvedBankName = bankName.trim() || selectedWalletObj?.bankName || resolvedWalletName;
+
+      // Pre-checks: require real auth + account number + >= 2 participants
+      const accessToken = await getItem(STORAGE_KEYS.ACCESS_TOKEN);
+      if (!useAuthStore.getState().isAuthenticated || !accessToken) {
+        Alert.alert(
+          'Cần đăng nhập',
+          'Bạn cần đăng nhập để tạo hoá đơn và nhận link thanh toán từ máy chủ.',
+        );
+        return;
+      }
+
+      if (!resolvedAccountNo) {
+        Alert.alert(
+          'Thiếu số tài khoản nhận tiền',
+          'Vui lòng nhập số tài khoản hoặc chọn nguồn tiền nhận có số tài khoản trước khi lưu hoá đơn.',
+        );
+        return;
+      }
+
+      if (computedMembers.length < 2) {
+        Alert.alert('Thiếu thành viên', t('split.minMembersError'));
+        return;
+      }
+
+      // Step A: Resolve BE wallet UUID
+      let backendWallet: WalletResponse | undefined;
+      let resolvedBackendWalletId: string | undefined =
+        selectedWalletObj && isUuid(selectedWalletObj.id) ? selectedWalletObj.id : undefined;
+
+      if (!resolvedBackendWalletId) {
+        let beWallets: WalletResponse[] = [];
+        try {
+          const beWalletsRes = await walletService.list();
+          beWallets = (beWalletsRes.data?.wallets ?? []).filter((w) => !w.isArchived);
+        } catch (err) {
+          showBeError('Không lấy được ví trên máy chủ', err);
+          return;
+        }
+
+        const beReceivingWallets = beWallets.filter(
+          (w) => w.type === 'BANK' || w.type === 'E_WALLET',
+        );
+        const matched =
+          (selectedWalletObj
+            ? beReceivingWallets.find(
+                (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
+              ) ??
+              beWallets.find(
+                (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
+              )
+            : undefined) ??
+          beReceivingWallets.find((w) => w.isDefault) ??
+          beReceivingWallets[0] ??
+          beWallets.find((w) => w.isDefault) ??
+          beWallets[0];
+
+        if (matched) {
+          backendWallet = matched;
+          resolvedBackendWalletId = matched.id;
+        } else {
+          try {
+            const createdBeWallet = (
+              await walletService.create({
+                name: resolvedWalletName.slice(0, 100),
+                type: 'CASH',
+                balance: selectedWalletObj?.balance ?? 0,
+                isDefault: true,
+              })
+            ).data;
+            backendWallet = createdBeWallet;
+            resolvedBackendWalletId = createdBeWallet?.id;
+          } catch (err) {
+            showBeError('Không tạo được ví trên máy chủ', err);
+            return;
+          }
+        }
+      }
+
+      if (!resolvedBackendWalletId) {
+        Alert.alert(
+          'Không lấy được ví trên máy chủ',
+          'Không xác định được UUID ví nhận tiền từ máy chủ. Vui lòng thử lại.',
+        );
+        return;
+      }
+
+      // Step B: Build CreateSplitBillRequest matching live BE OpenAPI spec
+      const participants = computedMembers.map((member) => ({
+        name: member.name.slice(0, 100),
+        isHost: member.isHost,
+        amountOwed: member.amount,
+      }));
+      const participantIndexById = new Map(
+        computedMembers.map((member, index) => [member.id, index]),
+      );
+      const validBin =
+        bankBin && /^\d{6}$/.test(bankBin)
+          ? bankBin
+          : backendWallet?.provider?.binCode && /^\d{6}$/.test(backendWallet.provider.binCode)
+            ? backendWallet.provider.binCode
+            : undefined;
+      const trimmedLocation = location.trim();
+      const itemizedPayload =
+        splitMode === 'itemized'
+          ? dishes
+              .map((dish) => ({
+                name: dish.name.slice(0, 150),
+                quantity: 1,
+                unitPrice: dish.price,
+                sharedParticipantIndexes: dish.memberIds
+                  .map((memberId) => participantIndexById.get(memberId))
+                  .filter((index): index is number => index !== undefined),
+              }))
+              .filter((item) => item.sharedParticipantIndexes.length > 0)
+          : undefined;
+
+      const request: CreateSplitBillRequest = {
+        receivingWalletId: resolvedBackendWalletId,
+        title: title.trim().slice(0, 200),
+        totalAmount: finalTotal,
+        splitMethod: splitMode === 'equal' ? 'EQUAL' : splitMode === 'itemized' ? 'BY_ITEM' : 'CUSTOM',
+        eventDate: new Date(`${dateKey}T${time}:00`).toISOString(),
+        ...(trimmedLocation ? { locationName: trimmedLocation.slice(0, 200) } : {}),
+        ...(backendWallet?.provider?.id ? { vietqrProviderId: backendWallet.provider.id } : {}),
+        ...(validBin ? { vietqrBankBin: validBin.slice(0, 20) } : {}),
+        vietqrAccountNo: resolvedAccountNo.slice(0, 50),
+        vietqrAccountName: resolvedAccountName.slice(0, 100),
+        vietqrTransferMessage: resolvedTemplate.slice(0, 100),
+        autoBalanceHost: splitMode === 'equal',
+        recordHostExpense: false,
+        participants,
+        ...(itemizedPayload && itemizedPayload.length > 0 ? { items: itemizedPayload } : {}),
+      };
+
+      // Step C: Call BE POST /api/v1/split-bills
+      let remoteBill: Awaited<ReturnType<typeof splitService.create>>['data'] | undefined;
+      try {
+        remoteBill = (await splitService.create(request)).data;
+      } catch (err) {
+        showBeError('Máy chủ từ chối tạo hoá đơn', err);
+        return;
+      }
+
+      if (!remoteBill?.id || !remoteBill?.shareToken) {
+        Alert.alert(
+          'Máy chủ không trả về shareToken',
+          JSON.stringify(remoteBill ?? null).slice(0, 1500),
+        );
+        return;
+      }
+
+      // Step D: Save locally using ONLY real BE IDs & shareToken
+      const storeAddSplitBill = useFinanceStore.getState().addSplitBill;
+      if (typeof storeAddSplitBill !== 'function') {
+        Alert.alert('Vui lòng tải lại ứng dụng', 'Trạng thái lưu trữ chưa sẵn sàng.');
+        return;
+      }
+
+      const mappedMembers = remoteBill.participants.map((p) => ({
+        id: p.id,
+        name: p.name,
+        isHost: Boolean(p.isHost),
+        amount: Math.round(p.amountOwed ?? 0),
+        paid: Boolean(p.isHost) || (p.paymentStatus !== undefined && p.paymentStatus !== 'UNPAID'),
+        paidAt: p.paidAt ?? (p.isHost ? new Date().toISOString() : null),
+        paidMethod:
+          p.paymentStatus === 'PAID_CASH'
+            ? ('cash' as const)
+            : p.isHost || p.paymentStatus === 'PAID_TRANSFER' || p.paymentStatus === 'PAID_BY_HOST'
+              ? ('transfer' as const)
+              : null,
+        avatarUrl: p.avatarUrl ?? null,
+        isAutoBalanced: p.isAutoBalanced,
+        customNote: p.customNote ?? null,
+      }));
+
+      const hostMember = mappedMembers.find((m) => m.isHost);
+      const created = await storeAddSplitBill({
+        id: remoteBill.id,
+        createdAt: remoteBill.createdAt,
+        title: remoteBill.title || title.trim(),
+        totalAmount: remoteBill.totalAmount ?? finalTotal,
         date: dateKey,
         time,
+        location: remoteBill.locationName || trimmedLocation || t('split.noLocation'),
+        hostId: hostMember?.id ?? mappedMembers[0]?.id ?? 'host-1',
+        isOwnerHost,
+        mode: splitMode,
+        members: mappedMembers,
+        dishes: splitMode === 'itemized' ? dishes : [],
+        bankName: remoteBill.vietqrBankName || resolvedBankName,
+        bankBin: remoteBill.vietqrBankBin || validBin,
+        accountNumber: remoteBill.vietqrAccountNo || resolvedAccountNo,
+        accountHolder: remoteBill.vietqrAccountName || resolvedAccountName,
+        transferNote: remoteBill.vietqrTransferMessage || resolvedTemplate,
+        categoryId: selectedCategoryId,
+        walletName: isOwnerHost && selectedWalletId !== 'manual' ? resolvedWalletName : undefined,
+        receivingWalletId: remoteBill.receivingWallet?.id ?? resolvedBackendWalletId,
+        shareToken: remoteBill.shareToken,
+        status: remoteBill.status,
       });
+
+      if (isOwnerHost && paidWalletObj && finalTotal > 0) {
+        await addTransaction({
+          type: 'expense',
+          amount: finalTotal,
+          categoryId: selectedCategoryId,
+          walletName: paidWalletObj.name,
+          note: title.trim(),
+          date: dateKey,
+          time,
+        });
+      }
+
+      const summaryLines = [
+        `Bill: ${created.title} (${formatVnd(created.totalAmount)})`,
+        ...created.members
+          .filter((participant) => !participant.isHost)
+          .map((participant) => `• ${participant.name}: ${formatVnd(participant.amount)}`),
+        `${created.bankName} - ${created.accountNumber} (${created.accountHolder})`,
+        `https://app.ninepaws.dpdns.org/bill/${remoteBill.shareToken}`,
+      ].join('\n');
+
+      await Clipboard.setStringAsync(summaryLines);
+      setShowAmountKeypad(false);
+      showToast({ type: 'success', message: t('split.savedToast') });
+      router.replace({
+        pathname: '/split-detail',
+        params: { id: remoteBill.id, showQr: '1' },
+      });
+    } finally {
+      setIsSavingBill(false);
     }
-
-    const summaryLines = [
-      `Bill: ${created.title} (${formatVnd(created.totalAmount)})`,
-      ...created.participants
-        .filter((participant) => !participant.isHost)
-        .map((participant) => `• ${participant.name}: ${formatVnd(participant.amountOwed ?? 0)}`),
-      `${created.vietqrBankName ?? ''} - ${created.vietqrAccountNo} (${created.vietqrAccountName})`,
-    ].join('\n');
-
-    await Clipboard.setStringAsync(summaryLines);
-    setShowAmountKeypad(false);
-    showToast({ type: 'success', message: t('split.savedToast') });
-    router.replace({
-      pathname: '/split-detail',
-      params: { id: created.id, showQr: '1' },
-    });
   };
 
   return (
@@ -1684,6 +1933,18 @@ export default function CreateSplitScreen() {
                   </View>
 
                   {payerType === 'me' && wallets.length > 0 ? (
+                    <View style={{ marginBottom: 12 }}>
+                      <Dropdown
+                        label="Nguồn tiền đã dùng để trả trước"
+                        placeholder="Chọn nguồn tiền đã trả"
+                        value={paidWalletId}
+                        options={paidWalletOptions}
+                        onChange={(val) => setPaidWalletId(val)}
+                      />
+                    </View>
+                  ) : null}
+
+                  {payerType === 'me' && receivingWallets.length > 0 ? (
                     <View style={styles.sourceModeTabs}>
                       <Pressable
                         onPress={() => {
@@ -1691,7 +1952,7 @@ export default function CreateSplitScreen() {
                           setIsBankInfoFromQr(false);
                           setIsAccountHolderFromQr(false);
                           const nextWallet =
-                            wallets.find((w) => w.isDefault) ?? wallets[0];
+                            receivingWallets.find((w) => w.isDefault) ?? receivingWallets[0];
                           if (!nextWallet) return;
                           setSelectedWalletId(nextWallet.id);
                           const app = findBankingAppByKey(
@@ -1707,9 +1968,7 @@ export default function CreateSplitScreen() {
                               defaultHostName
                             ).toUpperCase(),
                           );
-                          setIsEditingBankInfo(
-                            nextWallet.type !== 'cash' && !nextWallet.accountNumber,
-                          );
+                          setIsEditingBankInfo(!nextWallet.accountNumber);
                         }}
                         style={[
                           styles.sourceModeTab,
@@ -1759,10 +2018,10 @@ export default function CreateSplitScreen() {
                   {payerType === 'me' && selectedWalletId !== 'manual' ? (
                     <>
                       <Dropdown
-                        label={t('split.receivingSourceLabel')}
+                        label="Nguồn tiền nhận tiền trả lại"
                         placeholder={t('split.receivingSourcePlaceholder')}
                         value={selectedWalletId}
-                        options={walletSourceOptions}
+                        options={receivingWalletOptions}
                         onChange={(val) => {
                           setSelectedWalletId(val);
                           if (val === 'manual') {
@@ -1774,7 +2033,7 @@ export default function CreateSplitScreen() {
                             setAccountHolder('');
                             return;
                           }
-                          const chosen = wallets.find((w) => w.id === val);
+                          const chosen = receivingWallets.find((w) => w.id === val);
                           if (chosen) {
                             const app = findBankingAppByKey(
                               chosen.icon || chosen.linkedAppPackage,
@@ -2066,8 +2325,16 @@ export default function CreateSplitScreen() {
                 >
                   <ArrowLeft size={18} color="#374151" />
                 </Pressable>
-                <Pressable onPress={handleFinishAndSave} style={styles.pillPrimaryBtn}>
-                  <Check size={18} color="#FFFFFF" strokeWidth={2.5} />
+                <Pressable
+                  onPress={handleFinishAndSave}
+                  disabled={isSavingBill}
+                  style={[styles.pillPrimaryBtn, isSavingBill && { opacity: 0.6 }]}
+                >
+                  {isSavingBill ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Check size={18} color="#FFFFFF" strokeWidth={2.5} />
+                  )}
                   <Text style={styles.primaryBtnText}>{t('split.saveAndShare')}</Text>
                 </Pressable>
               </View>

@@ -16,6 +16,15 @@ export interface RecurringNotificationPayload {
   planName: string;
 }
 
+export interface SplitTransferNotificationPayload {
+  action: 'confirm_split_transfer';
+  billId: string;
+  participantId: string;
+  participantName: string;
+  amount: number;
+  billTitle: string;
+}
+
 export interface RecurringNotificationPlan {
   id: string;
   name: string;
@@ -203,8 +212,55 @@ function parseRecurringPayload(data: unknown): RecurringNotificationPayload | nu
   };
 }
 
+export const notifyHostTransferPending = async (
+  payload: Omit<SplitTransferNotificationPayload, 'action'>,
+): Promise<void> => {
+  if (Platform.OS === 'web' || !expoNotificationsModule) return;
+  try {
+    const formattedAmount = new Intl.NumberFormat('vi-VN').format(payload.amount);
+    const fullPayload: SplitTransferNotificationPayload = {
+      action: 'confirm_split_transfer',
+      ...payload,
+    };
+
+    await expoNotificationsModule.scheduleNotificationAsync({
+      identifier: `split-pending-${payload.billId}-${payload.participantId}`,
+      content: {
+        title: `Có người báo đã chuyển khoản`,
+        body: `${payload.participantName} đã báo chuyển khoản ${formattedAmount} ₫ cho bill ${payload.billTitle}. Vui lòng kiểm tra tài khoản và xác nhận.`,
+        sound: true,
+        data: fullPayload as unknown as Record<string, unknown>,
+      },
+      trigger: null,
+    });
+  } catch {
+    // Best effort in environments without full notification support
+  }
+};
+
+export function parseSplitTransferPayload(data: unknown): SplitTransferNotificationPayload | null {
+  if (!data || typeof data !== 'object') return null;
+  const record = data as Record<string, unknown>;
+  if (
+    record.action !== 'confirm_split_transfer' ||
+    typeof record.billId !== 'string' ||
+    typeof record.participantId !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    action: 'confirm_split_transfer',
+    billId: record.billId,
+    participantId: record.participantId,
+    participantName: typeof record.participantName === 'string' ? record.participantName : '',
+    amount: typeof record.amount === 'number' ? record.amount : 0,
+    billTitle: typeof record.billTitle === 'string' ? record.billTitle : '',
+  };
+}
+
 export const subscribeToNotificationResponses = (
   onRecurringTap: (payload: RecurringNotificationPayload) => void,
+  onSplitTransferTap?: (payload: SplitTransferNotificationPayload) => void,
 ): (() => void) => {
   if (Platform.OS === 'web' || !expoNotificationsModule) {
     return () => {};
@@ -216,18 +272,30 @@ export const subscribeToNotificationResponses = (
     .getLastNotificationResponseAsync()
     .then((response) => {
       if (!isMounted || !response) return;
-      const payload = parseRecurringPayload(response.notification.request.content.data);
+      const data = response.notification.request.content.data;
+      const payload = parseRecurringPayload(data);
       if (payload) {
         onRecurringTap(payload);
+        return;
+      }
+      const splitPayload = parseSplitTransferPayload(data);
+      if (splitPayload && onSplitTransferTap) {
+        onSplitTransferTap(splitPayload);
       }
     })
     .catch(() => {});
 
   const subscription = expoNotificationsModule.addNotificationResponseReceivedListener(
     (response) => {
-      const payload = parseRecurringPayload(response.notification.request.content.data);
+      const data = response.notification.request.content.data;
+      const payload = parseRecurringPayload(data);
       if (payload) {
         onRecurringTap(payload);
+        return;
+      }
+      const splitPayload = parseSplitTransferPayload(data);
+      if (splitPayload && onSplitTransferTap) {
+        onSplitTransferTap(splitPayload);
       }
     },
   );

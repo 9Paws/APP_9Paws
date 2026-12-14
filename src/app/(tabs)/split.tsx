@@ -1,16 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
+  CheckCircle2,
   ChevronRight,
   Plus,
   Receipt,
@@ -42,7 +44,7 @@ export default function SplitScreen() {
     setIsLoading(true);
     try {
       const response = await splitService.list({ page: 0, size: 50 });
-      setSplitBills(response.data.items);
+      setSplitBills(response.data?.items ?? []);
       setIsOffline(false);
     } catch {
       setSplitBills([]);
@@ -52,18 +54,20 @@ export default function SplitScreen() {
     }
   }, [isAuthenticated]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
+  useFocusEffect(
+    useCallback(() => {
       void loadBills();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [loadBills]);
+    }, [loadBills]),
+  );
 
   const billStats = useMemo(() => {
-    const pendingAmount = splitBills.reduce(
-      (sum, bill) => sum + (bill.totalAmount - (bill.collectedAmount ?? 0)),
-      0,
-    );
+    const pendingAmount = splitBills.reduce((sum, bill) => {
+      if (bill.status === 'COMPLETED') return sum;
+      const remaining =
+        bill.remainingToCollect ??
+        Math.max(0, (bill.totalToCollect ?? 0) - (bill.collectedAmount ?? 0));
+      return sum + remaining;
+    }, 0);
     const settledCount = splitBills.filter((bill) => bill.status === 'COMPLETED').length;
     return { pendingAmount, settledCount };
   }, [splitBills]);
@@ -96,6 +100,13 @@ export default function SplitScreen() {
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={() => void loadBills()}
+            tintColor="#FF6B35"
+          />
+        }
         contentContainerStyle={[
           styles.scrollContent,
           {
@@ -195,12 +206,21 @@ export default function SplitScreen() {
                       params: { id: bill.id },
                     });
                   }}
-                  style={styles.billCard}
+                  style={[styles.billCard, isSettled && styles.billCardSettled]}
                   accessibilityRole="button"
                 >
                   <View style={styles.billTop}>
-                    <View style={styles.billIconBox}>
-                      <Receipt size={20} color="#FF6B35" />
+                    <View
+                      style={[
+                        styles.billIconBox,
+                        isSettled && styles.billIconBoxSettled,
+                      ]}
+                    >
+                      {isSettled ? (
+                        <CheckCircle2 size={20} color="#059669" strokeWidth={2.3} />
+                      ) : (
+                        <Receipt size={20} color="#FF6B35" />
+                      )}
                     </View>
                     <View style={styles.billTitleCol}>
                       <Text style={styles.billTitle} numberOfLines={1}>
@@ -221,7 +241,12 @@ export default function SplitScreen() {
                   </View>
 
                   <View style={styles.billBottom}>
-                    <Text style={styles.billTotal}>
+                    <Text
+                      style={[
+                        styles.billTotal,
+                        isSettled && styles.billTotalSettled,
+                      ]}
+                    >
                       {formatVnd(bill.totalAmount)}
                     </Text>
                     <View
@@ -232,6 +257,9 @@ export default function SplitScreen() {
                           : styles.billProgressBadgePending,
                       ]}
                     >
+                      {isSettled ? (
+                        <CheckCircle2 size={12} color="#047857" strokeWidth={2.5} />
+                      ) : null}
                       <Text
                         style={[
                           styles.billProgressText,
@@ -411,6 +439,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F3EAE0',
   },
+  billCardSettled: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#A7F3D0',
+    borderWidth: 1.5,
+  },
   billTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -424,6 +457,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF0EA',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  billIconBoxSettled: {
+    backgroundColor: '#DCFCE7',
   },
   billTitleCol: {
     flex: 1,
@@ -453,7 +489,13 @@ const styles = StyleSheet.create({
     color: '#FF6B35',
     fontVariant: ['tabular-nums'],
   },
+  billTotalSettled: {
+    color: '#047857',
+  },
   billProgressBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
