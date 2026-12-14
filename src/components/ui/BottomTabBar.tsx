@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Sparkles } from 'lucide-react-native';
 import { useAuthStore } from '@/stores/auth.store';
+import { useUiStore } from '@/stores/ui.store';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import Svg, {
   Circle,
@@ -16,6 +17,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -418,13 +420,66 @@ export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProp
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const [loginPromptFeature, setLoginPromptFeature] = useState<'split' | 'chat' | null>(null);
+  const isTabBarHidden = useUiStore((s) => s.isTabBarHidden);
+  const [loginModalVisible, setLoginModalVisible] = useState(false);
+  const [loginPromptFeature, setLoginPromptFeature] = useState<'split' | 'chat'>('split');
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const showDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideProgress = useSharedValue(0);
   const activeRouteName = state.routes[state.index]?.name;
   const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 16 : 12);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => {
+      if (showDelayTimerRef.current) {
+        clearTimeout(showDelayTimerRef.current);
+        showDelayTimerRef.current = null;
+      }
+      setIsKeyboardVisible(true);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      if (showDelayTimerRef.current) {
+        clearTimeout(showDelayTimerRef.current);
+      }
+      showDelayTimerRef.current = setTimeout(() => {
+        setIsKeyboardVisible(false);
+        showDelayTimerRef.current = null;
+      }, 100);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (showDelayTimerRef.current) {
+        clearTimeout(showDelayTimerRef.current);
+      }
+    };
+  }, []);
+
+  const shouldHide = isKeyboardVisible || isTabBarHidden;
+
+  useEffect(() => {
+    if (shouldHide) {
+      hideProgress.set(
+        withTiming(1, { duration: 170, easing: Easing.out(Easing.cubic) }),
+      );
+    } else {
+      hideProgress.set(
+        withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }),
+      );
+    }
+  }, [shouldHide, hideProgress]);
+
+  const wrapperAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: 1 - hideProgress.value,
+    transform: [{ translateY: hideProgress.value * 130 }],
+  }));
 
   const handleTabPress = (tabName: VisibleTabName, isFocused: boolean) => {
     if (tabName === 'split' && !isAuthenticated) {
       setLoginPromptFeature('split');
+      setLoginModalVisible(true);
       return;
     }
 
@@ -444,11 +499,12 @@ export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProp
 
   return (
     <>
-      <View
-        pointerEvents="box-none"
+      <Animated.View
+        pointerEvents={shouldHide ? 'none' : 'box-none'}
         style={[
           styles.wrapper,
           { paddingBottom: bottomPad },
+          wrapperAnimatedStyle,
         ]}
       >
         <FloatingMiuMiuButton
@@ -457,6 +513,7 @@ export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProp
           onPress={() => {
             if (!isAuthenticated) {
               setLoginPromptFeature('chat');
+              setLoginModalVisible(true);
               return;
             }
             router.push('/miumiu-chat');
@@ -499,11 +556,11 @@ export function BottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProp
             );
           })}
         </View>
-      </View>
+      </Animated.View>
 
       <LoginRequiredModal
-        visible={loginPromptFeature !== null}
-        onClose={() => setLoginPromptFeature(null)}
+        visible={loginModalVisible}
+        onClose={() => setLoginModalVisible(false)}
         redirect={loginPromptFeature === 'chat' ? '/miumiu-chat' : '/(tabs)/split'}
         title={
           loginPromptFeature === 'chat'

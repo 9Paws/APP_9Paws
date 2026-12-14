@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -25,7 +26,7 @@ import {
 import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
-import { formatNumberDots, getCurrencyMeta, getFriendlyDateLabel } from '@/lib/format';
+import { formatNumberDots, getCurrencyMeta, getFriendlyDateLabel, toDateKey } from '@/lib/format';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
 import { MiuMiuTip } from '@/components/ui/MiuMiuTip';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
@@ -83,6 +84,11 @@ export default function EditTransactionScreen() {
       return;
     }
 
+    if (dateKey > toDateKey(new Date())) {
+      showToast({ type: 'error', message: t('addTx.futureDateError') });
+      return;
+    }
+
     await updateTransaction(tx.id, {
       amount: numericAmount,
       categoryId,
@@ -126,10 +132,11 @@ export default function EditTransactionScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(insets.bottom, 24) },
+            { flexGrow: 1, paddingBottom: Math.max(insets.bottom, 24) },
           ]}
           keyboardShouldPersistTaps="handled"
         >
+          <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
           {/* Amount Input */}
           <Text style={styles.fieldLabel}>{t('editTx.amountLabel')}</Text>
           <View style={styles.amountBox}>
@@ -147,7 +154,7 @@ export default function EditTransactionScreen() {
                 isExpense ? styles.expenseColor : styles.incomeColor,
               ]}
               keyboardType="numeric"
-              value={formatNumberDots(amountText)}
+              value={formatNumberDots(amountText, i18n.language)}
               onChangeText={(val) => setAmountText(val.replace(/[^0-9]/g, ''))}
             />
             <Text style={styles.currencySuffix}>{getCurrencyMeta(currentCurrency).symbol}</Text>
@@ -242,6 +249,7 @@ export default function EditTransactionScreen() {
               <Text style={styles.updateText}>{t('editTx.update')}</Text>
             </Pressable>
           </View>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
 

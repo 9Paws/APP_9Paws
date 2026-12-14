@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -31,7 +33,7 @@ export default function OtpScreen() {
   const email = params.email || 'mai.nguyen@example.com';
   const redirect = params.redirect;
 
-  const { setAuth } = useAuthStore();
+  const setAuth = useAuthStore((s) => s.setAuth);
   const showToast = useToastStore((state) => state.showToast);
   const [otp, setOtp] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -128,6 +130,7 @@ export default function OtpScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <Pressable accessible={false} style={{ flexGrow: 1 }} onPress={Keyboard.dismiss}>
         <View className="flex-1 px-6 pt-12 pb-8">
           {/* Back button */}
           <TouchableOpacity
@@ -215,6 +218,7 @@ export default function OtpScreen() {
             />
           </View>
         </View>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );

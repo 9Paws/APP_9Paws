@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Keyboard,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -12,12 +14,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { Check, ChevronDown } from 'lucide-react-native';
+import { Check, ChevronDown, Search } from 'lucide-react-native';
 
 export interface DropdownOption {
   value: string;
   label: string;
   subtitle?: string;
+  badge?: string;
   icon?: React.ReactNode;
 }
 
@@ -32,10 +35,22 @@ interface DropdownProps {
   disabled?: boolean;
   required?: boolean;
   error?: string;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptySearchText?: string;
 }
 
 const ITEM_HEIGHT = 72;
-const MAX_MENU_HEIGHT = 288;
+const SEARCH_HEADER_HEIGHT = 54;
+const MAX_MENU_HEIGHT = 300;
+
+function normalizeSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 export const Dropdown: React.FC<DropdownProps> = ({
   label,
@@ -48,23 +63,45 @@ export const Dropdown: React.FC<DropdownProps> = ({
   disabled = false,
   required = false,
   error,
+  searchable = false,
+  searchPlaceholder = 'Tìm kiếm...',
+  emptySearchText = 'Không tìm thấy kết quả',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const menuHeight = useSharedValue(0);
   const menuOpacity = useSharedValue(0);
   const chevronRotation = useSharedValue(0);
 
+  const filteredOptions = useMemo(() => {
+    if (!searchable || !searchQuery.trim()) return options;
+    const q = normalizeSearch(searchQuery);
+    return options.filter(
+      (opt) =>
+        normalizeSearch(opt.label).includes(q) ||
+        (opt.subtitle ? normalizeSearch(opt.subtitle).includes(q) : false),
+    );
+  }, [options, searchable, searchQuery]);
+
   const setOpenState = (nextOpen: boolean) => {
+    if (!nextOpen || !searchable) {
+      Keyboard.dismiss();
+    }
     setIsOpen(nextOpen);
     onOpenChange?.(nextOpen);
 
     if (nextOpen) {
-      const targetHeight = Math.min(options.length * ITEM_HEIGHT, MAX_MENU_HEIGHT);
+      const contentHeight =
+        options.length * ITEM_HEIGHT + (searchable ? SEARCH_HEADER_HEIGHT : 0);
+      const targetHeight = searchable
+        ? Math.min(Math.max(contentHeight, ITEM_HEIGHT + SEARCH_HEADER_HEIGHT), MAX_MENU_HEIGHT)
+        : Math.min(contentHeight, MAX_MENU_HEIGHT);
       menuHeight.set(withTiming(targetHeight, { duration: 200 }));
       menuOpacity.set(withTiming(1, { duration: 160 }));
       chevronRotation.set(withSpring(180, { damping: 16, stiffness: 220 }));
     } else {
+      setSearchQuery('');
       menuHeight.set(withTiming(0, { duration: 150 }));
       menuOpacity.set(withTiming(0, { duration: 110 }));
       chevronRotation.set(withSpring(0, { damping: 16, stiffness: 220 }));
@@ -151,6 +188,20 @@ export const Dropdown: React.FC<DropdownProps> = ({
         ]}
         pointerEvents={isOpen ? 'auto' : 'none'}
       >
+        {searchable ? (
+          <View style={styles.searchHeader}>
+            <Search size={16} color="#9CA3AF" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={searchPlaceholder}
+              placeholderTextColor="#9CA3AF"
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+          </View>
+        ) : null}
+
         <ScrollView
           nestedScrollEnabled
           bounces={false}
@@ -158,51 +209,64 @@ export const Dropdown: React.FC<DropdownProps> = ({
           showsVerticalScrollIndicator={false}
           style={styles.menuScroll}
         >
-          {options.map((option, index) => {
-            const isSelected = value === option.value;
-            const isLast = index === options.length - 1;
+          {filteredOptions.length === 0 ? (
+            <View style={styles.emptySearchWrap}>
+              <Text style={styles.emptySearchText}>{emptySearchText}</Text>
+            </View>
+          ) : (
+            filteredOptions.map((option, index) => {
+              const isSelected = value === option.value;
+              const isLast = index === filteredOptions.length - 1;
 
-            return (
-              <TouchableOpacity
-                key={option.value}
-                activeOpacity={0.7}
-                onPress={() => handleSelect(option.value)}
-                accessibilityRole="menuitem"
-                accessibilityState={{ selected: isSelected }}
-                style={[
-                  styles.menuItem,
-                  isLast && styles.menuItemLast,
-                  isSelected && styles.menuItemSelected,
-                ]}
-              >
-                <View style={styles.menuItemLeft}>
-                  {option.icon ? (
-                    <View style={styles.iconBox}>{option.icon}</View>
-                  ) : null}
-                  <View style={styles.menuTextGroup}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.menuItemLabel,
-                        isSelected && styles.menuItemLabelSelected,
-                      ]}
-                    >
-                      {option.label}
-                    </Text>
-                    {option.subtitle ? (
-                      <Text numberOfLines={2} style={styles.menuItemSubtitle}>
-                        {option.subtitle}
-                      </Text>
+              return (
+                <TouchableOpacity
+                  key={option.value}
+                  activeOpacity={0.7}
+                  onPress={() => handleSelect(option.value)}
+                  accessibilityRole="menuitem"
+                  accessibilityState={{ selected: isSelected }}
+                  style={[
+                    styles.menuItem,
+                    isLast && styles.menuItemLast,
+                    isSelected && styles.menuItemSelected,
+                  ]}
+                >
+                  <View style={styles.menuItemLeft}>
+                    {option.icon ? (
+                      <View style={styles.iconBox}>{option.icon}</View>
                     ) : null}
+                    <View style={styles.menuTextGroup}>
+                      <View style={styles.menuLabelRow}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.menuItemLabel,
+                            isSelected && styles.menuItemLabelSelected,
+                          ]}
+                        >
+                          {option.label}
+                        </Text>
+                        {option.badge ? (
+                          <View style={styles.badgePill}>
+                            <Text style={styles.badgeText}>{option.badge}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      {option.subtitle ? (
+                        <Text numberOfLines={2} style={styles.menuItemSubtitle}>
+                          {option.subtitle}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
-                </View>
 
-                {isSelected ? (
-                  <Check size={18} color="#F15C22" strokeWidth={2.5} />
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
+                  {isSelected ? (
+                    <Check size={18} color="#F15C22" strokeWidth={2.5} />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })
+          )}
         </ScrollView>
       </Animated.View>
 
@@ -304,7 +368,52 @@ const styles = StyleSheet.create({
     borderWidth: 0,
   },
   menuScroll: {
-    maxHeight: MAX_MENU_HEIGHT,
+    flex: 1,
+  },
+  searchHeader: {
+    height: SEARCH_HEADER_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+    backgroundColor: '#FAF5EE',
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#1F2937',
+    paddingVertical: 8,
+  },
+  emptySearchWrap: {
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  emptySearchText: {
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#9CA3AF',
+  },
+  menuLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  badgePill: {
+    borderRadius: 999,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  badgeText: {
+    fontSize: 10,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#059669',
   },
   menuItem: {
     height: ITEM_HEIGHT,

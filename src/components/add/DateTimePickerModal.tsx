@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   Pressable,
@@ -29,7 +29,10 @@ interface DateTimePickerModalProps {
 const DIAL_SIZE = 224;
 const DIAL_CENTER = DIAL_SIZE / 2;
 const HAND_RADIUS = 80;
+const HAND_RADIUS_OUTER = 84;
+const HAND_RADIUS_INNER = 52;
 const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+const HOURS_24_INNER = [0, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] as const;
 const MINUTES_TICKS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const;
 
 interface MiniDayCell {
@@ -57,18 +60,15 @@ function buildMiniCalendar(year: number, monthIndex: number): MiniDayCell[] {
 }
 
 function parseTimeParts(timeStr: string): {
-  hour12: number;
+  hour24: number;
   minute: number;
-  isPm: boolean;
 } {
   const [hStr, mStr] = timeStr.split(':');
   const h24Raw = Number.parseInt(hStr ?? '', 10);
   const mRaw = Number.parseInt(mStr ?? '', 10);
-  const h24 = Number.isNaN(h24Raw) ? 12 : Math.max(0, Math.min(23, h24Raw));
+  const hour24 = Number.isNaN(h24Raw) ? 12 : Math.max(0, Math.min(23, h24Raw));
   const minute = Number.isNaN(mRaw) ? 0 : Math.max(0, Math.min(59, mRaw));
-  const isPm = h24 >= 12;
-  const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return { hour12, minute, isPm };
+  return { hour24, minute };
 }
 
 function pointToAngleDeg(x: number, y: number): number {
@@ -87,6 +87,7 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
   onConfirm,
 }: DateTimePickerModalProps) {
   const { t, i18n } = useTranslation();
+  const is24Hour = i18n.language.startsWith('vi');
   const initialDate = parseDateKey(dateKey);
   const initialTime = parseTimeParts(time);
 
@@ -95,13 +96,30 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
   const [draftDateKey, setDraftDateKey] = useState(dateKey);
 
-  const [hour12, setHour12] = useState(initialTime.hour12);
+  const [hour24, setHour24] = useState(initialTime.hour24);
   const [minute, setMinute] = useState(initialTime.minute);
-  const [isPm, setIsPm] = useState(initialTime.isPm);
   const [clockMode, setClockMode] = useState<'hour' | 'minute'>('hour');
+
+  useEffect(() => {
+    if (!visible) return;
+    const d = parseDateKey(dateKey);
+    const parsedTime = parseTimeParts(time);
+    setActiveTab('date');
+    setViewYear(d.getFullYear());
+    setViewMonth(d.getMonth());
+    setDraftDateKey(dateKey);
+    setHour24(parsedTime.hour24);
+    setMinute(parsedTime.minute);
+    setClockMode('hour');
+  }, [visible, dateKey, time]);
 
   const clockModeRef = useRef(clockMode);
   clockModeRef.current = clockMode;
+  const is24HourRef = useRef(is24Hour);
+  is24HourRef.current = is24Hour;
+
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  const isPm = hour24 >= 12;
 
   const cells = useMemo(() => buildMiniCalendar(viewYear, viewMonth), [viewYear, viewMonth]);
   const weekdays = t('history.weekdays', { returnObjects: true }) as string[];
@@ -119,7 +137,20 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
     const deg = pointToAngleDeg(x, y);
     if (clockModeRef.current === 'hour') {
       const step = Math.round(deg / 30) % 12;
-      setHour12(step === 0 ? 12 : step);
+      if (is24HourRef.current) {
+        const dist = Math.hypot(x - DIAL_CENTER, y - DIAL_CENTER);
+        if (dist < 68) {
+          setHour24(step === 0 ? 0 : step + 12);
+        } else {
+          setHour24(step === 0 ? 12 : step);
+        }
+      } else {
+        setHour24((prev) => {
+          const wasPm = prev >= 12;
+          const h12 = step === 0 ? 12 : step;
+          return wasPm ? (h12 === 12 ? 12 : h12 + 12) : h12 === 12 ? 0 : h12;
+        });
+      }
     } else {
       const min = Math.round(deg / 6) % 60;
       setMinute(min);
@@ -146,29 +177,37 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
     [],
   );
 
+  const isInner24Hour =
+    is24Hour && clockMode === 'hour' && (hour24 === 0 || hour24 >= 13);
+  const activeHandRadius =
+    clockMode === 'hour'
+      ? is24Hour
+        ? isInner24Hour
+          ? HAND_RADIUS_INNER
+          : HAND_RADIUS_OUTER
+        : HAND_RADIUS
+      : HAND_RADIUS;
   const activeAngleDeg =
-    clockMode === 'hour' ? (hour12 % 12) * 30 : minute * 6;
+    clockMode === 'hour' ? (hour24 % 12) * 30 : minute * 6;
   const activeAngleRad = ((activeAngleDeg - 90) * Math.PI) / 180;
-  const handX = DIAL_CENTER + HAND_RADIUS * Math.cos(activeAngleRad);
-  const handY = DIAL_CENTER + HAND_RADIUS * Math.sin(activeAngleRad);
+  const handX = DIAL_CENTER + activeHandRadius * Math.cos(activeAngleRad);
+  const handY = DIAL_CENTER + activeHandRadius * Math.sin(activeAngleRad);
 
   const handleApply = () => {
-    const h24 = isPm
-      ? hour12 === 12
-        ? 12
-        : hour12 + 12
-      : hour12 === 12
-        ? 0
-        : hour12;
-    const formattedTime = `${String(h24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    onConfirm(draftDateKey, formattedTime);
+    const safeDateKey = draftDateKey > todayKey ? todayKey : draftDateKey;
+    const formattedTime = `${String(hour24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    onConfirm(safeDateKey, formattedTime);
   };
 
   return (
     <AnimatedBottomSheet visible={visible} onClose={onClose} contentStyle={styles.sheet}>
           {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.title}>{t('dateTime.title')}</Text>
+            <Text style={styles.title}>
+              {t('dateTime.title', {
+                defaultValue: is24Hour ? 'Chọn ngày & thời gian' : 'Select Date & Time',
+              })}
+            </Text>
             <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
               <X size={18} color="#4B5563" />
             </Pressable>
@@ -214,7 +253,9 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                   activeTab === 'time' && { color: accentColor },
                 ]}
               >
-                {t('dateTime.timeTab')}
+                {t('dateTime.timeTab', {
+                  defaultValue: is24Hour ? 'Thời gian' : 'Time',
+                })}
               </Text>
             </Pressable>
           </View>
@@ -277,6 +318,8 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                           setViewYear(d.getFullYear());
                           setViewMonth(d.getMonth());
                         }
+                        setClockMode('hour');
+                        setActiveTab('time');
                       }}
                       style={[
                         styles.dayCell,
@@ -306,7 +349,7 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                   : t('dateTime.minuteModeHint')}
               </Text>
 
-              {/* Digital HH : MM + AM/PM */}
+              {/* Digital HH : MM (+ AM/PM for English only) */}
               <View style={styles.digitalRow}>
                 <Pressable
                   onPress={() => setClockMode('hour')}
@@ -324,7 +367,7 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                       clockMode === 'hour' && { color: accentColor },
                     ]}
                   >
-                    {String(hour12).padStart(2, '0')}
+                    {String(is24Hour ? hour24 : hour12).padStart(2, '0')}
                   </Text>
                 </Pressable>
 
@@ -350,30 +393,36 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                   </Text>
                 </Pressable>
 
-                <View style={styles.ampmCol}>
-                  <Pressable
-                    onPress={() => setIsPm(false)}
-                    style={[
-                      styles.ampmBtn,
-                      !isPm && { backgroundColor: '#FFF0EA', borderColor: accentColor },
-                    ]}
-                  >
-                    <Text style={[styles.ampmText, !isPm && { color: accentColor }]}>
-                      AM
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setIsPm(true)}
-                    style={[
-                      styles.ampmBtn,
-                      isPm && { backgroundColor: '#FFF0EA', borderColor: accentColor },
-                    ]}
-                  >
-                    <Text style={[styles.ampmText, isPm && { color: accentColor }]}>
-                      PM
-                    </Text>
-                  </Pressable>
-                </View>
+                {!is24Hour && (
+                  <View style={styles.ampmCol}>
+                    <Pressable
+                      onPress={() =>
+                        setHour24((prev) => (prev >= 12 ? prev - 12 : prev))
+                      }
+                      style={[
+                        styles.ampmBtn,
+                        !isPm && { backgroundColor: '#FFF0EA', borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.ampmText, !isPm && { color: accentColor }]}>
+                        AM
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() =>
+                        setHour24((prev) => (prev < 12 ? prev + 12 : prev))
+                      }
+                      style={[
+                        styles.ampmBtn,
+                        isPm && { backgroundColor: '#FFF0EA', borderColor: accentColor },
+                      ]}
+                    >
+                      <Text style={[styles.ampmText, isPm && { color: accentColor }]}>
+                        PM
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
 
               {/* Interactive Analog Clock Dial */}
@@ -397,17 +446,26 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                     strokeLinecap="round"
                   />
                   <Circle cx={DIAL_CENTER} cy={DIAL_CENTER} r={4.5} fill={accentColor} />
-                  <Circle cx={handX} cy={handY} r={18} fill={accentColor} />
+                  <Circle
+                    cx={handX}
+                    cy={handY}
+                    r={isInner24Hour ? 15 : 18}
+                    fill={accentColor}
+                  />
                 </Svg>
 
-                {/* Dial Numbers */}
+                {/* Outer Dial Numbers */}
                 {(clockMode === 'hour' ? HOURS_12 : MINUTES_TICKS).map((val, idx) => {
                   const rad = ((idx * 30 - 90) * Math.PI) / 180;
-                  const nx = DIAL_CENTER + HAND_RADIUS * Math.cos(rad);
-                  const ny = DIAL_CENTER + HAND_RADIUS * Math.sin(rad);
+                  const radius =
+                    clockMode === 'hour' && is24Hour ? HAND_RADIUS_OUTER : HAND_RADIUS;
+                  const nx = DIAL_CENTER + radius * Math.cos(rad);
+                  const ny = DIAL_CENTER + radius * Math.sin(rad);
                   const isSelected =
                     clockMode === 'hour'
-                      ? val === hour12
+                      ? is24Hour
+                        ? val === hour24
+                        : val === hour12
                       : Math.abs(val - minute) <= 2;
 
                   return (
@@ -432,6 +490,36 @@ export const DateTimePickerModal = React.memo(function DateTimePickerModal({
                     </View>
                   );
                 })}
+
+                {/* Inner 24h Ring (00, 13..23) for Vietnamese */}
+                {clockMode === 'hour' &&
+                  is24Hour &&
+                  HOURS_24_INNER.map((val, idx) => {
+                    const rad = ((idx * 30 - 90) * Math.PI) / 180;
+                    const nx = DIAL_CENTER + HAND_RADIUS_INNER * Math.cos(rad);
+                    const ny = DIAL_CENTER + HAND_RADIUS_INNER * Math.sin(rad);
+                    const isSelected = val === hour24;
+
+                    return (
+                      <View
+                        key={`inner-${val}`}
+                        pointerEvents="none"
+                        style={[
+                          styles.dialNumWrap,
+                          { left: nx - 16, top: ny - 16 },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.dialInnerNumText,
+                            isSelected && styles.dialNumTextSelected,
+                          ]}
+                        >
+                          {String(val).padStart(2, '0')}
+                        </Text>
+                      </View>
+                    );
+                  })}
 
                 {/* Dedicated Touch Surface */}
                 <View
@@ -648,6 +736,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#374151',
+  },
+  dialInnerNumText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_600SemiBold',
+    color: '#6B7280',
   },
   dialNumTextSelected: {
     color: '#FFFFFF',

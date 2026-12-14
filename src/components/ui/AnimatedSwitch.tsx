@@ -1,5 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Switch, type SwitchProps } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Switch, type SwitchProps } from 'react-native';
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 
 type AnimatedSwitchProps = SwitchProps & {
   /** Bật hiệu ứng scale khi chuyển từ tắt sang bật (mặc định true) */
@@ -7,20 +13,17 @@ type AnimatedSwitchProps = SwitchProps & {
 };
 
 /**
- * AnimatedSwitch: Bọc Switch của React Native.
- * Khởi tạo đúng trạng thái ban đầu của value (không chạy animation khi mount lần đầu)
- * để tránh tình trạng toggle bị giật/nhảy từ tắt sang bật khi mới mở màn hình.
+ * AnimatedSwitch: Bọc Switch của React Native với Reanimated UI-thread worklet.
  */
-export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
+export const AnimatedSwitch = React.memo(function AnimatedSwitch({
   value,
   animateOnEnable = true,
   ...props
-}) => {
+}: AnimatedSwitchProps) {
   const isFirstRender = useRef(true);
-  const [progress] = useState(() => new Animated.Value(value ? 1 : 0));
+  const progress = useSharedValue(value ? 1 : 0);
 
   useEffect(() => {
-    // Không chạy animation ở lần render đầu tiên để giữ state ban đầu mượt mà
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
@@ -28,22 +31,22 @@ export const AnimatedSwitch: React.FC<AnimatedSwitchProps> = ({
 
     if (!animateOnEnable) return;
 
-    Animated.spring(progress, {
-      toValue: value ? 1 : 0,
-      friction: 7,
-      tension: 90,
-      useNativeDriver: true,
-    }).start();
+    progress.value = withSpring(value ? 1 : 0, {
+      damping: 14,
+      stiffness: 220,
+    });
   }, [animateOnEnable, progress, value]);
 
-  const scale = progress.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [1, 1.06, 1],
+  const animatedStyle = useAnimatedStyle(() => {
+    const scale = interpolate(progress.value, [0, 0.5, 1], [1, 1.06, 1]);
+    return {
+      transform: [{ scale }],
+    };
   });
 
   return (
-    <Animated.View style={{ transform: [{ scale }] }}>
+    <Animated.View style={animatedStyle}>
       <Switch value={value} {...props} />
     </Animated.View>
   );
-};
+});

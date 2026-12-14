@@ -12,6 +12,7 @@ declare module 'axios' {
         _globalLoadingTracked?: boolean;
         /** Skip auth handling for guest requests */
         skipAuth?: boolean;
+        _transientRetried?: boolean;
     }
 }
 
@@ -23,13 +24,30 @@ export const api = create({
     },
 });
 
+const PUBLIC_AUTH_PATHS = [
+    '/auth/login',
+    '/auth/register',
+    '/auth/google',
+    '/auth/forgot-password',
+    '/auth/verify-registration-otp',
+    '/auth/verify-forgot-password-otp',
+    '/auth/reset-password',
+    '/auth/resend-otp',
+    '/auth/refresh-token',
+] as const;
+
+function isPublicAuthPath(url?: string): boolean {
+    if (!url) return false;
+    return PUBLIC_AUTH_PATHS.some((path) => url.includes(path));
+}
+
 // =============================================================================
 // 1. REQUEST INTERCEPTOR: Tự động đính kèm Bearer token vào Header
 // =============================================================================
 api.interceptors.request.use(
     async (config: InternalAxiosRequestConfig) => {
-        // Skip auth for guest requests (no token to attach)
-        if (config.skipAuth) {
+        // Skip auth for guest requests or public auth endpoints
+        if (config.skipAuth || isPublicAuthPath(config.url)) {
             return config;
         }
         const accessToken = await getItem(STORAGE_KEYS.ACCESS_TOKEN);
@@ -77,13 +95,26 @@ api.interceptors.response.use(
             );
         }
 
+        // Safe 1-time retry for idempotent GET requests on transient network/5xx errors
+        const method = originalRequest?.method?.toUpperCase();
+        const status = error.response?.status;
+        const isTransient =
+            !error.response || status === 502 || status === 503 || status === 504;
+        if (
+            method === 'GET' &&
+            isTransient &&
+            !originalRequest?._transientRetried
+        ) {
+            originalRequest._transientRetried = true;
+            return api(originalRequest);
+        }
+
         // Chỉ kích hoạt khi bị 401 và không phải là request refresh hay login
         // Skip refresh for guest requests (skipAuth flag or no refresh token)
         if (
             error.response?.status === 401 &&
             !originalRequest._retry &&
-            !originalRequest.url?.includes('/auth/refresh-token') &&
-            !originalRequest.url?.includes('/auth/login') &&
+            !isPublicAuthPath(originalRequest.url) &&
             !originalRequest.skipAuth
         ) {
             const refreshToken = await getItem(STORAGE_KEYS.REFRESH_TOKEN);

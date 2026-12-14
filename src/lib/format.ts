@@ -15,9 +15,18 @@ const CURRENCY_META: Record<string, CurrencyMeta> = {
 };
 
 let activeCurrency = 'VND';
+let activeLanguage: 'vi' | 'en' = 'vi';
 
 export function setActiveCurrency(code: string): void {
   activeCurrency = CURRENCY_META[code] ? code : 'VND';
+}
+
+export function setActiveLanguage(lang: string): void {
+  activeLanguage = lang.startsWith('en') ? 'en' : 'vi';
+}
+
+export function getActiveLanguage(): 'vi' | 'en' {
+  return activeLanguage;
 }
 
 export function getCurrencyMeta(code?: string): CurrencyMeta {
@@ -25,11 +34,12 @@ export function getCurrencyMeta(code?: string): CurrencyMeta {
   return CURRENCY_META[key] ?? CURRENCY_META.VND;
 }
 
-export function formatNumberDots(raw: string | number): string {
+export function formatNumberDots(raw: string | number, lang?: string): string {
   const digits = String(raw).replace(/[^0-9]/g, '');
   if (!digits) return '0';
   const normalized = digits.replace(/^0+(?=\d)/, '');
-  const sep = getCurrencyMeta().code === 'USD' ? ',' : '.';
+  const isEn = (lang ?? activeLanguage).startsWith('en');
+  const sep = isEn ? ',' : '.';
   return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
 }
 
@@ -44,11 +54,12 @@ export function formatAmountInputDisplay(
     : `${sign} ${formattedDigits} ${meta.symbol}`;
 }
 
-export function formatVnd(amount: number, currencyCode?: string): string {
+export function formatVnd(amount: number, currencyCode?: string, lang?: string): string {
   const meta = getCurrencyMeta(currencyCode);
   const isNegative = amount < 0;
   const rounded = Math.round(Math.abs(amount));
-  const sep = meta.code === 'USD' ? ',' : '.';
+  const isEn = (lang ?? activeLanguage).startsWith('en');
+  const sep = isEn ? ',' : '.';
   const formatted = rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, sep);
   const sign = isNegative ? '-' : '';
   return meta.prefix
@@ -56,12 +67,16 @@ export function formatVnd(amount: number, currencyCode?: string): string {
     : `${sign}${formatted} ${meta.symbol}`;
 }
 
-export function formatCompactVnd(amount: number, currencyCode?: string): string {
+export function formatCompactVnd(amount: number, currencyCode?: string, lang?: string): string {
   const meta = getCurrencyMeta(currencyCode);
   const abs = Math.abs(amount);
   const sign = amount < 0 ? '-' : '';
+  const isEn = (lang ?? activeLanguage).startsWith('en');
   if (abs >= 1_000_000) {
-    const val = (abs / 1_000_000).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+    let val = (abs / 1_000_000).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+    if (!isEn) {
+      val = val.replace('.', ',');
+    }
     return meta.prefix ? `${sign}${meta.symbol}${val}M` : `${sign}${val}M ${meta.symbol}`;
   }
   if (abs >= 1_000) {
@@ -102,6 +117,25 @@ export function formatShortTime(date: Date): string {
   return `${h}:${m}`;
 }
 
+export function formatDisplayTime(timeStr: string, lang?: string): string {
+  const [hStr, mStr] = timeStr.split(':');
+  const h24 = Number.parseInt(hStr ?? '', 10);
+  const m = Number.parseInt(mStr ?? '', 10);
+  if (Number.isNaN(h24) || Number.isNaN(m)) return timeStr;
+
+  const safeH24 = Math.max(0, Math.min(23, h24));
+  const safeM = String(Math.max(0, Math.min(59, m))).padStart(2, '0');
+  const isEn = (lang ?? activeLanguage).startsWith('en');
+
+  if (!isEn) {
+    return `${String(safeH24).padStart(2, '0')}:${safeM}`;
+  }
+
+  const period = safeH24 >= 12 ? 'PM' : 'AM';
+  const h12 = safeH24 % 12 === 0 ? 12 : safeH24 % 12;
+  return `${h12}:${safeM} ${period}`;
+}
+
 export function getMonthRangeLabel(year: number, monthIndex: number): string {
   const monthNum = String(monthIndex + 1).padStart(2, '0');
   const lastDay = new Date(year, monthIndex + 1, 0).getDate();
@@ -124,7 +158,7 @@ export function getFriendlyDateLabel(
   if (dateKey === todayKey) dayPart = isEn ? 'Today' : 'Hôm nay';
   else if (dateKey === yesterdayKey) dayPart = isEn ? 'Yesterday' : 'Hôm qua';
 
-  return timeStr ? `${dayPart}, ${timeStr}` : dayPart;
+  return timeStr ? `${dayPart}, ${formatDisplayTime(timeStr, lang)}` : dayPart;
 }
 
 const EN_MONTHS = [

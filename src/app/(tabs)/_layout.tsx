@@ -23,7 +23,6 @@ export default function TabsLayout() {
             maxWidth: isWide ? maxContentWidth : undefined,
             width: '100%',
             alignSelf: 'center',
-            paddingBottom: 96, // Space for floating tab bar + elevated MiuMiu FAB
           },
           tabBarStyle: {
             backgroundColor: 'transparent',

@@ -1,9 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+import {
+  CameraView,
+  scanFromURLAsync,
+  useCameraPermissions,
+  type BarcodeScanningResult,
+} from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
@@ -23,19 +28,25 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useToastStore } from '@/stores/toast.store';
+import { useUiStore } from '@/stores/ui.store';
+import { parseVietQr } from '@/lib/vietqr';
 
 const SCAN_BOX_SIZE = 248;
 
 export default function QrScannerScreen() {
   const router = useRouter();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const isReceivingAccountMode = mode === 'receiving-account';
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const showToast = useToastStore((s) => s.showToast);
+  const setPendingReceivingQr = useUiStore((s) => s.setPendingReceivingQr);
 
   const [permission, requestPermission] = useCameraPermissions();
   const [flashEnabled, setFlashEnabled] = useState(false);
   const [scanned, setScanned] = useState(false);
   const hasHandledScanRef = useRef(false);
+  const rescanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scanLineY = useSharedValue(24);
 
   useEffect(() => {
@@ -57,6 +68,9 @@ export default function QrScannerScreen() {
     );
     return () => {
       cancelAnimation(scanLineY);
+      if (rescanTimerRef.current) {
+        clearTimeout(rescanTimerRef.current);
+      }
     };
   }, [scanLineY]);
 
@@ -64,15 +78,53 @@ export default function QrScannerScreen() {
     transform: [{ translateY: scanLineY.value }],
   }));
 
-  const handleBarCodeScanned = (result: BarcodeScanningResult) => {
-    if (hasHandledScanRef.current) return;
-    hasHandledScanRef.current = true;
-    setScanned(true);
+  const handleDecodedQrPayload = (raw: string, fromGallery: boolean) => {
+    const parsed = parseVietQr(raw);
 
-    const raw = result.data?.trim() ?? '';
-    const note = raw.toLowerCase().includes('vnpay')
-      ? t('qr.defaultNoteVnPay')
-      : t('qr.defaultNoteVietQr');
+    if (isReceivingAccountMode) {
+      if (!parsed.accountNumber && !parsed.bankBin) {
+        showToast({
+          type: 'error',
+          message: t('qr.invalidReceivingQr'),
+        });
+        if (!fromGallery) {
+          if (rescanTimerRef.current) {
+            clearTimeout(rescanTimerRef.current);
+          }
+          rescanTimerRef.current = setTimeout(() => {
+            hasHandledScanRef.current = false;
+            setScanned(false);
+          }, 1200);
+        }
+        return;
+      }
+
+      setPendingReceivingQr({
+        raw,
+        bankBin: parsed.bankBin,
+        bankKey: parsed.bankKey,
+        bankName: parsed.bankName,
+        accountNumber: parsed.accountNumber,
+        accountHolder: parsed.recipientName,
+      });
+
+      showToast({
+        type: 'success',
+        message: t('qr.scannedReceivingSuccess'),
+      });
+      router.back();
+      return;
+    }
+
+    const note =
+      parsed.description ||
+      (parsed.recipientName
+        ? t('qr.transferTo', { name: parsed.recipientName })
+        : parsed.bankName
+          ? t('qr.transferViaBank', { bank: parsed.bankName })
+          : parsed.providerHint === 'vnpay'
+            ? t('qr.defaultNoteVnPay')
+            : t('qr.defaultNoteVietQr'));
 
     showToast({
       type: 'success',
@@ -81,8 +133,26 @@ export default function QrScannerScreen() {
 
     router.replace({
       pathname: '/add-transaction',
-      params: { note },
+      params: {
+        fromQr: '1',
+        qrRaw: raw,
+        qrBankBin: parsed.bankBin ?? '',
+        qrBankName: parsed.bankName ?? '',
+        qrAccountNumber: parsed.accountNumber ?? '',
+        qrRecipientName: parsed.recipientName ?? '',
+        amount: parsed.amount ? String(parsed.amount) : '',
+        note,
+      },
     });
+  };
+
+  const handleBarCodeScanned = (result: BarcodeScanningResult) => {
+    if (hasHandledScanRef.current) return;
+    hasHandledScanRef.current = true;
+    setScanned(true);
+
+    const raw = result.data?.trim() ?? '';
+    handleDecodedQrPayload(raw, false);
   };
 
   const handlePickQrImage = async () => {
@@ -102,13 +172,36 @@ export default function QrScannerScreen() {
       });
 
       if (!result.canceled && result.assets.length > 0) {
+        const scannedCodes = await scanFromURLAsync(result.assets[0].uri, ['qr']).catch(() => []);
+        const raw = scannedCodes[0]?.data?.trim() ?? '';
+
+        if (isReceivingAccountMode) {
+          if (!raw) {
+            showToast({
+              type: 'error',
+              message: t('qr.invalidReceivingQr'),
+            });
+            return;
+          }
+          handleDecodedQrPayload(raw, true);
+          return;
+        }
+
+        if (raw) {
+          handleDecodedQrPayload(raw, true);
+          return;
+        }
+
         showToast({
           type: 'success',
           message: t('qr.pickedSuccess'),
         });
         router.replace({
           pathname: '/add-transaction',
-          params: { note: t('qr.defaultNoteVietQr') },
+          params: {
+            fromQr: '1',
+            note: t('qr.defaultNoteVietQr'),
+          },
         });
       }
     } catch {
@@ -156,7 +249,9 @@ export default function QrScannerScreen() {
             >
               <ArrowLeft size={24} color="#FFFFFF" strokeWidth={2.2} />
             </Pressable>
-            <Text style={styles.headerTitle}>{t('qr.title')}</Text>
+            <Text style={styles.headerTitle}>
+              {isReceivingAccountMode ? t('qr.scanReceivingTitle') : t('qr.title')}
+            </Text>
           </View>
 
           <Pressable
