@@ -5,7 +5,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   View,
@@ -38,6 +37,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore, type SplitMember } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
+import { splitService } from '@/services/split.service';
 import {
   formatDisplayTime,
   formatShortTime,
@@ -47,6 +47,7 @@ import {
 } from '@/lib/format';
 import { resolveBillTransferNote } from '@/lib/vietqr';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
+import { SocialShareSheet } from '@/components/ui/SocialShareSheet';
 import { StylizedBillQr, type StylizedBillQrHandle } from '@/components/split/StylizedBillQr';
 import { AddWalletModal } from '@/components/wallet/AddWalletModal';
 import { PaymentSourceIcon } from '@/components/wallet/PaymentSourceIcon';
@@ -90,6 +91,7 @@ export default function SplitDetailScreen() {
   const [filter, setFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showQrSheet, setShowQrSheet] = useState(false);
+  const [showSocialShareSheet, setShowSocialShareSheet] = useState(false);
   const [isDownloadingQr, setIsDownloadingQr] = useState(false);
   const [memberPendingUndo, setMemberPendingUndo] = useState<SplitMember | null>(null);
   const [pendingPayment, setPendingPayment] = useState<{
@@ -125,6 +127,97 @@ export default function SplitDetailScreen() {
     }
   }, [showQr, bill]);
 
+  useEffect(() => {
+    if (!id || !useAuthStore.getState().isAuthenticated) return;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return;
+    }
+    let active = true;
+    splitService
+      .getById(id)
+      .then((res) => {
+        if (!active || !res.data) return;
+        const remote = res.data;
+        const rawEvent = remote.eventDate || remote.createdAt || new Date().toISOString();
+        const mappedMembers: SplitMember[] = (remote.participants ?? []).map((p) => ({
+          id: p.id,
+          name: p.name,
+          isHost: Boolean(p.isHost),
+          amount: Math.round(p.amountOwed ?? 0),
+          paid:
+            Boolean(p.isHost) ||
+            (p.paymentStatus !== undefined && p.paymentStatus !== 'UNPAID'),
+          paidAt: p.paidAt ?? null,
+          paidMethod:
+            p.paymentStatus === 'PAID_CASH'
+              ? 'cash'
+              : p.isHost ||
+                  p.paymentStatus === 'PAID_TRANSFER' ||
+                  p.paymentStatus === 'PAID_BY_HOST'
+                ? 'transfer'
+                : null,
+          linkedTxId: p.transactionId ?? null,
+          avatarUrl: p.avatarUrl ?? null,
+          isAutoBalanced: p.isAutoBalanced,
+          customNote: p.customNote ?? null,
+        }));
+        const hostMember = mappedMembers.find((m) => m.isHost);
+        const hydrated = {
+          id: remote.id,
+          title: remote.title,
+          totalAmount: Math.round(remote.totalAmount ?? 0),
+          date: rawEvent.slice(0, 10),
+          time: rawEvent.length >= 16 ? rawEvent.slice(11, 16) : '00:00',
+          location: remote.locationName || '',
+          locationAddress: remote.locationAddress ?? null,
+          latitude: remote.latitude ?? null,
+          longitude: remote.longitude ?? null,
+          tag: remote.tag ?? null,
+          hostId: hostMember?.id ?? mappedMembers[0]?.id ?? 'host-1',
+          mode:
+            remote.splitMethod === 'EQUAL'
+              ? ('equal' as const)
+              : remote.splitMethod === 'BY_ITEM'
+                ? ('itemized' as const)
+                : ('custom' as const),
+          members: mappedMembers,
+          dishes: (remote.items ?? []).map((it) => ({
+            id: it.id,
+            name: it.name,
+            price: Math.round(it.totalPrice ?? 0),
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            memberIds: (it.shares ?? [])
+              .map((s) => s.participantId)
+              .filter((pid): pid is string => Boolean(pid)),
+          })),
+          bankName: remote.vietqrBankName || remote.vietqrBankBin || '',
+          bankBin: remote.vietqrBankBin,
+          accountNumber: remote.vietqrAccountNo,
+          accountHolder: remote.vietqrAccountName,
+          transferNote: remote.vietqrTransferMessage,
+          receivingWalletId: remote.receivingWallet?.id,
+          walletName: remote.receivingWallet?.name,
+          shareToken: remote.shareToken,
+          status: remote.status,
+          createdAt: remote.createdAt || rawEvent,
+          updatedAt: remote.updatedAt,
+        };
+        useFinanceStore.setState((s) => {
+          const exists = s.splitBills.some((b) => b.id === hydrated.id);
+          return {
+            splitBills: exists
+              ? s.splitBills.map((b) => (b.id === hydrated.id ? { ...b, ...hydrated } : b))
+              : [hydrated, ...s.splitBills],
+          };
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
   const stats = useMemo(() => {
     if (!bill) {
       return {
@@ -159,9 +252,10 @@ export default function SplitDetailScreen() {
     else if (filter === 'paid') list = bill.members.filter((m) => m.isHost || m.paid);
 
     const priority = (m: SplitMember) => {
-      if (!m.isHost && !m.paid) return 0;
-      if (!m.isHost && m.paid) return 1;
-      return 2;
+      if (!m.isHost && !m.paid && m.pendingConfirmation) return 0;
+      if (!m.isHost && !m.paid) return 1;
+      if (!m.isHost && m.paid) return 2;
+      return 3;
     };
     return [...list].sort((a, b) => priority(a) - priority(b));
   }, [bill, filter]);
@@ -179,7 +273,9 @@ export default function SplitDetailScreen() {
 
   const unpaidDebtors = bill.members.filter((m) => !m.isHost && !m.paid);
   const shortBillId = bill.id.replace(/^split-/, '').slice(0, 10);
-  const billPreviewUrl = `https://9paws.app/bill/${shortBillId}`;
+  const billPreviewUrl = bill.shareToken
+    ? `https://app.ninepaws.dpdns.org/bill/${bill.shareToken}`
+    : null;
   const sampleNoteText = resolveBillTransferNote({
     template: bill.transferNote,
     billTitle: bill.title,
@@ -202,37 +298,33 @@ export default function SplitDetailScreen() {
         holder: bill.accountHolder,
       }),
       `${t('split.transferSyntax')}: ${sampleNoteText}`,
-      `${t('split.webPreviewLinkLabel')}: ${billPreviewUrl}`,
+      ...(billPreviewUrl ? [`${t('split.webPreviewLinkLabel')}: ${billPreviewUrl}`] : []),
     ].join('\n');
     await Clipboard.setStringAsync(text);
     showToast({ type: 'success', message: t('split.copiedReminder') });
   };
 
   const handleCopyPreviewLink = async () => {
+    if (!billPreviewUrl) {
+      showToast({
+        type: 'error',
+        message: 'Hoá đơn chưa có link chia sẻ từ máy chủ.',
+      });
+      return;
+    }
     await Clipboard.setStringAsync(billPreviewUrl);
     showToast({ type: 'success', message: t('split.copiedLinkToast') });
   };
 
-  const handleShareBillLink = async () => {
-    const unpaid = bill.members.filter((m) => !m.isHost && !m.paid);
-    const shareMessage = [
-      `${bill.title} — ${formatVnd(bill.totalAmount)}`,
-      ...unpaid.map((m) => `• ${m.name}: ${formatVnd(m.amount)}`),
-      `${bill.bankName} • ${bill.accountNumber} (${bill.accountHolder})`,
-      `${t('split.transferSyntax')}: ${sampleNoteText}`,
-      billPreviewUrl,
-    ].join('\n');
-
-    try {
-      await Share.share({
-        title: bill.title,
-        message: shareMessage,
-        url: billPreviewUrl,
+  const handleShareBillLink = () => {
+    if (!billPreviewUrl) {
+      showToast({
+        type: 'error',
+        message: 'Hoá đơn chưa có link chia sẻ từ máy chủ.',
       });
-    } catch {
-      await Clipboard.setStringAsync(shareMessage);
-      showToast({ type: 'success', message: t('split.copiedReminder') });
+      return;
     }
+    setShowSocialShareSheet(true);
   };
 
   const isVietnamese = i18n.language.startsWith('vi');
@@ -305,21 +397,16 @@ export default function SplitDetailScreen() {
   ): string => {
     if (wallets.length === 0) return '';
     if (method === 'cash') {
-      const chosen =
-        wallets.find((w) => w.type === 'cash') ??
-        wallets.find((w) => w.isDefault) ??
-        wallets[0];
+      const cashWallets = wallets.filter((w) => w.type === 'cash');
+      const chosen = cashWallets.find((w) => w.isDefault) ?? cashWallets[0];
       return chosen?.name ?? '';
     }
+    const transferWallets = wallets.filter((w) => w.type === 'bank' || w.type === 'wallet');
     if (txType === 'income' && bill.walletName) {
-      const matched = wallets.find((w) => w.name === bill.walletName);
+      const matched = transferWallets.find((w) => w.name === bill.walletName);
       if (matched) return matched.name;
     }
-    const chosen =
-      wallets.find((w) => w.isDefault && w.type !== 'cash') ??
-      wallets.find((w) => w.type !== 'cash') ??
-      wallets.find((w) => w.isDefault) ??
-      wallets[0];
+    const chosen = transferWallets.find((w) => w.isDefault) ?? transferWallets[0];
     return chosen?.name ?? '';
   };
 
@@ -375,6 +462,12 @@ export default function SplitDetailScreen() {
       },
     );
 
+    splitService
+      .updateParticipantPaymentStatus(bill.id, pendingPayment.member.id, {
+        paymentStatus: pendingPayment.method === 'transfer' ? 'PAID_TRANSFER' : 'PAID_CASH',
+      })
+      .catch(() => {});
+
     showToast({
       type: 'success',
       message:
@@ -397,10 +490,19 @@ export default function SplitDetailScreen() {
     setPendingPayment(null);
   };
 
+  const isUuid = (value: string): boolean =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
   const handleConfirmUndoPaid = async () => {
     if (!memberPendingUndo) return;
     const hadLinkedTx = Boolean(memberPendingUndo.linkedTxId);
-    await toggleSplitMemberPaid(bill.id, memberPendingUndo.id, null);
+    const targetMemberId = memberPendingUndo.id;
+    await toggleSplitMemberPaid(bill.id, targetMemberId, null);
+    if (isUuid(bill.id) && isUuid(targetMemberId)) {
+      splitService
+        .updateParticipantPaymentStatus(bill.id, targetMemberId, { paymentStatus: 'UNPAID' })
+        .catch(() => {});
+    }
     setMemberPendingUndo(null);
     if (hadLinkedTx) {
       showToast({
@@ -415,6 +517,22 @@ export default function SplitDetailScreen() {
   };
 
   const handleConfirmDelete = async () => {
+    if (isUuid(bill.id)) {
+      try {
+        await splitService.delete(bill.id);
+      } catch (err: any) {
+        if (err?.response?.status !== 404) {
+          const msg =
+            err?.response?.data?.message ||
+            err?.message ||
+            (isVietnamese
+              ? 'Không thể xoá hoá đơn trên máy chủ. Vui lòng thử lại!'
+              : 'Could not delete bill on server. Please try again!');
+          showToast({ type: 'error', message: msg });
+          return;
+        }
+      }
+    }
     await deleteSplitBill(bill.id);
     setShowDeleteModal(false);
     showToast({ type: 'success', message: t('split.deleteBillSuccess') });
@@ -585,6 +703,7 @@ export default function SplitDetailScreen() {
             const memberIdx = bill.members.findIndex((item) => item.id === m.id);
             const avatarColor = getMemberAvatarColor(m.isHost, Math.max(0, memberIdx));
             const isSettledDebtor = !m.isHost && m.paid;
+            const isPendingConfirm = !m.isHost && !m.paid && Boolean(m.pendingConfirmation);
             const isSettledMember = m.isHost || m.paid;
             const paidTimeLabel = m.paidAt
               ? formatDisplayTime(
@@ -603,6 +722,7 @@ export default function SplitDetailScreen() {
                 style={[
                   styles.memberCard,
                   isSettledDebtor && styles.memberCardPaidGreen,
+                  isPendingConfirm && styles.memberCardPendingAmber,
                 ]}
               >
                 <View style={styles.memberTop}>
@@ -653,7 +773,11 @@ export default function SplitDetailScreen() {
                             ? `${paidTimeLabel || t('split.paidTransfer')}${
                                 m.paidWalletName ? ` • ${m.paidWalletName}` : ''
                               }`
-                            : t('split.unpaidQrHint')}
+                            : isPendingConfirm
+                              ? (isVietnamese
+                                  ? 'Đã báo chuyển khoản • Kiểm tra tài khoản để xác nhận'
+                                  : 'Reported transfer • Check bank account to confirm')
+                              : t('split.unpaidQrHint')}
                       </Text>
                     </View>
                   </View>
@@ -675,7 +799,9 @@ export default function SplitDetailScreen() {
                           ? styles.statusBadgePaidGreen
                           : isSettledMember
                             ? styles.statusBadgeSettled
-                            : styles.statusBadgeUnpaid,
+                            : isPendingConfirm
+                              ? styles.statusBadgePendingAmber
+                              : styles.statusBadgeUnpaid,
                       ]}
                     >
                       {isSettledDebtor ? (
@@ -688,7 +814,9 @@ export default function SplitDetailScreen() {
                             ? styles.statusBadgeTextPaidGreen
                             : isSettledMember
                               ? styles.statusBadgeTextSettled
-                              : styles.statusBadgeTextUnpaid,
+                              : isPendingConfirm
+                                ? styles.statusBadgeTextPendingAmber
+                                : styles.statusBadgeTextUnpaid,
                         ]}
                       >
                         {m.isHost
@@ -697,7 +825,9 @@ export default function SplitDetailScreen() {
                             ? m.paidMethod === 'cash'
                               ? t('split.paidCash')
                               : t('split.paidTransfer')
-                            : t('split.unpaid')}
+                            : isPendingConfirm
+                              ? (isVietnamese ? 'Chờ xác nhận' : 'Pending')
+                              : t('split.unpaid')}
                       </Text>
                     </View>
                   </View>
@@ -705,29 +835,43 @@ export default function SplitDetailScreen() {
 
                 {!m.isHost && !m.paid ? (
                   <View style={styles.memberActions}>
-                    <Pressable
-                      onPress={() => handleRequestMarkPaid(m, 'cash')}
-                      style={styles.actionChip}
-                    >
-                      <Banknote size={14} color="#4B5563" />
-                      <Text style={styles.actionChipText}>
-                        {bill.isOwnerHost === false && m.id === ownerMemberId
-                          ? t('split.btnPayCash', {
-                              defaultValue: isVietnamese ? 'Trả tiền mặt' : 'Paid Cash',
-                            })
-                          : t('split.btnCash')}
-                      </Text>
-                    </Pressable>
+                    {isPendingConfirm ? (
+                      <Pressable
+                        onPress={() => handleRequestMarkPaid(m, 'transfer')}
+                        style={[styles.actionChip, styles.actionChipConfirmAmber]}
+                      >
+                        <CheckCircle2 size={14} color="#FFFFFF" />
+                        <Text style={styles.actionChipConfirmAmberText}>
+                          {isVietnamese ? 'Xác nhận đã nhận' : 'Confirm received'}
+                        </Text>
+                      </Pressable>
+                    ) : (
+                      <>
+                        <Pressable
+                          onPress={() => handleRequestMarkPaid(m, 'cash')}
+                          style={styles.actionChip}
+                        >
+                          <Banknote size={14} color="#4B5563" />
+                          <Text style={styles.actionChipText}>
+                            {bill.isOwnerHost === false && m.id === ownerMemberId
+                              ? t('split.btnPayCash', {
+                                  defaultValue: isVietnamese ? 'Trả tiền mặt' : 'Paid Cash',
+                                })
+                              : t('split.btnCash')}
+                          </Text>
+                        </Pressable>
 
-                    <Pressable
-                      onPress={() => handleRequestMarkPaid(m, 'transfer')}
-                      style={styles.actionChip}
-                    >
-                      <CheckCircle2 size={14} color="#4B5563" />
-                      <Text style={styles.actionChipText}>
-                        {t('split.btnTransfer')}
-                      </Text>
-                    </Pressable>
+                        <Pressable
+                          onPress={() => handleRequestMarkPaid(m, 'transfer')}
+                          style={styles.actionChip}
+                        >
+                          <CheckCircle2 size={14} color="#4B5563" />
+                          <Text style={styles.actionChipText}>
+                            {t('split.btnTransfer')}
+                          </Text>
+                        </Pressable>
+                      </>
+                    )}
                   </View>
                 ) : null}
               </Pressable>
@@ -764,60 +908,80 @@ export default function SplitDetailScreen() {
           bounces={false}
           contentContainerStyle={styles.qrSheetScrollBody}
         >
-          <View style={styles.qrSheetImageBox}>
-            <StylizedBillQr ref={billQrRef} seed={bill.id} size={196} />
-            <Text style={styles.qrScanCaption}>{t('split.qrScanCaption')}</Text>
-          </View>
+          {billPreviewUrl ? (
+            <>
+              <View style={styles.qrSheetImageBox}>
+                <StylizedBillQr ref={billQrRef} value={billPreviewUrl} size={216} />
+                <Text style={styles.qrScanCaption}>{t('split.qrScanCaption')}</Text>
+              </View>
 
-          <Pressable
-            onPress={handleCopyPreviewLink}
-            style={styles.previewLinkCard}
-            accessibilityRole="button"
-          >
-            <View style={styles.previewLinkIconBox}>
-              <Link2 size={16} color="#FF6B35" />
-            </View>
-            <View style={styles.flexOne}>
-              <Text style={styles.previewLinkLabel}>
-                {t('split.webPreviewLinkLabel')}
-              </Text>
-              <Text style={styles.previewLinkUrl} numberOfLines={1}>
-                {billPreviewUrl}
-              </Text>
-            </View>
-            <View style={styles.previewLinkCopyPill}>
-              <Copy size={13} color="#FF6B35" />
-              <Text style={styles.previewLinkCopyText}>
-                {t('split.copyLinkBtn')}
-              </Text>
-            </View>
-          </Pressable>
+              <Pressable
+                onPress={handleCopyPreviewLink}
+                style={styles.previewLinkCard}
+                accessibilityRole="button"
+              >
+                <View style={styles.previewLinkIconBox}>
+                  <Link2 size={16} color="#FF6B35" />
+                </View>
+                <View style={styles.flexOne}>
+                  <Text style={styles.previewLinkLabel}>
+                    {t('split.webPreviewLinkLabel')}
+                  </Text>
+                  <Text style={styles.previewLinkUrl} numberOfLines={1}>
+                    {billPreviewUrl}
+                  </Text>
+                </View>
+                <View style={styles.previewLinkCopyPill}>
+                  <Copy size={13} color="#FF6B35" />
+                  <Text style={styles.previewLinkCopyText}>
+                    {t('split.copyLinkBtn')}
+                  </Text>
+                </View>
+              </Pressable>
 
-          <View style={styles.qrSheetActions}>
-            <Pressable
-              onPress={handleDownloadQr}
-              disabled={isDownloadingQr}
-              style={styles.qrSharePrimaryBtn}
-            >
-              {isDownloadingQr ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Download size={16} color="#FFFFFF" />
-              )}
-              <Text style={styles.qrSharePrimaryText}>
-                {downloadQrLabel}
-              </Text>
-            </Pressable>
+              <View style={styles.qrSheetActions}>
+                <Pressable
+                  onPress={handleDownloadQr}
+                  disabled={isDownloadingQr}
+                  style={styles.qrSharePrimaryBtn}
+                >
+                  {isDownloadingQr ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Download size={16} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.qrSharePrimaryText}>
+                    {downloadQrLabel}
+                  </Text>
+                </Pressable>
 
-            <Pressable onPress={handleShareBillLink} style={styles.qrCopySecondaryBtn}>
-              <Share2 size={16} color="#FF6B35" />
-              <Text style={styles.qrCopySecondaryText}>
-                {t('split.shareBillLinkBtn')}
+                <Pressable onPress={handleShareBillLink} style={styles.qrCopySecondaryBtn}>
+                  <Share2 size={16} color="#FF6B35" />
+                  <Text style={styles.qrCopySecondaryText}>
+                    {t('split.shareBillLinkBtn')}
+                  </Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <View style={styles.previewLinkCard}>
+              <Text style={styles.previewLinkUrl}>
+                Hoá đơn này được tạo khi chưa đồng bộ máy chủ nên chưa có link thanh toán. Vui lòng tạo lại hoá đơn khi đã đăng nhập.
               </Text>
-            </Pressable>
-          </View>
+            </View>
+          )}
         </ScrollView>
       </AnimatedBottomSheet>
+
+      {billPreviewUrl ? (
+        <SocialShareSheet
+          visible={showSocialShareSheet}
+          onClose={() => setShowSocialShareSheet(false)}
+          title={bill.title}
+          url={billPreviewUrl}
+          message={`${bill.title} — ${formatVnd(bill.totalAmount)}`}
+        />
+      ) : null}
 
       {/* Payment Source Picker Sheet */}
       <AnimatedBottomSheet
@@ -828,7 +992,13 @@ export default function SplitDetailScreen() {
           maxHeight: Math.round(windowHeight * 0.82),
         }}
       >
-        {pendingPayment ? (
+        {pendingPayment ? (() => {
+          const filteredPaymentWallets = wallets.filter((w) =>
+            pendingPayment.method === 'cash'
+              ? w.type === 'cash'
+              : w.type === 'bank' || w.type === 'wallet',
+          );
+          return (
           <>
             <View style={styles.qrSheetHeader}>
               <View style={styles.flexOne}>
@@ -879,9 +1049,17 @@ export default function SplitDetailScreen() {
               </Pressable>
             </View>
 
-            {wallets.length === 0 ? (
+            {filteredPaymentWallets.length === 0 ? (
               <View style={styles.walletEmptyCard}>
-                <Text style={styles.walletEmptyText}>{t('addTx.noWalletsYet')}</Text>
+                <Text style={styles.walletEmptyText}>
+                  {pendingPayment.method === 'cash'
+                    ? (isVietnamese
+                        ? 'Bạn chưa có nguồn tiền mặt nào. Hãy thêm nguồn tiền mặt mới!'
+                        : 'No cash wallet found. Please add one!')
+                    : (isVietnamese
+                        ? 'Bạn chưa có ngân hàng hoặc ví điện tử nào. Hãy thêm nguồn tiền mới!'
+                        : 'No bank or e-wallet found. Please add one!')}
+                </Text>
               </View>
             ) : (
               <ScrollView
@@ -890,7 +1068,7 @@ export default function SplitDetailScreen() {
                 style={{ maxHeight: 260 }}
                 contentContainerStyle={styles.walletPickerList}
               >
-                {wallets.map((wallet) => {
+                {filteredPaymentWallets.map((wallet) => {
                   const active = wallet.name === selectedPaymentWallet;
                   return (
                     <Pressable
@@ -967,7 +1145,7 @@ export default function SplitDetailScreen() {
                   })}
                 </Text>
               </Pressable>
-              {wallets.length === 0 ? (
+              {filteredPaymentWallets.length === 0 ? (
                 <Pressable
                   onPress={() =>
                     handleConfirmPaymentWithWallet(t('addTx.unassignedWallet'))
@@ -985,7 +1163,8 @@ export default function SplitDetailScreen() {
               ) : null}
             </View>
           </>
-        ) : null}
+          );
+        })() : null}
       </AnimatedBottomSheet>
 
       <AddWalletModal
@@ -1355,6 +1534,11 @@ const styles = StyleSheet.create({
     borderColor: '#6EE7B7',
     borderWidth: 1.5,
   },
+  memberCardPendingAmber: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FCD34D',
+    borderWidth: 1.5,
+  },
   memberTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1474,9 +1658,15 @@ const styles = StyleSheet.create({
   statusBadgeUnpaid: {
     backgroundColor: '#FEF2F2',
   },
+  statusBadgePendingAmber: {
+    backgroundColor: '#FEF3C7',
+  },
   statusBadgeText: {
     fontSize: 10,
     fontFamily: 'BeVietnamPro_700Bold',
+  },
+  statusBadgeTextPendingAmber: {
+    color: '#B45309',
   },
   statusBadgeTextSettled: {
     color: '#10B981',
@@ -1520,6 +1710,15 @@ const styles = StyleSheet.create({
   },
   actionChipTextActive: {
     color: '#10B981',
+  },
+  actionChipConfirmAmber: {
+    backgroundColor: '#D97706',
+    borderColor: '#B45309',
+  },
+  actionChipConfirmAmberText: {
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#FFFFFF',
   },
   modalBackdrop: {
     flex: 1,

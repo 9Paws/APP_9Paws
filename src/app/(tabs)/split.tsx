@@ -1,15 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
+  CheckCircle2,
   ChevronRight,
   Plus,
   Receipt,
@@ -17,10 +20,12 @@ import {
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
-import { useFinanceStore } from '@/stores/finance.store';
+import { splitService } from '@/services/split.service';
+import type { SplitBillSummaryResponse } from '@/types/split';
 import { useResponsive } from '@/hooks/useResponsive';
 import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
+import { OfflineRequired } from '@/components/ui/OfflineRequired';
 
 export default function SplitScreen() {
   const router = useRouter();
@@ -29,25 +34,45 @@ export default function SplitScreen() {
   const { isTablet, maxContentWidth, horizontalPadding, floatingFabClearance } =
     useResponsive();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const splitBills = useFinanceStore((s) => s.splitBills);
+  const [splitBills, setSplitBills] = useState<SplitBillSummaryResponse[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
-  const billStats = useMemo(() => {
-    let pendingAmount = 0;
-    let settledCount = 0;
-    for (const bill of splitBills) {
-      const debtors = bill.members.filter((m) => !m.isHost);
-      const unpaid = debtors.filter((m) => !m.paid);
-      if (unpaid.length === 0) {
-        settledCount += 1;
-      } else {
-        for (const u of unpaid) {
-          pendingAmount += u.amount;
-        }
-      }
+  const loadBills = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setIsLoading(true);
+    try {
+      const response = await splitService.list({ page: 0, size: 50 });
+      setSplitBills(response.data?.items ?? []);
+      setIsOffline(false);
+    } catch {
+      setSplitBills([]);
+      setIsOffline(true);
+    } finally {
+      setIsLoading(false);
     }
+  }, [isAuthenticated]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadBills();
+    }, [loadBills]),
+  );
+
+  const billStats = useMemo(() => {
+    const pendingAmount = splitBills.reduce((sum, bill) => {
+      if (bill.status === 'COMPLETED') return sum;
+      const remaining =
+        bill.remainingToCollect ??
+        Math.max(0, (bill.totalToCollect ?? 0) - (bill.collectedAmount ?? 0));
+      return sum + remaining;
+    }, 0);
+    const settledCount = splitBills.filter((bill) => bill.status === 'COMPLETED').length;
     return { pendingAmount, settledCount };
   }, [splitBills]);
+
+  const billCount = splitBills.length;
 
   const handleStartCreate = () => {
     if (!isAuthenticated) {
@@ -57,10 +82,31 @@ export default function SplitScreen() {
     router.push('/create-split');
   };
 
+  if (isAuthenticated && isOffline && !isLoading) {
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
+        <OfflineRequired
+          title={t('offline.title')}
+          message={t('offline.splitMessage')}
+          retryLabel={t('offline.retry')}
+          onRetry={() => void loadBills()}
+          isRetrying={isLoading}
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={() => void loadBills()}
+            tintColor="#FF6B35"
+          />
+        }
         contentContainerStyle={[
           styles.scrollContent,
           {
@@ -79,7 +125,7 @@ export default function SplitScreen() {
             <Text style={styles.screenTitle}>{t('split.title')}</Text>
             <Text style={styles.screenSub}>{t('split.subtitle')}</Text>
           </View>
-          {splitBills.length > 0 ? (
+          {billCount > 0 ? (
             <Pressable
               onPress={handleStartCreate}
               style={styles.headerCreateBtn}
@@ -91,7 +137,7 @@ export default function SplitScreen() {
           ) : null}
         </View>
 
-        {splitBills.length > 0 ? (
+        {billCount > 0 ? (
           <View style={styles.summaryStrip}>
             <View style={styles.summaryStat}>
               <Text style={styles.summaryLabel}>{t('split.summaryBills')}</Text>
@@ -118,7 +164,11 @@ export default function SplitScreen() {
           </View>
         ) : null}
 
-        {splitBills.length === 0 ? (
+        {isLoading ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator color="#FF6B35" />
+          </View>
+        ) : billCount === 0 ? (
           <View style={styles.emptyCard}>
             <View style={styles.emptyIconBox}>
               <Users size={30} color="#FF6B35" />
@@ -136,14 +186,12 @@ export default function SplitScreen() {
         ) : (
           <View style={styles.billList}>
             {splitBills.map((bill) => {
-              const debtors = bill.members.filter((m) => !m.isHost);
-              const paidCount = debtors.filter((m) => m.paid).length;
-              const remainingCount = debtors.length - paidCount;
-              const pct =
-                debtors.length > 0
-                  ? Math.round((paidCount / debtors.length) * 100)
-                  : 100;
-              const isSettled = remainingCount === 0;
+              const pct = Math.round(bill.progressPercent ?? 0);
+              const isSettled = bill.status === 'COMPLETED';
+              const remainingCount = Math.max(
+                0,
+                (bill.totalFriendsCount ?? 0) - (bill.paidFriendsCount ?? 0),
+              );
 
               return (
                 <Pressable
@@ -158,27 +206,47 @@ export default function SplitScreen() {
                       params: { id: bill.id },
                     });
                   }}
-                  style={styles.billCard}
+                  style={[styles.billCard, isSettled && styles.billCardSettled]}
                   accessibilityRole="button"
                 >
                   <View style={styles.billTop}>
-                    <View style={styles.billIconBox}>
-                      <Receipt size={20} color="#FF6B35" />
+                    <View
+                      style={[
+                        styles.billIconBox,
+                        isSettled && styles.billIconBoxSettled,
+                      ]}
+                    >
+                      {isSettled ? (
+                        <CheckCircle2 size={20} color="#059669" strokeWidth={2.3} />
+                      ) : (
+                        <Receipt size={20} color="#FF6B35" />
+                      )}
                     </View>
                     <View style={styles.billTitleCol}>
                       <Text style={styles.billTitle} numberOfLines={1}>
                         {bill.title}
                       </Text>
                       <Text style={styles.billMeta} numberOfLines={1}>
-                        {getFriendlyDateLabel(bill.date, bill.time, i18n.language)}{' '}
-                        • {t('split.peopleCount', { count: bill.members.length })}
+                        {bill.eventDate
+                          ? getFriendlyDateLabel(
+                              bill.eventDate.slice(0, 10),
+                              bill.eventDate.slice(11, 16),
+                              i18n.language,
+                            )
+                          : ''}{' '}
+                        • {t('split.peopleCount', { count: bill.totalFriendsCount ?? 0 })}
                       </Text>
                     </View>
                     <ChevronRight size={18} color="#9CA3AF" />
                   </View>
 
                   <View style={styles.billBottom}>
-                    <Text style={styles.billTotal}>
+                    <Text
+                      style={[
+                        styles.billTotal,
+                        isSettled && styles.billTotalSettled,
+                      ]}
+                    >
                       {formatVnd(bill.totalAmount)}
                     </Text>
                     <View
@@ -189,6 +257,9 @@ export default function SplitScreen() {
                           : styles.billProgressBadgePending,
                       ]}
                     >
+                      {isSettled ? (
+                        <CheckCircle2 size={12} color="#047857" strokeWidth={2.5} />
+                      ) : null}
                       <Text
                         style={[
                           styles.billProgressText,
@@ -368,6 +439,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F3EAE0',
   },
+  billCardSettled: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#A7F3D0',
+    borderWidth: 1.5,
+  },
   billTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -381,6 +457,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF0EA',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  billIconBoxSettled: {
+    backgroundColor: '#DCFCE7',
   },
   billTitleCol: {
     flex: 1,
@@ -410,7 +489,13 @@ const styles = StyleSheet.create({
     color: '#FF6B35',
     fontVariant: ['tabular-nums'],
   },
+  billTotalSettled: {
+    color: '#047857',
+  },
   billProgressBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,

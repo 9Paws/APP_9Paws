@@ -23,12 +23,14 @@ import {
   X,
 } from 'lucide-react-native';
 
+import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore, type AutoBackupFrequency } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
 import {
+  buildServerBackupPayload,
   exportBackupJsonFile,
   fetchBackupFromServer,
   getLastBackupAt,
@@ -36,6 +38,7 @@ import {
   validateBackupJson,
   type LocalBackupPayload,
 } from '@/lib/local-db';
+import type { ServerBackupPayload } from '@/types/backup';
 
 interface BaseModalProps {
   visible: boolean;
@@ -55,6 +58,7 @@ function formatBackupTimestamp(iso: string | null, fallback: string): string {
 }
 
 function useCurrentBackupPayload() {
+  const user = useAuthStore((s) => s.user);
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
   const budgets = useFinanceStore((s) => s.budgets);
@@ -62,18 +66,22 @@ function useCurrentBackupPayload() {
   const splitBills = useFinanceStore((s) => s.splitBills);
   const wallets = useSettingsStore((s) => s.wallets);
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
+  const faceIdEnabled = useSettingsStore((s) => s.faceIdEnabled);
+  const pushNotificationEnabled = useSettingsStore((s) => s.pushNotificationEnabled);
 
-  const buildPayload = (): LocalBackupPayload => ({
-    schemaVersion: 1,
-    exportedAt: new Date().toISOString(),
-    currency: currentCurrency,
-    wallets,
-    categories,
-    transactions,
-    budgets,
-    recurringPlans,
-    splitBills,
-  });
+  const buildPayload = (): ServerBackupPayload =>
+    buildServerBackupPayload({
+      user,
+      currency: currentCurrency,
+      biometricEnabled: faceIdEnabled,
+      dailyReminderEnabled: pushNotificationEnabled,
+      wallets,
+      categories,
+      transactions,
+      budgets,
+      recurringPlans,
+      splitBills,
+    });
 
   return {
     transactions,
@@ -368,17 +376,40 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
   const { transactions, wallets, budgets, splitBills, buildPayload } =
     useCurrentBackupPayload();
   const [isExporting, setIsExporting] = useState(false);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    getLastBackupAt()
+      .then((val) => {
+        if (active) setLastBackupAt(val);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [visible]);
 
   const handleDownloadJson = async () => {
     if (isExporting) return;
     setIsExporting(true);
     const res = await exportBackupJsonFile(buildPayload());
     setIsExporting(false);
-    showToast({
-      type: res.ok ? 'success' : 'error',
-      message: res.ok ? t('backup.exportJsonSuccess') : t('backup.exportJsonError'),
-    });
-    if (res.ok) onClose();
+    if (res.cancelled) return;
+    if (res.ok) {
+      setLastBackupAt(new Date().toISOString());
+      showToast({
+        type: 'success',
+        message: `${t('backup.exportJsonSuccess')} (${res.filename})`,
+      });
+      onClose();
+    } else {
+      showToast({
+        type: 'error',
+        message: t('backup.exportJsonError'),
+      });
+    }
   };
 
   return (
@@ -404,6 +435,13 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
         budgetCount={budgets.length}
         splitCount={splitBills.length}
       />
+
+      <View style={styles.metaRow}>
+        <Text style={styles.metaLabel}>{t('backup.lastBackup')}</Text>
+        <Text style={styles.metaValue}>
+          {formatBackupTimestamp(lastBackupAt, t('backup.neverBackedUp'))}
+        </Text>
+      </View>
 
       <Text style={styles.descText}>{t('backup.exportJsonDesc')}</Text>
 
@@ -439,6 +477,12 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
   const [parsedPayload, setParsedPayload] = useState<LocalBackupPayload | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
 
+  const handleClose = () => {
+    setPickedFileName(null);
+    setParsedPayload(null);
+    onClose();
+  };
+
   const handlePickJson = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -454,11 +498,21 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
         const webFile = asset.file;
         rawText = webFile ? await webFile.text() : await (await fetch(asset.uri)).text();
       } else {
-        rawText = await new File(asset.uri).text();
+        try {
+          rawText = await new File(asset.uri).text();
+        } catch {
+          rawText = '';
+        }
+        if (!rawText.trim()) {
+          rawText = await (await fetch(asset.uri)).text();
+        }
       }
 
       const validated = validateBackupJson(rawText);
       if (!validated.ok) {
+        if (__DEV__) {
+          console.warn('[BackupImport] Invalid JSON payload, length:', rawText.length);
+        }
         setPickedFileName(null);
         setParsedPayload(null);
         showToast({ type: 'error', message: t('backup.importJsonInvalid') });
@@ -467,7 +521,10 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
 
       setPickedFileName(asset.name);
       setParsedPayload(validated.payload);
-    } catch {
+    } catch (err) {
+      if (__DEV__) {
+        console.warn('[BackupImport] Error reading file:', err);
+      }
       showToast({ type: 'error', message: t('backup.importJsonInvalid') });
     }
   };
@@ -493,7 +550,7 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
   };
 
   return (
-    <AnimatedBottomSheet visible={visible} onClose={onClose}>
+    <AnimatedBottomSheet visible={visible} onClose={handleClose}>
       <View style={styles.header}>
         <View style={styles.headerTitleGroup}>
           <View style={styles.iconBadge}>
@@ -504,7 +561,7 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
             <Text style={styles.subtitle}>{t('backup.modalSub')}</Text>
           </View>
         </View>
-        <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
+        <Pressable onPress={handleClose} hitSlop={8} style={styles.closeBtn}>
           <X size={18} color="#4B5563" />
         </Pressable>
       </View>
@@ -521,16 +578,32 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
       </Pressable>
 
       {parsedPayload && pickedFileName ? (
-        <View style={[styles.statusBox, styles.statusSuccess]}>
-          <CheckCircle2 size={17} color="#059669" />
-          <Text style={[styles.statusText, styles.statusTextSuccess]}>
-            {t('backup.importJsonReady', {
-              name: pickedFileName,
-              tx: parsedPayload.transactions.length,
-              wallets: parsedPayload.wallets.length,
-            })}
-          </Text>
-        </View>
+        <>
+          <View style={[styles.statusBox, styles.statusSuccess]}>
+            <CheckCircle2 size={17} color="#059669" />
+            <Text style={[styles.statusText, styles.statusTextSuccess]}>
+              {t('backup.importJsonReady', {
+                name: pickedFileName,
+                tx: parsedPayload.transactions.length,
+                wallets: parsedPayload.wallets.length,
+              })}
+            </Text>
+          </View>
+          <StatsGrid
+            txCount={parsedPayload.transactions.length}
+            walletCount={parsedPayload.wallets.length}
+            budgetCount={parsedPayload.budgets.length}
+            splitCount={parsedPayload.splitBills?.length ?? 0}
+          />
+          {parsedPayload.exportedAt ? (
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>{t('backup.lastBackup')}</Text>
+              <Text style={styles.metaValue}>
+                {formatBackupTimestamp(parsedPayload.exportedAt, t('backup.neverBackedUp'))}
+              </Text>
+            </View>
+          ) : null}
+        </>
       ) : null}
 
       <Pressable

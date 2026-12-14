@@ -541,6 +541,12 @@
     "cancel": "Cancel",
     "confirm": "Confirm"
   },
+  "offline": {
+    "title": "Internet connection required",
+    "chatMessage": "Miu Miu needs an internet connection to chat with you. Please turn on the network and try again.",
+    "splitMessage": "Split Bill needs an internet connection to load and update your bills. Please turn on the network and try again.",
+    "retry": "Try again"
+  },
   "chat": {
     "title": "Miu Miu Assistant",
     "status": "AI Finance Assistant • Online",

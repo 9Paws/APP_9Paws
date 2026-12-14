@@ -25,6 +25,12 @@ export interface WalletItem {
   linkedAppPackage?: string;
   accountNumber?: string;
   accountHolder?: string;
+  providerId?: string | null;
+  targetAmount?: number | null;
+  targetDate?: string | null;
+  isArchived?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 function syncSettingsToBackend(payload: UpdateSettingsRequest): void {

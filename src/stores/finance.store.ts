@@ -21,6 +21,10 @@ export interface CategoryItem {
   color: string;
   type: TransactionKind;
   isDefault?: boolean;
+  userId?: string | null;
+  groupName?: string | null;
+  isPopular?: boolean;
+  createdAt?: string;
 }
 
 export interface RecurringTransaction {
@@ -34,6 +38,12 @@ export interface RecurringTransaction {
   repeatCount: number | null;
   note: string;
   isEnabled: boolean;
+  walletId?: string;
+  dayOfPeriod?: number | null;
+  endDate?: string | null;
+  nextOccurrenceDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const TransactionSchema = z.object({
@@ -42,10 +52,13 @@ export const TransactionSchema = z.object({
   amount: z.number().positive(),
   categoryId: z.string(),
   walletName: z.string(),
+  walletId: z.string().optional(),
   note: z.string(),
   date: z.string(), // YYYY-MM-DD
   time: z.string(), // HH:mm
+  source: z.enum(['MANUAL', 'AI_CHAT', 'RECURRING', 'SPLIT_BILL']).optional(),
   createdAt: z.string(),
+  updatedAt: z.string().optional(),
 });
 
 export type TransactionItem = z.infer<typeof TransactionSchema>;
@@ -56,6 +69,11 @@ export const BudgetSchema = z.object({
   categoryId: z.string().nullable(), // null = total budget
   limit: z.number().positive(),
   color: z.string(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().optional(),
+  alertThreshold: z.number().int().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
 });
 
 export type BudgetItem = z.infer<typeof BudgetSchema>;
@@ -70,6 +88,11 @@ export const SplitMemberSchema = z.object({
   paidMethod: z.enum(['transfer', 'cash']).nullable(),
   linkedTxId: z.string().nullable().optional(),
   paidWalletName: z.string().nullable().optional(),
+  pendingConfirmation: z.boolean().optional(),
+  pendingConfirmedAt: z.string().nullable().optional(),
+  avatarUrl: z.string().nullable().optional(),
+  isAutoBalanced: z.boolean().optional(),
+  customNote: z.string().nullable().optional(),
 });
 
 export type SplitMember = z.infer<typeof SplitMemberSchema>;
@@ -88,6 +111,8 @@ export const SplitDishSchema = z.object({
   id: z.string(),
   name: z.string(),
   price: z.number().nonnegative(),
+  quantity: z.number().int().positive().optional(),
+  unitPrice: z.number().nonnegative().optional(),
   memberIds: z.array(z.string()),
 });
 
@@ -112,7 +137,15 @@ export const SplitBillSchema = z.object({
   transferNote: z.string().optional(),
   categoryId: z.string().optional(),
   walletName: z.string().optional(),
+  receivingWalletId: z.string().optional(),
+  tag: z.string().nullable().optional(),
+  locationAddress: z.string().nullable().optional(),
+  latitude: z.number().nullable().optional(),
+  longitude: z.number().nullable().optional(),
+  shareToken: z.string().optional(),
+  status: z.enum(['COLLECTING', 'COMPLETED']).optional(),
   createdAt: z.string(),
+  updatedAt: z.string().optional(),
 });
 
 export type SplitBill = z.infer<typeof SplitBillSchema>;
@@ -170,13 +203,16 @@ interface FinanceState {
   upsertBudget: (budget: Omit<BudgetItem, 'id'> & { id?: string }) => Promise<void>;
   deleteBudget: (id: string) => Promise<void>;
 
-  addSplitBill: (bill: Omit<SplitBill, 'id' | 'createdAt'>) => Promise<SplitBill>;
+  addSplitBill: (
+    bill: Omit<SplitBill, 'id' | 'createdAt'> & { id?: string; createdAt?: string },
+  ) => Promise<SplitBill>;
   toggleSplitMemberPaid: (
     billId: string,
     memberId: string,
     method: 'transfer' | 'cash' | null,
     txOptions?: SplitPaymentTxOptions,
   ) => Promise<void>;
+  markSplitMemberPendingConfirmation: (billId: string, memberId: string) => Promise<void>;
   deleteSplitBill: (billId: string) => Promise<void>;
 
   restoreFinanceBackup: (data: {
@@ -402,8 +438,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   addSplitBill: async (bill) => {
     const created: SplitBill = {
       ...bill,
-      id: `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: new Date().toISOString(),
+      id: bill.id || `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: bill.createdAt || new Date().toISOString(),
     };
     const next = [created, ...get().splitBills];
     set({ splitBills: next });
@@ -460,6 +496,28 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
             paidMethod: nextPaid ? (method ?? 'transfer') : null,
             linkedTxId,
             paidWalletName,
+            pendingConfirmation: false,
+            pendingConfirmedAt: null,
+          };
+        }),
+      };
+    });
+    set({ splitBills: next });
+    await writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, next);
+  },
+
+  markSplitMemberPendingConfirmation: async (billId, memberId) => {
+    const nowIso = new Date().toISOString();
+    const next = get().splitBills.map((bill) => {
+      if (bill.id !== billId) return bill;
+      return {
+        ...bill,
+        members: bill.members.map((m) => {
+          if (m.id !== memberId) return m;
+          return {
+            ...m,
+            pendingConfirmation: true,
+            pendingConfirmedAt: nowIso,
           };
         }),
       };

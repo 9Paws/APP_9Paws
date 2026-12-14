@@ -1,7 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import {
   findBankingAppByBin,
   findBankingAppByKey,
@@ -339,21 +339,17 @@ export async function shareDynamicVietQrImage(
       return { ok: true };
     }
 
+    const permission = await requestPermissionsAsync();
+    if (!permission.granted) {
+      return { ok: false };
+    }
+
     const destination = new File(Paths.cache, '9paws-vietqr-pay.png');
     const downloaded = await File.downloadFileAsync(imageUrl, destination, {
       idempotent: true,
     });
 
-    const canShare = await Sharing.isAvailableAsync();
-    if (!canShare) {
-      return { ok: false };
-    }
-
-    await Sharing.shareAsync(downloaded.uri, {
-      mimeType: 'image/png',
-      UTI: 'public.png',
-      dialogTitle,
-    });
+    await Asset.create(downloaded.uri);
     return { ok: true };
   } catch {
     return { ok: false };
