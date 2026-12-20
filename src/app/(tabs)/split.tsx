@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -26,6 +26,110 @@ import { useResponsive } from '@/hooks/useResponsive';
 import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { OfflineRequired } from '@/components/ui/OfflineRequired';
+
+interface SplitBillCardProps {
+  bill: SplitBillSummaryResponse;
+  language: string;
+  onPress: (billId: string) => void;
+}
+
+const SplitBillCard = React.memo(function SplitBillCard({
+  bill,
+  language,
+  onPress,
+}: SplitBillCardProps) {
+  const { t } = useTranslation();
+  const pct = Math.round(bill.progressPercent ?? 0);
+  const isSettled = bill.status === 'COMPLETED';
+  const remainingCount = Math.max(
+    0,
+    (bill.totalFriendsCount ?? 0) - (bill.paidFriendsCount ?? 0),
+  );
+
+  return (
+    <Pressable
+      onPress={() => onPress(bill.id)}
+      style={[styles.billCard, isSettled && styles.billCardSettled]}
+      accessibilityRole="button"
+    >
+      <View style={styles.billTop}>
+        <View
+          style={[
+            styles.billIconBox,
+            isSettled && styles.billIconBoxSettled,
+          ]}
+        >
+          {isSettled ? (
+            <CheckCircle2 size={20} color="#059669" strokeWidth={2.3} />
+          ) : (
+            <Receipt size={20} color="#FF6B35" />
+          )}
+        </View>
+        <View style={styles.billTitleCol}>
+          <Text style={styles.billTitle} numberOfLines={1}>
+            {bill.title}
+          </Text>
+          <Text style={styles.billMeta} numberOfLines={1}>
+            {bill.eventDate
+              ? getFriendlyDateLabel(
+                  bill.eventDate.slice(0, 10),
+                  bill.eventDate.slice(11, 16),
+                  language,
+                )
+              : ''}{' '}
+            • {t('split.peopleCount', { count: bill.totalFriendsCount ?? 0 })}
+          </Text>
+        </View>
+        <ChevronRight size={18} color="#9CA3AF" />
+      </View>
+
+      <View style={styles.billBottom}>
+        <Text
+          style={[
+            styles.billTotal,
+            isSettled && styles.billTotalSettled,
+          ]}
+        >
+          {formatVnd(bill.totalAmount)}
+        </Text>
+        <View
+          style={[
+            styles.billProgressBadge,
+            isSettled
+              ? styles.billProgressBadgeSettled
+              : styles.billProgressBadgePending,
+          ]}
+        >
+          {isSettled ? (
+            <CheckCircle2 size={12} color="#047857" strokeWidth={2.5} />
+          ) : null}
+          <Text
+            style={[
+              styles.billProgressText,
+              isSettled
+                ? styles.billProgressTextSettled
+                : styles.billProgressTextPending,
+            ]}
+          >
+            {isSettled
+              ? t('split.settledBadge')
+              : t('split.remainingDebtors', { count: remainingCount })}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.billProgressTrack}>
+        {pct > 0 ? (
+          <View
+            style={[
+              styles.billProgressFill,
+              { width: `${Math.min(100, pct)}%` },
+            ]}
+          />
+        ) : null}
+      </View>
+    </Pressable>
+  );
+});
 
 export default function SplitScreen() {
   const router = useRouter();
@@ -74,52 +178,40 @@ export default function SplitScreen() {
 
   const billCount = splitBills.length;
 
-  const handleStartCreate = () => {
+  const handleStartCreate = useCallback(() => {
     if (!isAuthenticated) {
       setShowLoginModal(true);
       return;
     }
     router.push('/create-split');
-  };
+  }, [isAuthenticated, router]);
 
-  if (isAuthenticated && isOffline && !isLoading) {
-    return (
-      <View style={[styles.screen, { paddingTop: insets.top }]}>
-        <OfflineRequired
-          title={t('offline.title')}
-          message={t('offline.splitMessage')}
-          retryLabel={t('offline.retry')}
-          onRetry={() => void loadBills()}
-          isRetrying={isLoading}
-        />
-      </View>
-    );
-  }
+  const handleOpenBill = useCallback(
+    (billId: string) => {
+      if (!isAuthenticated) {
+        setShowLoginModal(true);
+        return;
+      }
+      router.push({
+        pathname: '/split-detail',
+        params: { id: billId },
+      });
+    },
+    [isAuthenticated, router],
+  );
 
-  return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={isLoading}
-            onRefresh={() => void loadBills()}
-            tintColor="#FF6B35"
-          />
-        }
-        contentContainerStyle={[
-          styles.scrollContent,
-          {
-            paddingHorizontal: horizontalPadding,
-            paddingBottom: Math.max(insets.bottom, 12) + floatingFabClearance,
-          },
-          isTablet && {
-            maxWidth: maxContentWidth,
-            alignSelf: 'center',
-            width: '100%',
-          },
-        ]}
-      >
+  const renderItem = useCallback(
+    ({ item }: { item: SplitBillSummaryResponse }) => (
+      <SplitBillCard bill={item} language={i18n.language} onPress={handleOpenBill} />
+    ),
+    [handleOpenBill, i18n.language],
+  );
+
+  const keyExtractor = useCallback((item: SplitBillSummaryResponse) => item.id, []);
+
+  const listHeader = useMemo(
+    () => (
+      <>
         <View style={styles.listHeader}>
           <View style={styles.flexOne}>
             <Text style={styles.screenTitle}>{t('split.title')}</Text>
@@ -163,133 +255,85 @@ export default function SplitScreen() {
             </View>
           </View>
         ) : null}
+      </>
+    ),
+    [billCount, billStats.pendingAmount, billStats.settledCount, handleStartCreate, splitBills.length, t],
+  );
 
-        {isLoading ? (
-          <View style={styles.emptyCard}>
-            <ActivityIndicator color="#FF6B35" />
-          </View>
-        ) : billCount === 0 ? (
-          <View style={styles.emptyCard}>
-            <View style={styles.emptyIconBox}>
-              <Users size={30} color="#FF6B35" />
-            </View>
-            <Text style={styles.emptyTitle}>{t('split.emptyTitle')}</Text>
-            <Text style={styles.emptyDesc}>{t('split.emptyDesc')}</Text>
-            <Pressable
-              onPress={handleStartCreate}
-              style={styles.emptyCta}
-              accessibilityRole="button"
-            >
-              <Text style={styles.emptyCtaText}>{t('split.emptyCta')}</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.billList}>
-            {splitBills.map((bill) => {
-              const pct = Math.round(bill.progressPercent ?? 0);
-              const isSettled = bill.status === 'COMPLETED';
-              const remainingCount = Math.max(
-                0,
-                (bill.totalFriendsCount ?? 0) - (bill.paidFriendsCount ?? 0),
-              );
+  const listEmpty = useMemo(() => {
+    if (isLoading) {
+      return (
+        <View style={styles.emptyCard}>
+          <ActivityIndicator color="#FF6B35" />
+        </View>
+      );
+    }
+    return (
+      <View style={styles.emptyCard}>
+        <View style={styles.emptyIconBox}>
+          <Users size={30} color="#FF6B35" />
+        </View>
+        <Text style={styles.emptyTitle}>{t('split.emptyTitle')}</Text>
+        <Text style={styles.emptyDesc}>{t('split.emptyDesc')}</Text>
+        <Pressable
+          onPress={handleStartCreate}
+          style={styles.emptyCta}
+          accessibilityRole="button"
+        >
+          <Text style={styles.emptyCtaText}>{t('split.emptyCta')}</Text>
+        </Pressable>
+      </View>
+    );
+  }, [handleStartCreate, isLoading, t]);
 
-              return (
-                <Pressable
-                  key={bill.id}
-                  onPress={() => {
-                    if (!isAuthenticated) {
-                      setShowLoginModal(true);
-                      return;
-                    }
-                    router.push({
-                      pathname: '/split-detail',
-                      params: { id: bill.id },
-                    });
-                  }}
-                  style={[styles.billCard, isSettled && styles.billCardSettled]}
-                  accessibilityRole="button"
-                >
-                  <View style={styles.billTop}>
-                    <View
-                      style={[
-                        styles.billIconBox,
-                        isSettled && styles.billIconBoxSettled,
-                      ]}
-                    >
-                      {isSettled ? (
-                        <CheckCircle2 size={20} color="#059669" strokeWidth={2.3} />
-                      ) : (
-                        <Receipt size={20} color="#FF6B35" />
-                      )}
-                    </View>
-                    <View style={styles.billTitleCol}>
-                      <Text style={styles.billTitle} numberOfLines={1}>
-                        {bill.title}
-                      </Text>
-                      <Text style={styles.billMeta} numberOfLines={1}>
-                        {bill.eventDate
-                          ? getFriendlyDateLabel(
-                              bill.eventDate.slice(0, 10),
-                              bill.eventDate.slice(11, 16),
-                              i18n.language,
-                            )
-                          : ''}{' '}
-                        • {t('split.peopleCount', { count: bill.totalFriendsCount ?? 0 })}
-                      </Text>
-                    </View>
-                    <ChevronRight size={18} color="#9CA3AF" />
-                  </View>
+  if (isAuthenticated && isOffline && !isLoading) {
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top }]}>
+        <OfflineRequired
+          title={t('offline.title')}
+          message={t('offline.splitMessage')}
+          retryLabel={t('offline.retry')}
+          onRetry={() => void loadBills()}
+          isRetrying={isLoading}
+        />
+      </View>
+    );
+  }
 
-                  <View style={styles.billBottom}>
-                    <Text
-                      style={[
-                        styles.billTotal,
-                        isSettled && styles.billTotalSettled,
-                      ]}
-                    >
-                      {formatVnd(bill.totalAmount)}
-                    </Text>
-                    <View
-                      style={[
-                        styles.billProgressBadge,
-                        isSettled
-                          ? styles.billProgressBadgeSettled
-                          : styles.billProgressBadgePending,
-                      ]}
-                    >
-                      {isSettled ? (
-                        <CheckCircle2 size={12} color="#047857" strokeWidth={2.5} />
-                      ) : null}
-                      <Text
-                        style={[
-                          styles.billProgressText,
-                          isSettled
-                            ? styles.billProgressTextSettled
-                            : styles.billProgressTextPending,
-                        ]}
-                      >
-                        {isSettled
-                          ? t('split.settledBadge')
-                          : t('split.remainingDebtors', { count: remainingCount })}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.billProgressTrack}>
-                    {pct > 0 ? (
-                      <View
-                        style={[
-                          styles.billProgressFill,
-                          { width: `${Math.min(100, pct)}%` },
-                        ]}
-                      />
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
+      <FlatList
+        data={splitBills}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={listEmpty}
+        showsVerticalScrollIndicator={false}
+        removeClippedSubviews
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        ItemSeparatorComponent={() => <View style={styles.listSeparator} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={() => void loadBills()}
+            tintColor="#FF6B35"
+          />
+        }
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingHorizontal: horizontalPadding,
+            paddingBottom: Math.max(insets.bottom, 12) + floatingFabClearance,
+          },
+          isTablet && {
+            maxWidth: maxContentWidth,
+            alignSelf: 'center',
+            width: '100%',
+          },
+        ]}
+      />
 
       <LoginRequiredModal
         visible={showLoginModal}
@@ -429,8 +473,8 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#FFFFFF',
   },
-  billList: {
-    gap: 12,
+  listSeparator: {
+    height: 12,
   },
   billCard: {
     backgroundColor: '#FFFFFF',

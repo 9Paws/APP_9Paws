@@ -46,6 +46,7 @@ import {
   toDateKey,
 } from '@/lib/format';
 import { resolveBillTransferNote } from '@/lib/vietqr';
+import { buildPublicBillUrl, isUuid } from '@/lib/split-url';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 import { SocialShareSheet } from '@/components/ui/SocialShareSheet';
 import { StylizedBillQr, type StylizedBillQrHandle } from '@/components/split/StylizedBillQr';
@@ -77,7 +78,9 @@ export default function SplitDetailScreen() {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const { id, showQr } = useLocalSearchParams<{ id?: string; showQr?: string }>();
+  const { id, showQr } = useLocalSearchParams<{ id?: string | string[]; showQr?: string | string[] }>();
+  const billId = Array.isArray(id) ? id[0]?.trim() : id?.trim();
+  const showQrParam = Array.isArray(showQr) ? showQr[0] : showQr;
 
   const user = useAuthStore((s) => s.user);
   const splitBills = useFinanceStore((s) => s.splitBills);
@@ -87,7 +90,12 @@ export default function SplitDetailScreen() {
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const showToast = useToastStore((s) => s.showToast);
 
-  const bill = splitBills.find((b) => b.id === id);
+  const bill = splitBills.find((b) => b.id === billId);
+  const [isLoadingRemote, setIsLoadingRemote] = useState(() =>
+    Boolean(billId && !bill && isUuid(billId) && useAuthStore.getState().isAuthenticated),
+  );
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [reloadTrigger, setReloadTrigger] = useState(0);
   const [filter, setFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showQrSheet, setShowQrSheet] = useState(false);
@@ -121,22 +129,23 @@ export default function SplitDetailScreen() {
   }, [bill, user?.fullName]);
 
   useEffect(() => {
-    if (showQr === '1' && bill && !autoOpenedQrRef.current) {
+    if (showQrParam === '1' && bill && !autoOpenedQrRef.current) {
       autoOpenedQrRef.current = true;
       setShowQrSheet(true);
     }
-  }, [showQr, bill]);
+  }, [showQrParam, bill]);
 
   useEffect(() => {
-    if (!id || !useAuthStore.getState().isAuthenticated) return;
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    if (!billId || !isUuid(billId) || !useAuthStore.getState().isAuthenticated) {
       return;
     }
     let active = true;
+
     splitService
-      .getById(id)
-      .then((res) => {
+      .getById(billId)
+      .then(async (res) => {
         if (!active || !res.data) return;
+        setRemoteError(null);
         const remote = res.data;
         const rawEvent = remote.eventDate || remote.createdAt || new Date().toISOString();
         const mappedMembers: SplitMember[] = (remote.participants ?? []).map((p) => ({
@@ -203,20 +212,29 @@ export default function SplitDetailScreen() {
           createdAt: remote.createdAt || rawEvent,
           updatedAt: remote.updatedAt,
         };
-        useFinanceStore.setState((s) => {
-          const exists = s.splitBills.some((b) => b.id === hydrated.id);
-          return {
-            splitBills: exists
-              ? s.splitBills.map((b) => (b.id === hydrated.id ? { ...b, ...hydrated } : b))
-              : [hydrated, ...s.splitBills],
-          };
-        });
+        await useFinanceStore.getState().upsertSplitBill(hydrated);
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (!active) return;
+        const hasLocal = useFinanceStore
+          .getState()
+          .splitBills.some((b) => b.id === billId);
+        if (!hasLocal) {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          setRemoteError(
+            status === 404
+              ? t('split.detailNotFound')
+              : 'Không thể tải hoá đơn từ máy chủ. Vui lòng kiểm tra kết nối và thử lại.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingRemote(false);
+      });
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [billId, reloadTrigger, t]);
 
   const stats = useMemo(() => {
     if (!bill) {
@@ -261,6 +279,40 @@ export default function SplitDetailScreen() {
   }, [bill, filter]);
 
   if (!bill) {
+    if (isLoadingRemote) {
+      return (
+        <View style={[styles.screen, styles.emptyWrap, { paddingTop: insets.top }]}>
+          <ActivityIndicator size="large" color="#FF6B35" />
+        </View>
+      );
+    }
+    if (remoteError) {
+      return (
+        <View style={[styles.screen, styles.emptyWrap, { paddingTop: insets.top }]}>
+          <Text style={[styles.emptyTitle, { textAlign: 'center' }]}>{remoteError}</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable
+              onPress={() => {
+                setRemoteError(null);
+                setIsLoadingRemote(true);
+                setReloadTrigger((n) => n + 1);
+              }}
+              style={styles.backFallback}
+            >
+              <Text style={styles.backFallbackText}>{t('offline.retry')}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.back()}
+              style={[styles.backFallback, { backgroundColor: '#E5E7EB' }]}
+            >
+              <Text style={[styles.backFallbackText, { color: '#1F2937' }]}>
+                {t('addTx.back')}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={[styles.screen, styles.emptyWrap, { paddingTop: insets.top }]}>
         <Text style={styles.emptyTitle}>{t('split.detailNotFound')}</Text>
@@ -272,10 +324,10 @@ export default function SplitDetailScreen() {
   }
 
   const unpaidDebtors = bill.members.filter((m) => !m.isHost && !m.paid);
-  const shortBillId = bill.id.replace(/^split-/, '').slice(0, 10);
-  const billPreviewUrl = bill.shareToken
-    ? `https://app.ninepaws.dpdns.org/bill/${bill.shareToken}`
-    : null;
+  const shortBillId = (bill.shareToken || bill.id)
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 10);
+  const billPreviewUrl = buildPublicBillUrl(bill.shareToken, bill.id);
   const sampleNoteText = resolveBillTransferNote({
     template: bill.transferNote,
     billTitle: bill.title,
@@ -489,9 +541,6 @@ export default function SplitDetailScreen() {
     });
     setPendingPayment(null);
   };
-
-  const isUuid = (value: string): boolean =>
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
   const handleConfirmUndoPaid = async () => {
     if (!memberPendingUndo) return;

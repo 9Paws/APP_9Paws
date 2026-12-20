@@ -11,6 +11,7 @@ config.transformer = {
       drop_debugger: true,
       dead_code: true,
       unused: true,
+      passes: 2,
     },
   },
   getTransformOptions: async () => ({
