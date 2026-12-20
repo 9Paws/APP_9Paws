@@ -39,7 +39,7 @@ enableScreens(true);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setupNotificationHandler();
 
-const MIN_SPLASH_MS = 450;
+const MIN_SPLASH_MS = 150;
 
 export default function RootLayout() {
   const router = useRouter();
