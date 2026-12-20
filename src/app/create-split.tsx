@@ -80,6 +80,11 @@ import {
   resolveBillTransferNote,
 } from '@/lib/vietqr';
 import {
+  buildPublicBillUrl,
+  isUuid,
+  isValidRealShareToken,
+} from '@/lib/split-url';
+import {
   findBankingAppByKey,
   getAllBankingAppsSorted,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
@@ -649,9 +654,6 @@ export default function CreateSplitScreen() {
     [receivingWallets, selectedWalletId],
   );
 
-  const isUuid = (value: string): boolean =>
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-
   const showBeError = (dialogTitle: string, err: unknown) => {
     const text = formatApiError(extractApiError(err));
     if (__DEV__) {
@@ -835,9 +837,10 @@ export default function CreateSplitScreen() {
         return;
       }
 
-      if (!remoteBill?.id || !remoteBill?.shareToken) {
+      const publicUrl = buildPublicBillUrl(remoteBill?.shareToken, remoteBill?.id);
+      if (!remoteBill?.id || !isValidRealShareToken(remoteBill?.shareToken, remoteBill.id) || !publicUrl) {
         Alert.alert(
-          'Máy chủ không trả về shareToken',
+          'Máy chủ không trả về đường dẫn hoá đơn hợp lệ',
           JSON.stringify(remoteBill ?? null).slice(0, 1500),
         );
         return;
@@ -912,7 +915,7 @@ export default function CreateSplitScreen() {
           .filter((participant) => !participant.isHost)
           .map((participant) => `• ${participant.name}: ${formatVnd(participant.amount)}`),
         `${created.bankName} - ${created.accountNumber} (${created.accountHolder})`,
-        `https://app.ninepaws.dpdns.org/bill/${remoteBill.shareToken}`,
+        publicUrl,
       ].join('\n');
 
       await Clipboard.setStringAsync(summaryLines);

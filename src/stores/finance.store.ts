@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from '@/lib/constants';
 import { formatShortTime, toDateKey } from '@/lib/format';
 import { readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
+import { isValidRealShareToken } from '@/lib/split-url';
 import { useSettingsStore } from '@/stores/settings.store';
 import {
   cancelRecurringNotification,
@@ -206,6 +207,7 @@ interface FinanceState {
   addSplitBill: (
     bill: Omit<SplitBill, 'id' | 'createdAt'> & { id?: string; createdAt?: string },
   ) => Promise<SplitBill>;
+  upsertSplitBill: (bill: SplitBill) => Promise<void>;
   toggleSplitMemberPaid: (
     billId: string,
     memberId: string,
@@ -436,15 +438,33 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   addSplitBill: async (bill) => {
+    const trimmedId = bill.id?.trim();
+    if (!trimmedId || trimmedId.startsWith('split-')) {
+      throw new Error('Split bill requires a valid server ID.');
+    }
+    if (!isValidRealShareToken(bill.shareToken, trimmedId)) {
+      throw new Error('Split bill requires a valid server shareToken.');
+    }
     const created: SplitBill = {
       ...bill,
-      id: bill.id || `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: trimmedId,
+      shareToken: bill.shareToken.trim(),
       createdAt: bill.createdAt || new Date().toISOString(),
     };
-    const next = [created, ...get().splitBills];
+    const next = [created, ...get().splitBills.filter((b) => b.id !== created.id)];
     set({ splitBills: next });
     await writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, next);
     return created;
+  },
+
+  upsertSplitBill: async (bill) => {
+    const existing = get().splitBills;
+    const exists = existing.some((b) => b.id === bill.id);
+    const next = exists
+      ? existing.map((b) => (b.id === bill.id ? { ...b, ...bill } : b))
+      : [bill, ...existing];
+    set({ splitBills: next });
+    await writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, next);
   },
 
   toggleSplitMemberPaid: async (billId, memberId, method, txOptions) => {

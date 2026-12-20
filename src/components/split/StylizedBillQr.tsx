@@ -2,7 +2,7 @@ import React, { useImperativeHandle, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import QRCode from 'qrcode';
-import Svg, { Rect } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 
 const MIU_MIU_AVATAR = require('@/assets/images/miu-miu.webp');
 
@@ -11,18 +11,17 @@ export interface StylizedBillQrHandle {
 }
 
 interface StylizedBillQrProps {
-  value?: string;
-  seed?: string;
+  value: string;
   size?: number;
 }
 
 export const StylizedBillQr = React.memo(
   React.forwardRef<StylizedBillQrHandle, StylizedBillQrProps>(function StylizedBillQr(
-    { value, seed, size = 216 },
+    { value, size = 216 },
     ref,
   ) {
     const svgRef = useRef<Svg | null>(null);
-    const payload = value || seed || 'https://app.ninepaws.dpdns.org/';
+    const payload = value.trim();
     const padding = 14;
 
     useImperativeHandle(
@@ -54,53 +53,49 @@ export const StylizedBillQr = React.memo(
       [],
     );
 
-    const { cell, rects, badgeSize } = useMemo(() => {
+    const { pathD, badgeSize } = useMemo(() => {
+      if (!payload) {
+        return { pathD: '', badgeSize: 0 };
+      }
       const qr = QRCode.create(payload, { errorCorrectionLevel: 'H' });
       const count = qr.modules.size;
       const innerSize = size - padding * 2;
       const cellSize = innerSize / count;
+      const drawSize = Number((cellSize + 0.15).toFixed(2));
       const centerMargin = count * 0.16;
       const centerMin = count / 2 - centerMargin;
       const centerMax = count / 2 + centerMargin;
 
-      const items: { key: string; x: number; y: number }[] = [];
+      const segments: string[] = [];
       for (let r = 0; r < count; r += 1) {
         for (let c = 0; c < count; c += 1) {
           if (r >= centerMin && r <= centerMax && c >= centerMin && c <= centerMax) {
             continue;
           }
           if (qr.modules.get(r, c)) {
-            items.push({
-              key: `${r}-${c}`,
-              x: padding + c * cellSize,
-              y: padding + r * cellSize,
-            });
+            const x = Number((padding + c * cellSize).toFixed(2));
+            const y = Number((padding + r * cellSize).toFixed(2));
+            segments.push(`M${x} ${y}h${drawSize}v${drawSize}h-${drawSize}z`);
           }
         }
       }
 
       const computedBadgeSize = Math.round(innerSize * 0.22);
       return {
-        cell: cellSize,
-        rects: items,
+        pathD: segments.join(''),
         badgeSize: computedBadgeSize,
       };
     }, [payload, size]);
+
+    if (!payload) {
+      return null;
+    }
 
     return (
       <View style={[styles.frame, { width: size, height: size }]}>
         <Svg ref={svgRef} width={size} height={size}>
           <Rect x={0} y={0} width={size} height={size} rx={20} fill="#FFFFFF" />
-          {rects.map((rect) => (
-            <Rect
-              key={rect.key}
-              x={rect.x}
-              y={rect.y}
-              width={cell + 0.15}
-              height={cell + 0.15}
-              fill="#111827"
-            />
-          ))}
+          {pathD ? <Path d={pathD} fill="#111827" /> : null}
         </Svg>
 
         <View

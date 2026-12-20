@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { api } from '@/lib/api';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { getItem, removeItem, setItem } from '@/lib/secure-storage';
+import { isValidRealShareToken } from '@/lib/split-url';
 import type { UserResponse } from '@/types';
 import type {
   BackupBillItemRow,
@@ -367,7 +368,7 @@ export function buildServerBackupPayload(input: BuildServerBackupInput): ServerB
       vietqr_account_no: bill.accountNumber,
       vietqr_account_name: bill.accountHolder,
       vietqr_transfer_message: bill.transferNote ?? null,
-      share_token: bill.shareToken || bill.id,
+      share_token: isValidRealShareToken(bill.shareToken, bill.id) ? bill.shareToken : '',
       status: bill.status ?? (allSettled ? 'COMPLETED' : 'COLLECTING'),
       created_at: bill.createdAt || nowIso,
       updated_at: bill.updatedAt || bill.createdAt || nowIso,
@@ -600,7 +601,7 @@ export function parseServerBackupToLocal(server: ServerBackupPayload): LocalBack
       transferNote: sb.vietqr_transfer_message ?? undefined,
       receivingWalletId: sb.receiving_wallet_id,
       walletName: walletNameById.get(sb.receiving_wallet_id),
-      shareToken: sb.share_token,
+      shareToken: isValidRealShareToken(sb.share_token, sb.id) ? sb.share_token : undefined,
       status: sb.status,
       createdAt: sb.created_at || rawEvent,
       updatedAt: sb.updated_at,
