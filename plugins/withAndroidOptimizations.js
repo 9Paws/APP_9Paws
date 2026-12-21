@@ -16,20 +16,23 @@ ${PROGUARD_MARKER}
 `;
 
 /**
- * Expo Config Plugin tối ưu hóa kích thước APK và đảm bảo tương thích 100% thiết bị Android
- * Hỗ trợ cả máy 32-bit (Galaxy A10) và máy 64-bit (Tecno Spark 20, Pixel, Samsung S-series)
+ * Expo Config Plugin tối ưu hóa kích thước APK cho EAS Build (chỉ 64-bit: arm64-v8a)
+ * Dành cho các máy 64-bit đời mới (Tecno Spark 20, Pixel, Samsung S-series, ...).
+ * Hỗ trợ cả máy 32-bit (Galaxy A10) dùng file plugins/withAndroidOptimizations32Bit.js (GitHub Actions).
  */
 const withAndroidOptimizations = (config) => {
   // 1. Tối ưu các cờ hiệu năng trong gradle.properties
   config = withGradleProperties(config, (config) => {
     const properties = [
-      // Hỗ trợ cả 32-bit (armeabi-v7a) và 64-bit (arm64-v8a), loại bỏ 2 kiến trúc giả lập PC (x86, x86_64)
-      { type: 'property', key: 'reactNativeArchitectures', value: 'armeabi-v7a,arm64-v8a' },
-      // Giữ useLegacyPackaging=false để tương thích chuẩn Android 9/10/11/12/13/14 (tránh lỗi invalid package)
+      // Chỉ build cho 64-bit (arm64-v8a) trên EAS để giảm ~12-18MB APK
+      { type: 'property', key: 'reactNativeArchitectures', value: 'arm64-v8a' },
+      // Nén các thư viện native (.so) bên trong APK để giảm mạnh dung lượng file tải về
+      // Lưu ý: nếu sau này xuất AAB lên Google Play, có thể đổi lại thành 'false'
       { type: 'property', key: 'expo.useLegacyPackaging', value: 'true' },
-      // Tat bo giai ma WebP goc cua React Native (app dung expo-image toi uu hon, tiet kiem ~5MB .so)
+      // Tắt bộ giải mã WebP gốc của React Native (app dùng expo-image tối ưu hơn, tiết kiệm ~5MB .so)
       { type: 'property', key: 'expo.webp.enabled', value: 'false' },
-      // Bat nen JS bundle cua Hermes
+      { type: 'property', key: 'expo.webp.animated', value: 'false' },
+      // Bật nén JS bundle của Hermes
       { type: 'property', key: 'android.enableBundleCompression', value: 'true' },
       // Tắt bộ giải mã GIF gốc của React Native (app dùng expo-image tối ưu hơn)
       { type: 'property', key: 'expo.gif.enabled', value: 'false' },
@@ -116,23 +119,30 @@ const withAndroidOptimizations = (config) => {
     if (content.includes(targetLegacy)) {
       const replacementPackaging = `useLegacyPackaging true
             keepDebugSymbols = []
+            excludes += [
+                "**/libjscexecutor.so",
+                "**/libjsc.so"
+            ]
         }
         resources {
             excludes += [
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
                 "META-INF/*.version",
                 "META-INF/*.txt",
+                "META-INF/*.md",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
                 "META-INF/DEPENDENCIES",
                 "META-INF/NOTICE*",
                 "META-INF/LICENSE*",
                 "META-INF/license.txt",
                 "META-INF/notice.txt",
                 "META-INF/*.kotlin_module",
-                "**/libjscexecutor.so",
-                "**/libjsc.so",
-                "**/README.txt",
-                "META-INF/*.md",
                 "META-INF/INDEX.LIST",
-                "META-INF/proguard/*"
+                "META-INF/proguard/*",
+                "META-INF/com.android.tools/**",
+                "**/README.txt"
             ]`;
       content = content.replace(targetLegacy, replacementPackaging);
     }
