@@ -581,7 +581,10 @@
     "savedToast": "Saved transaction from Miu Miu!",
     "placeholder": "Ask Miu Miu about budgets, spending...",
     "voiceUnavailable": "Voice input will be available on Development Build",
-    "assistantSignature": "{{time}} • Miu Miu Assistant"
+    "assistantSignature": "{{time}} • Miu Miu Assistant",
+    "suggestionsTitle": "Suggested for you",
+    "clearedToast": "Started a new conversation",
+    "serverErrorBanner": "Unable to load chat history. Tap to retry."
   },
   "qr": {
     "title": "Scan Payment QR",
@@ -614,6 +617,7 @@
     "openWalletNowBtn": "Open {{app}} now",
     "qrDownloadError": "Could not load QR image. Please check your connection and try again.",
     "copiedTransferInfo": "Transfer details copied",
+    "savedAppNotInstalled": "Transaction saved! Install {{bank}} on this device for quick payment.",
     "scanReceivingTitle": "Scan Receiving Account QR",
     "scannedReceivingSuccess": "Receiving account auto-filled from QR!",
     "invalidReceivingQr": "This QR code does not contain valid bank account info. Please try again!"
@@ -898,15 +902,19 @@
     "exportJsonRowSub": "Export all local data to a .json file",
     "exportJsonModalTitle": "Download JSON Backup",
     "exportJsonDesc": "The backup file includes all your transactions, wallets, categories, budgets, and split bills.",
-    "exportJsonBtn": "Download JSON File",
+    "exportJsonBtn": "Save JSON to Device",
+    "shareJsonBtn": "Share JSON File",
+    "emptyDataHint": "No local data yet — you can still export an empty template.",
     "exportJsonSuccess": "JSON backup file exported!",
     "exportJsonError": "Unable to export backup file right now.",
     "importJsonRowTitle": "Import JSON Backup",
     "importJsonRowSub": "Restore data from a saved .json file",
     "importJsonModalTitle": "Restore from JSON File",
-    "importJsonDesc": "Pick a 9Paws .json backup file from your device. Current local data will be replaced.",
+    "importJsonDesc": "Pick a 9Paws .json backup file from your device to preview and restore.",
     "importJsonPickBtn": "Choose .json File",
-    "importJsonConfirmBtn": "Confirm & Restore Data",
+    "changeFileBtn": "Change",
+    "overwriteWarning": "Note: Current local data on this device will be replaced by this backup.",
+    "importJsonConfirmBtn": "Restore Data Now",
     "importJsonReady": "Loaded file: {{name}} ({{tx}} transactions, {{wallets}} wallets)",
     "importJsonInvalid": "Invalid 9Paws JSON backup format.",
     "importJsonSuccess": "Data restored from JSON backup!"

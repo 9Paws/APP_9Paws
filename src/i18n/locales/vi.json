@@ -582,7 +582,10 @@
     "savedToast": "Đã lưu giao dịch từ Miu Miu!",
     "placeholder": "Hỏi Miu Miu về ngân sách, chi tiêu...",
     "voiceUnavailable": "Nhập giọng nói sẽ khả dụng trên bản Development Build",
-    "assistantSignature": "{{time}} • Trợ lý Miu Miu"
+    "assistantSignature": "{{time}} • Trợ lý Miu Miu",
+    "suggestionsTitle": "Gợi ý dành riêng cho bạn",
+    "clearedToast": "Đã bắt đầu cuộc trò chuyện mới",
+    "serverErrorBanner": "Không thể tải lịch sử trò chuyện. Chạm để thử lại."
   },
   "qr": {
     "title": "Quét mã QR thanh toán",
@@ -615,6 +618,7 @@
     "openWalletNowBtn": "Mở {{app}} ngay",
     "qrDownloadError": "Không thể tải ảnh mã QR. Vui lòng kiểm tra mạng và thử lại.",
     "copiedTransferInfo": "Đã sao chép thông tin chuyển khoản",
+    "savedAppNotInstalled": "Đã lưu giao dịch! Cài đặt {{bank}} trên máy để mở thanh toán nhanh.",
     "scanReceivingTitle": "Quét QR tài khoản nhận",
     "scannedReceivingSuccess": "Đã tự động điền thông tin tài khoản nhận từ mã QR!",
     "invalidReceivingQr": "Mã QR không chứa thông tin tài khoản ngân hàng hợp lệ. Vui lòng thử lại!"
@@ -899,15 +903,19 @@
     "exportJsonRowSub": "Xuất toàn bộ dữ liệu ra file .json",
     "exportJsonModalTitle": "Tải bản sao lưu JSON",
     "exportJsonDesc": "File sao lưu chứa toàn bộ giao dịch, nguồn tiền, danh mục, ngân sách và hóa đơn chia tiền của bạn.",
-    "exportJsonBtn": "Tải xuống file JSON",
+    "exportJsonBtn": "Lưu file JSON về máy",
+    "shareJsonBtn": "Chia sẻ file JSON",
+    "emptyDataHint": "Bạn chưa có dữ liệu nào — vẫn có thể xuất file mẫu để kiểm tra.",
     "exportJsonSuccess": "Đã xuất file sao lưu JSON thành công!",
     "exportJsonError": "Không thể xuất file sao lưu lúc này.",
     "importJsonRowTitle": "Nhập file JSON để khôi phục",
     "importJsonRowSub": "Khôi phục dữ liệu từ file .json đã tải",
     "importJsonModalTitle": "Khôi phục từ file JSON",
-    "importJsonDesc": "Chọn file .json sao lưu của 9Paws từ thiết bị. Dữ liệu hiện tại sẽ được thay thế bằng bản sao lưu.",
+    "importJsonDesc": "Chọn file .json sao lưu của 9Paws từ thiết bị để xem trước và khôi phục.",
     "importJsonPickBtn": "Chọn file .json từ thiết bị",
-    "importJsonConfirmBtn": "Xác nhận khôi phục dữ liệu",
+    "changeFileBtn": "Đổi file",
+    "overwriteWarning": "Lưu ý: Dữ liệu hiện tại trên máy sẽ được thay thế bằng bản sao lưu này.",
+    "importJsonConfirmBtn": "Khôi phục dữ liệu ngay",
     "importJsonReady": "Đã đọc file: {{name}} ({{tx}} giao dịch, {{wallets}} ví)",
     "importJsonInvalid": "File JSON không đúng định dạng sao lưu 9Paws.",
     "importJsonSuccess": "Đã khôi phục dữ liệu từ file JSON thành công!"

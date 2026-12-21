@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,6 +23,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { splitService } from '@/services/split.service';
 import type { SplitBillSummaryResponse } from '@/types/split';
 import { useResponsive } from '@/hooks/useResponsive';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { OfflineRequired } from '@/components/ui/OfflineRequired';
@@ -140,23 +141,44 @@ export default function SplitScreen() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [splitBills, setSplitBills] = useState<SplitBillSummaryResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isOffline, setIsOffline] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const { isOffline, refresh: refreshNetwork } = useNetworkStatus();
+  const wasOfflineRef = useRef(isOffline);
 
   const loadBills = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || isOffline) return;
     setIsLoading(true);
+    setLoadError(false);
     try {
       const response = await splitService.list({ page: 0, size: 50 });
       setSplitBills(response.data?.items ?? []);
-      setIsOffline(false);
     } catch {
       setSplitBills([]);
-      setIsOffline(true);
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isOffline]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (isOffline) {
+      wasOfflineRef.current = true;
+      return;
+    }
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      void loadBills();
+    }
+  }, [isAuthenticated, isOffline, loadBills]);
+
+  const handleRetryOffline = useCallback(async () => {
+    const status = await refreshNetwork();
+    if (!status.isOffline) {
+      await loadBills();
+    }
+  }, [loadBills, refreshNetwork]);
 
   useFocusEffect(
     useCallback(() => {
@@ -268,6 +290,24 @@ export default function SplitScreen() {
         </View>
       );
     }
+    if (loadError) {
+      return (
+        <View style={styles.emptyCard}>
+          <View style={styles.emptyIconBox}>
+            <Users size={30} color="#FF6B35" />
+          </View>
+          <Text style={styles.emptyTitle}>{t('common.error')}</Text>
+          <Text style={styles.emptyDesc}>{t('split.detailNotFound')}</Text>
+          <Pressable
+            onPress={() => void loadBills()}
+            style={styles.emptyCta}
+            accessibilityRole="button"
+          >
+            <Text style={styles.emptyCtaText}>{t('offline.retry')}</Text>
+          </Pressable>
+        </View>
+      );
+    }
     return (
       <View style={styles.emptyCard}>
         <View style={styles.emptyIconBox}>
@@ -284,7 +324,7 @@ export default function SplitScreen() {
         </Pressable>
       </View>
     );
-  }, [handleStartCreate, isLoading, t]);
+  }, [handleStartCreate, isLoading, loadBills, loadError, t]);
 
   if (isAuthenticated && isOffline && !isLoading) {
     return (
@@ -293,7 +333,7 @@ export default function SplitScreen() {
           title={t('offline.title')}
           message={t('offline.splitMessage')}
           retryLabel={t('offline.retry')}
-          onRetry={() => void loadBills()}
+          onRetry={() => void handleRetryOffline()}
           isRetrying={isLoading}
         />
       </View>
