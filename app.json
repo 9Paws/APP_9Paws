@@ -2,7 +2,7 @@
   "expo": {
     "name": "9Paws",
     "slug": "9Paws",
-    "version": "4.0.0",
+    "version": "4.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "app9pawsfe",
@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.ninepaws.app",
       "infoPlist": {},
-      "buildNumber": "12"
+      "buildNumber": "13"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +20,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.ninepaws.app",
-      "versionCode": 12
+      "versionCode": 13
     },
     "web": {
       "output": "server",
