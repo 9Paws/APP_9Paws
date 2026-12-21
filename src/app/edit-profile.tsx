@@ -38,6 +38,7 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useToastStore } from '@/stores/toast.store';
 import { authService } from '@/services/auth.service';
 import { userService } from '@/services/user.service';
+import { getCompanionDays } from '@/lib/format';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { EditProfileSkeleton } from '@/components/ui/Skeleton';
@@ -190,19 +191,8 @@ export default function EditProfileScreen() {
     return true;
   };
 
-  // Companion days from user.companionDays, or calculated from user.createdAt, or fallback to 142
-  const [companionDays] = useState(() => {
-    if (user?.companionDays) return user.companionDays;
-    if (user?.createdAt) {
-      const createdTime = new Date(user.createdAt).getTime();
-      if (!isNaN(createdTime)) {
-        const diffMs = Date.now() - createdTime;
-        const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        return Math.max(1, days + 1);
-      }
-    }
-    return 142;
-  });
+  // Companion days from user.companionDays or user.createdAt (defaults to 1)
+  const companionDays = React.useMemo(() => getCompanionDays(user), [user]);
 
   const handlePickImageFromLibrary = async () => {
     try {

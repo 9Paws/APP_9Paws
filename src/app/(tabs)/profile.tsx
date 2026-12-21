@@ -23,8 +23,8 @@ import {
   Check,
   ChevronRight,
   Clock,
-  CloudUpload,
   CreditCard,
+  Database,
   Download,
   FileUp,
   Fingerprint,
@@ -36,7 +36,6 @@ import {
   LogOut,
   MessageSquare,
   Plus,
-  RefreshCw,
   Trash2,
   Wallet,
 } from 'lucide-react-native';
@@ -51,19 +50,16 @@ import { requestPushPermissions } from '@/services/notification.service';
 import { getItem } from '@/lib/secure-storage';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { changeLanguage, type SupportedLanguage } from '@/i18n';
-import { formatNumberDots, formatVnd, getCurrencyMeta } from '@/lib/format';
+import { formatNumberDots, formatVnd, getCompanionDays, getCurrencyMeta } from '@/lib/format';
 import { NumericKeypad } from '@/components/add/NumericKeypad';
 
 import { ProfileSkeleton } from '@/components/ui/Skeleton';
 import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { GradientIconBadge } from '@/components/ui/CategoryIcon';
 import { DraggableSortableList } from '@/components/ui/DraggableSortableList';
 import {
-  AutoBackupModal,
-  CloudBackupModal,
   ExportJsonModal,
   ImportJsonModal,
 } from '@/components/profile/BackupModals';
@@ -181,12 +177,9 @@ export default function ProfileScreen() {
   const currentCurrency = useSettingsStore((s) => s.currentCurrency);
   const setCurrentCurrency = useSettingsStore((s) => s.setCurrentCurrency);
   const hydrateFromServerSettings = useSettingsStore((s) => s.hydrateFromServerSettings);
-  const autoBackupEnabled = useSettingsStore((s) => s.autoBackupEnabled);
-  const autoBackupFrequency = useSettingsStore((s) => s.autoBackupFrequency);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
-  const [showLoginModal, setShowLoginModal] = useState(false);
 
   const [isAddWalletModalVisible, setIsAddWalletModalVisible] = useState(false);
   const [installedBankApps, setInstalledBankApps] = useState<BankingAppInfo[]>([]);
@@ -230,13 +223,10 @@ export default function ProfileScreen() {
   const [isLanguageModalVisible, setIsLanguageModalVisible] = useState(false);
   const [isGoogleLinkModalVisible, setIsGoogleLinkModalVisible] = useState(false);
   const [isUpdatingGoogleLink, setIsUpdatingGoogleLink] = useState(false);
-  const [isAutoBackupModalVisible, setIsAutoBackupModalVisible] = useState(false);
-  const [isCloudBackupModalVisible, setIsCloudBackupModalVisible] = useState(false);
   const [isExportJsonModalVisible, setIsExportJsonModalVisible] = useState(false);
   const [isImportJsonModalVisible, setIsImportJsonModalVisible] = useState(false);
 
   const handleLoginPress = () => {
-    setShowLoginModal(false);
     router.push('/(auth)/login?redirect=/(tabs)/profile' as any);
   };
 
@@ -610,7 +600,7 @@ export default function ProfileScreen() {
           flexGrow: 1,
           paddingHorizontal: horizontalPadding,
           paddingTop: 12,
-          paddingBottom: Math.max(insets.bottom, 12) + floatingFabClearance,
+          paddingBottom: Math.max(insets.bottom, 12) + floatingFabClearance - 12,
         }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#F15C22" colors={["#F15C22"]} />}
@@ -663,7 +653,7 @@ export default function ProfileScreen() {
               <Text className="text-lg font-bold text-text-main">{fullName}</Text>
               <Text className="text-sm text-text-muted mt-1 font-sans">{email}</Text>
               <Text className="mt-2 text-xs text-text-muted font-sans">
-                {t('profile.companionWithMiuMiu', { days: user?.companionDays || 142 })}
+                {t('profile.companionWithMiuMiu', { days: getCompanionDays(user) })}
               </Text>
             </View>
 
@@ -914,59 +904,16 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-        {/* Local Database & Server Backup Section (Always visible) */}
+        {/* Local JSON Backup & Restore Section */}
         <View className="mb-6">
           <View className="flex-row items-center gap-x-2.5 mb-3 px-1">
-            <CloudUpload size={16} color="#FF6B35" />
+            <Database size={16} color="#FF6B35" />
             <Text className="text-sm font-bold text-text-main">
               {t('backup.sectionTitle')}
             </Text>
           </View>
 
           <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm">
-            <SettingRow
-              icon={
-                <GradientIconBadge colors={['#34D399', '#059669']} size={42}>
-                  <RefreshCw size={20} color="#FFFFFF" strokeWidth={2.2} />
-                </GradientIconBadge>
-              }
-              iconBgColor="bg-transparent"
-              title={t('backup.autoBackupRowTitle')}
-              subtitle={
-                autoBackupEnabled
-                  ? t('backup.autoBackupRowSubOn', {
-                      freq:
-                        autoBackupFrequency === 'realtime'
-                          ? t('backup.freqRealtime')
-                          : autoBackupFrequency === 'weekly'
-                            ? t('backup.freqWeekly')
-                            : t('backup.freqDaily'),
-                    })
-                  : t('backup.autoBackupRowSubOff')
-              }
-              onPress={() => setIsAutoBackupModalVisible(true)}
-            />
-            <View className="h-px bg-gray-100 my-1" />
-
-            <SettingRow
-              icon={
-                <GradientIconBadge colors={['#FF8A4C', '#FF6B35']} size={42}>
-                  <CloudUpload size={20} color="#FFFFFF" strokeWidth={2.2} />
-                </GradientIconBadge>
-              }
-              iconBgColor="bg-transparent"
-              title={t('backup.cloudRowTitle')}
-              subtitle={t('backup.cloudRowSub')}
-              onPress={() => {
-                if (!isAuthenticated) {
-                  setShowLoginModal(true);
-                  return;
-                }
-                setIsCloudBackupModalVisible(true);
-              }}
-            />
-            <View className="h-px bg-gray-100 my-1" />
-
             <SettingRow
               icon={
                 <GradientIconBadge colors={['#38BDF8', '#0284C7']} size={42}>
@@ -1037,7 +984,7 @@ export default function ProfileScreen() {
             activeOpacity={0.8}
             onPress={handleLogout}
             disabled={isLoggingOut}
-            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-16"
+            className="h-14 w-full flex-row items-center justify-center gap-x-2.5 rounded-2xl bg-red-50 border border-red-200/70 shadow-sm mb-2"
           >
             <LogOut size={18} color="#EF4444" />
             <Text className="text-base font-bold text-red-500">
@@ -1110,15 +1057,6 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
-
-      {/* Login Modal for Guest */}
-      <LoginRequiredModal
-        visible={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        redirect="/(tabs)/profile"
-        title={t('backup.loginTitle')}
-        message={t('backup.loginMessage')}
-      />
 
       {/* Add Source Modal - Cash fixed first + all popular VN banks/e-wallets */}
       <AddWalletModal
@@ -1537,14 +1475,6 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </Modal>
 
-      <AutoBackupModal
-        visible={isAutoBackupModalVisible}
-        onClose={() => setIsAutoBackupModalVisible(false)}
-      />
-      <CloudBackupModal
-        visible={isCloudBackupModalVisible}
-        onClose={() => setIsCloudBackupModalVisible(false)}
-      />
       <ExportJsonModal
         visible={isExportJsonModalVisible}
         onClose={() => setIsExportJsonModalVisible(false)}
