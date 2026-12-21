@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -11,30 +11,28 @@ import { useTranslation } from 'react-i18next';
 import { File } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import {
-  Check,
+  AlertCircle,
+  AlertTriangle,
   CheckCircle2,
-  CloudDownload,
-  CloudUpload,
-  Database,
   Download,
   FileJson,
+  Info,
   RefreshCw,
+  Share2,
   Upload,
   X,
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore } from '@/stores/finance.store';
-import { useSettingsStore, type AutoBackupFrequency } from '@/stores/settings.store';
+import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
-import { AnimatedSwitch } from '@/components/ui/AnimatedSwitch';
 import {
   buildServerBackupPayload,
   exportBackupJsonFile,
-  fetchBackupFromServer,
   getLastBackupAt,
-  uploadBackupToServer,
+  shareBackupJsonFile,
   validateBackupJson,
   type LocalBackupPayload,
 } from '@/lib/local-db';
@@ -69,19 +67,33 @@ function useCurrentBackupPayload() {
   const faceIdEnabled = useSettingsStore((s) => s.faceIdEnabled);
   const pushNotificationEnabled = useSettingsStore((s) => s.pushNotificationEnabled);
 
-  const buildPayload = (): ServerBackupPayload =>
-    buildServerBackupPayload({
+  const buildPayload = React.useCallback(
+    (): ServerBackupPayload =>
+      buildServerBackupPayload({
+        user,
+        currency: currentCurrency,
+        biometricEnabled: faceIdEnabled,
+        dailyReminderEnabled: pushNotificationEnabled,
+        wallets,
+        categories,
+        transactions,
+        budgets,
+        recurringPlans,
+        splitBills,
+      }),
+    [
       user,
-      currency: currentCurrency,
-      biometricEnabled: faceIdEnabled,
-      dailyReminderEnabled: pushNotificationEnabled,
+      currentCurrency,
+      faceIdEnabled,
+      pushNotificationEnabled,
       wallets,
       categories,
       transactions,
       budgets,
       recurringPlans,
       splitBills,
-    });
+    ],
+  );
 
   return {
     transactions,
@@ -126,246 +138,7 @@ function StatsGrid({
   );
 }
 
-// ─── 1. Auto Backup Modal ────────────────────────────────────────────────────
-
-export const AutoBackupModal = React.memo(function AutoBackupModal({
-  visible,
-  onClose,
-}: BaseModalProps) {
-  const { t } = useTranslation();
-  const autoBackupEnabled = useSettingsStore((s) => s.autoBackupEnabled);
-  const autoBackupFrequency = useSettingsStore((s) => s.autoBackupFrequency);
-  const setAutoBackup = useSettingsStore((s) => s.setAutoBackup);
-  const showToast = useToastStore((s) => s.showToast);
-
-  const frequencies: { key: AutoBackupFrequency; label: string }[] = [
-    { key: 'realtime', label: t('backup.freqRealtime') },
-    { key: 'daily', label: t('backup.freqDaily') },
-    { key: 'weekly', label: t('backup.freqWeekly') },
-  ];
-
-  const handleToggle = async (val: boolean) => {
-    await setAutoBackup(val);
-    showToast({ type: 'success', message: t('backup.autoBackupSavedToast') });
-  };
-
-  const handleSelectFreq = async (freq: AutoBackupFrequency) => {
-    await setAutoBackup(true, freq);
-    showToast({ type: 'success', message: t('backup.autoBackupSavedToast') });
-  };
-
-  return (
-    <AnimatedBottomSheet visible={visible} onClose={onClose}>
-      <View style={styles.header}>
-        <View style={styles.headerTitleGroup}>
-          <View style={styles.iconBadge}>
-            <RefreshCw size={20} color="#FF6B35" strokeWidth={2.2} />
-          </View>
-          <View>
-            <Text style={styles.title}>{t('backup.autoBackupModalTitle')}</Text>
-            <Text style={styles.subtitle}>{t('backup.modalSub')}</Text>
-          </View>
-        </View>
-        <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
-          <X size={18} color="#4B5563" />
-        </Pressable>
-      </View>
-
-      <View style={styles.switchCard}>
-        <Text style={styles.switchLabel}>{t('backup.autoBackupToggleLabel')}</Text>
-        <AnimatedSwitch
-          value={autoBackupEnabled}
-          onValueChange={handleToggle}
-          trackColor={{ false: '#E5E7EB', true: '#FF6B35' }}
-          thumbColor="#FFFFFF"
-        />
-      </View>
-
-      <Text style={styles.sectionLabel}>{t('backup.autoBackupFreqLabel')}</Text>
-      <View style={styles.freqList}>
-        {frequencies.map((item) => {
-          const active = autoBackupFrequency === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => handleSelectFreq(item.key)}
-              style={[styles.freqRow, active && styles.freqRowActive]}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.freqText, active && styles.freqTextActive]}>
-                {item.label}
-              </Text>
-              {active ? <Check size={17} color="#FF6B35" strokeWidth={2.5} /> : null}
-            </Pressable>
-          );
-        })}
-      </View>
-    </AnimatedBottomSheet>
-  );
-});
-
-// ─── 2. Cloud Backup & Sync Modal ────────────────────────────────────────────
-
-export const CloudBackupModal = React.memo(function CloudBackupModal({
-  visible,
-  onClose,
-}: BaseModalProps) {
-  const { t } = useTranslation();
-  const restoreFinanceBackup = useFinanceStore((s) => s.restoreFinanceBackup);
-  const restoreWallets = useSettingsStore((s) => s.restoreWallets);
-  const showToast = useToastStore((s) => s.showToast);
-  const { transactions, wallets, budgets, splitBills, buildPayload } =
-    useCurrentBackupPayload();
-
-  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-  const [statusBanner, setStatusBanner] = useState<{
-    synced: boolean;
-    text: string;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!visible) return;
-    let active = true;
-    getLastBackupAt()
-      .then((val) => {
-        if (active) setLastBackupAt(val);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [visible]);
-
-  const handleUploadToServer = async () => {
-    if (isSyncing || isImporting) return;
-    setIsSyncing(true);
-    setStatusBanner(null);
-    const result = await uploadBackupToServer(buildPayload());
-    setLastBackupAt(result.savedAt);
-    setStatusBanner({ synced: result.syncedToServer, text: result.message });
-    setIsSyncing(false);
-    showToast({
-      type: result.syncedToServer ? 'success' : 'info',
-      message: result.message,
-    });
-  };
-
-  const handleImportFromServer = async () => {
-    if (isSyncing || isImporting) return;
-    setIsImporting(true);
-    setStatusBanner(null);
-    const result = await fetchBackupFromServer();
-    if (result.ok && result.payload) {
-      await Promise.all([
-        restoreFinanceBackup({
-          categories: result.payload.categories,
-          transactions: result.payload.transactions,
-          budgets: result.payload.budgets,
-          recurringPlans: result.payload.recurringPlans,
-          splitBills: result.payload.splitBills,
-        }),
-        restoreWallets(result.payload.wallets ?? [], result.payload.currency),
-      ]);
-    }
-    setStatusBanner({ synced: result.ok, text: result.message });
-    setIsImporting(false);
-    showToast({
-      type: result.ok ? 'success' : 'error',
-      message: result.message,
-    });
-  };
-
-  return (
-    <AnimatedBottomSheet visible={visible} onClose={onClose}>
-      <View style={styles.header}>
-        <View style={styles.headerTitleGroup}>
-          <View style={styles.iconBadge}>
-            <Database size={20} color="#FF6B35" strokeWidth={2.2} />
-          </View>
-          <View>
-            <Text style={styles.title}>{t('backup.cloudRowTitle')}</Text>
-            <Text style={styles.subtitle}>{t('backup.modalSub')}</Text>
-          </View>
-        </View>
-        <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
-          <X size={18} color="#4B5563" />
-        </Pressable>
-      </View>
-
-      <StatsGrid
-        txCount={transactions.length}
-        walletCount={wallets.length}
-        budgetCount={budgets.length}
-        splitCount={splitBills.length}
-      />
-
-      <View style={styles.metaRow}>
-        <Text style={styles.metaLabel}>{t('backup.lastBackup')}</Text>
-        <Text style={styles.metaValue}>
-          {formatBackupTimestamp(lastBackupAt, t('backup.neverBackedUp'))}
-        </Text>
-      </View>
-
-      {statusBanner ? (
-        <View
-          style={[
-            styles.statusBox,
-            statusBanner.synced ? styles.statusSuccess : styles.statusQueued,
-          ]}
-        >
-          <CheckCircle2
-            size={17}
-            color={statusBanner.synced ? '#059669' : '#D97706'}
-          />
-          <Text
-            style={[
-              styles.statusText,
-              statusBanner.synced ? styles.statusTextSuccess : styles.statusTextQueued,
-            ]}
-          >
-            {statusBanner.text}
-          </Text>
-        </View>
-      ) : null}
-
-      <Pressable
-        onPress={handleUploadToServer}
-        disabled={isSyncing || isImporting}
-        style={styles.primaryBtn}
-        accessibilityRole="button"
-      >
-        {isSyncing ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
-        ) : (
-          <CloudUpload size={19} color="#FFFFFF" strokeWidth={2.3} />
-        )}
-        <Text style={styles.primaryBtnText}>
-          {isSyncing ? t('backup.uploadingBtn') : t('backup.uploadBtn')}
-        </Text>
-      </Pressable>
-
-      <Pressable
-        onPress={handleImportFromServer}
-        disabled={isSyncing || isImporting}
-        style={styles.importBtn}
-        accessibilityRole="button"
-      >
-        {isImporting ? (
-          <ActivityIndicator size="small" color="#0284C7" />
-        ) : (
-          <CloudDownload size={18} color="#0284C7" strokeWidth={2.2} />
-        )}
-        <Text style={styles.importBtnText}>
-          {isImporting ? t('backup.importingBtn') : t('backup.importBtn')}
-        </Text>
-      </Pressable>
-    </AnimatedBottomSheet>
-  );
-});
-
-// ─── 3. Export / Download JSON Modal ─────────────────────────────────────────
+// ─── 1. Export / Download JSON Modal ─────────────────────────────────────────
 
 export const ExportJsonModal = React.memo(function ExportJsonModal({
   visible,
@@ -376,6 +149,7 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
   const { transactions, wallets, budgets, splitBills, buildPayload } =
     useCurrentBackupPayload();
   const [isExporting, setIsExporting] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -391,8 +165,24 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
     };
   }, [visible]);
 
+  const { previewFilename, estimatedSizeKb, totalItems } = useMemo(() => {
+    if (!visible) {
+      return { previewFilename: '', estimatedSizeKb: 0, totalItems: 0 };
+    }
+    const payload = buildPayload();
+    const datePart = new Date().toISOString().slice(0, 10);
+    const sizeKb = Math.max(1, Math.round(JSON.stringify(payload).length / 1024));
+    const count =
+      transactions.length + wallets.length + budgets.length + splitBills.length;
+    return {
+      previewFilename: `9paws-backup-${datePart}.json`,
+      estimatedSizeKb: sizeKb,
+      totalItems: count,
+    };
+  }, [visible, buildPayload, transactions.length, wallets.length, budgets.length, splitBills.length]);
+
   const handleDownloadJson = async () => {
-    if (isExporting) return;
+    if (isExporting || isSharing) return;
     setIsExporting(true);
     const res = await exportBackupJsonFile(buildPayload());
     setIsExporting(false);
@@ -412,6 +202,22 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
     }
   };
 
+  const handleShareJson = async () => {
+    if (isExporting || isSharing) return;
+    setIsSharing(true);
+    const res = await shareBackupJsonFile(buildPayload());
+    setIsSharing(false);
+    if (res.ok) {
+      setLastBackupAt(new Date().toISOString());
+      onClose();
+    } else {
+      showToast({
+        type: 'error',
+        message: t('backup.exportJsonError'),
+      });
+    }
+  };
+
   return (
     <AnimatedBottomSheet visible={visible} onClose={onClose}>
       <View style={styles.header}>
@@ -419,7 +225,7 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
           <View style={styles.iconBadge}>
             <FileJson size={20} color="#FF6B35" strokeWidth={2.2} />
           </View>
-          <View>
+          <View style={styles.headerTextWrap}>
             <Text style={styles.title}>{t('backup.exportJsonModalTitle')}</Text>
             <Text style={styles.subtitle}>{t('backup.modalSub')}</Text>
           </View>
@@ -427,6 +233,18 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
         <Pressable onPress={onClose} hitSlop={8} style={styles.closeBtn}>
           <X size={18} color="#4B5563" />
         </Pressable>
+      </View>
+
+      <View style={styles.filePreviewPill}>
+        <View style={styles.filePreviewLeft}>
+          <FileJson size={16} color="#0284C7" strokeWidth={2.2} />
+          <Text style={styles.filePreviewName} numberOfLines={1}>
+            {previewFilename || '9paws-backup.json'}
+          </Text>
+        </View>
+        <View style={styles.sizeBadge}>
+          <Text style={styles.sizeBadgeText}>~{estimatedSizeKb} KB</Text>
+        </View>
       </View>
 
       <StatsGrid
@@ -443,11 +261,20 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
         </Text>
       </View>
 
-      <Text style={styles.descText}>{t('backup.exportJsonDesc')}</Text>
+      {totalItems === 0 ? (
+        <View style={[styles.statusBox, styles.statusInfo]}>
+          <Info size={16} color="#0284C7" />
+          <Text style={[styles.statusText, styles.statusTextInfo]}>
+            {t('backup.emptyDataHint')}
+          </Text>
+        </View>
+      ) : (
+        <Text style={styles.descText}>{t('backup.exportJsonDesc')}</Text>
+      )}
 
       <Pressable
         onPress={handleDownloadJson}
-        disabled={isExporting}
+        disabled={isExporting || isSharing}
         style={styles.primaryBtn}
         accessibilityRole="button"
       >
@@ -458,11 +285,27 @@ export const ExportJsonModal = React.memo(function ExportJsonModal({
         )}
         <Text style={styles.primaryBtnText}>{t('backup.exportJsonBtn')}</Text>
       </Pressable>
+
+      {Platform.OS !== 'web' ? (
+        <Pressable
+          onPress={handleShareJson}
+          disabled={isExporting || isSharing}
+          style={styles.secondaryBtn}
+          accessibilityRole="button"
+        >
+          {isSharing ? (
+            <ActivityIndicator size="small" color="#FF6B35" />
+          ) : (
+            <Share2 size={17} color="#FF6B35" strokeWidth={2.2} />
+          )}
+          <Text style={styles.secondaryBtnText}>{t('backup.shareJsonBtn')}</Text>
+        </Pressable>
+      ) : null}
     </AnimatedBottomSheet>
   );
 });
 
-// ─── 4. Import JSON Modal ────────────────────────────────────────────────────
+// ─── 2. Import JSON Modal ────────────────────────────────────────────────────
 
 export const ImportJsonModal = React.memo(function ImportJsonModal({
   visible,
@@ -475,22 +318,37 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
 
   const [pickedFileName, setPickedFileName] = useState<string | null>(null);
   const [parsedPayload, setParsedPayload] = useState<LocalBackupPayload | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const [isReading, setIsReading] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
 
-  const handleClose = () => {
+  const resetImportState = () => {
     setPickedFileName(null);
     setParsedPayload(null);
+    setPickError(null);
+    setIsReading(false);
+  };
+
+  const handleClose = () => {
+    if (isRestoring) return;
+    resetImportState();
     onClose();
   };
 
   const handlePickJson = async () => {
+    if (isReading || isRestoring) return;
+    setIsReading(true);
+    setPickError(null);
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['application/json', 'text/plain', '*/*'],
         copyToCacheDirectory: true,
       });
 
-      if (result.canceled || !result.assets?.[0]) return;
+      if (result.canceled || !result.assets?.[0]) {
+        setIsReading(false);
+        return;
+      }
       const asset = result.assets[0];
 
       let rawText = '';
@@ -510,22 +368,21 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
 
       const validated = validateBackupJson(rawText);
       if (!validated.ok) {
-        if (__DEV__) {
-          console.warn('[BackupImport] Invalid JSON payload, length:', rawText.length);
-        }
         setPickedFileName(null);
         setParsedPayload(null);
-        showToast({ type: 'error', message: t('backup.importJsonInvalid') });
+        setPickError(t('backup.importJsonInvalid'));
         return;
       }
 
       setPickedFileName(asset.name);
       setParsedPayload(validated.payload);
-    } catch (err) {
-      if (__DEV__) {
-        console.warn('[BackupImport] Error reading file:', err);
-      }
-      showToast({ type: 'error', message: t('backup.importJsonInvalid') });
+      setPickError(null);
+    } catch {
+      setPickedFileName(null);
+      setParsedPayload(null);
+      setPickError(t('backup.importJsonInvalid'));
+    } finally {
+      setIsReading(false);
     }
   };
 
@@ -543,8 +400,7 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
       restoreWallets(parsedPayload.wallets ?? [], parsedPayload.currency),
     ]);
     setIsRestoring(false);
-    setPickedFileName(null);
-    setParsedPayload(null);
+    resetImportState();
     showToast({ type: 'success', message: t('backup.importJsonSuccess') });
     onClose();
   };
@@ -556,7 +412,7 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
           <View style={styles.iconBadge}>
             <Upload size={20} color="#FF6B35" strokeWidth={2.2} />
           </View>
-          <View>
+          <View style={styles.headerTextWrap}>
             <Text style={styles.title}>{t('backup.importJsonModalTitle')}</Text>
             <Text style={styles.subtitle}>{t('backup.modalSub')}</Text>
           </View>
@@ -566,62 +422,96 @@ export const ImportJsonModal = React.memo(function ImportJsonModal({
         </Pressable>
       </View>
 
-      <Text style={styles.descText}>{t('backup.importJsonDesc')}</Text>
-
-      <Pressable
-        onPress={handlePickJson}
-        style={styles.importBtn}
-        accessibilityRole="button"
-      >
-        <FileJson size={18} color="#0284C7" strokeWidth={2.2} />
-        <Text style={styles.importBtnText}>{t('backup.importJsonPickBtn')}</Text>
-      </Pressable>
-
-      {parsedPayload && pickedFileName ? (
+      {!parsedPayload ? (
         <>
-          <View style={[styles.statusBox, styles.statusSuccess]}>
-            <CheckCircle2 size={17} color="#059669" />
-            <Text style={[styles.statusText, styles.statusTextSuccess]}>
-              {t('backup.importJsonReady', {
-                name: pickedFileName,
-                tx: parsedPayload.transactions.length,
-                wallets: parsedPayload.wallets.length,
-              })}
-            </Text>
+          <Text style={styles.descText}>{t('backup.importJsonDesc')}</Text>
+
+          <Pressable
+            onPress={handlePickJson}
+            disabled={isReading}
+            style={styles.dropzone}
+            accessibilityRole="button"
+          >
+            <View style={styles.dropzoneIconWrap}>
+              {isReading ? (
+                <ActivityIndicator size="small" color="#0284C7" />
+              ) : (
+                <FileJson size={24} color="#0284C7" strokeWidth={2.1} />
+              )}
+            </View>
+            <Text style={styles.dropzoneTitle}>{t('backup.importJsonPickBtn')}</Text>
+            <Text style={styles.dropzoneHint}>9paws-backup-*.json</Text>
+          </Pressable>
+
+          {pickError ? (
+            <View style={[styles.statusBox, styles.statusError]}>
+              <AlertCircle size={17} color="#DC2626" />
+              <Text style={[styles.statusText, styles.statusTextError]}>
+                {pickError}
+              </Text>
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <View style={styles.pickedFileCard}>
+            <View style={styles.pickedFileLeft}>
+              <CheckCircle2 size={18} color="#059669" />
+              <View style={styles.pickedFileMeta}>
+                <Text style={styles.pickedFileName} numberOfLines={1}>
+                  {pickedFileName}
+                </Text>
+                {parsedPayload.exportedAt ? (
+                  <Text style={styles.pickedFileDate}>
+                    {formatBackupTimestamp(
+                      parsedPayload.exportedAt,
+                      t('backup.neverBackedUp'),
+                    )}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            <Pressable
+              onPress={handlePickJson}
+              disabled={isReading || isRestoring}
+              hitSlop={6}
+              style={styles.changeFileBtn}
+              accessibilityRole="button"
+            >
+              <RefreshCw size={13} color="#0284C7" strokeWidth={2.3} />
+              <Text style={styles.changeFileText}>{t('backup.changeFileBtn')}</Text>
+            </Pressable>
           </View>
+
           <StatsGrid
             txCount={parsedPayload.transactions.length}
             walletCount={parsedPayload.wallets.length}
             budgetCount={parsedPayload.budgets.length}
             splitCount={parsedPayload.splitBills?.length ?? 0}
           />
-          {parsedPayload.exportedAt ? (
-            <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>{t('backup.lastBackup')}</Text>
-              <Text style={styles.metaValue}>
-                {formatBackupTimestamp(parsedPayload.exportedAt, t('backup.neverBackedUp'))}
-              </Text>
-            </View>
-          ) : null}
-        </>
-      ) : null}
 
-      <Pressable
-        onPress={handleConfirmRestore}
-        disabled={!parsedPayload || isRestoring}
-        style={[
-          styles.primaryBtn,
-          (!parsedPayload || isRestoring) && styles.primaryBtnDisabled,
-        ]}
-        accessibilityRole="button"
-      >
-        {isRestoring ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
-        ) : (
-          <CheckCircle2 size={18} color="#FFFFFF" strokeWidth={2.3} />
-        )}
-        <Text style={styles.primaryBtnText}>{t('backup.importJsonConfirmBtn')}</Text>
-      </Pressable>
+          <View style={[styles.statusBox, styles.statusWarning]}>
+            <AlertTriangle size={17} color="#D97706" />
+            <Text style={[styles.statusText, styles.statusTextWarning]}>
+              {t('backup.overwriteWarning')}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={handleConfirmRestore}
+            disabled={isRestoring}
+            style={[styles.primaryBtn, isRestoring && styles.primaryBtnDisabled]}
+            accessibilityRole="button"
+          >
+            {isRestoring ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <CheckCircle2 size={18} color="#FFFFFF" strokeWidth={2.3} />
+            )}
+            <Text style={styles.primaryBtnText}>{t('backup.importJsonConfirmBtn')}</Text>
+          </Pressable>
+        </>
+      )}
     </AnimatedBottomSheet>
   );
 });
@@ -631,12 +521,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   headerTitleGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    flex: 1,
+    paddingRight: 8,
+  },
+  headerTextWrap: {
+    flex: 1,
   },
   iconBadge: {
     width: 42,
@@ -667,10 +562,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  filePreviewPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F0F9FF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  filePreviewLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    paddingRight: 8,
+  },
+  filePreviewName: {
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#0369A1',
+    flex: 1,
+  },
+  sizeBadge: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+  },
+  sizeBadgeText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#0284C7',
+  },
   statsGrid: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   statBox: {
     flex: 1,
@@ -712,64 +645,96 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#1F2937',
   },
-  switchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FAF5EE',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#EFE6DA',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 14,
-  },
-  switchLabel: {
-    fontSize: 14,
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#1F2937',
-    flex: 1,
-    marginRight: 12,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#6B7280',
-    marginBottom: 8,
-  },
-  freqList: {
-    gap: 8,
-  },
-  freqRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FAF5EE',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#EDE3D6',
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  freqRowActive: {
-    backgroundColor: '#FFF0EA',
-    borderColor: '#FF6B35',
-  },
-  freqText: {
-    fontSize: 13,
-    fontFamily: 'BeVietnamPro_600SemiBold',
-    color: '#374151',
-  },
-  freqTextActive: {
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#FF6B35',
-  },
   descText: {
     fontSize: 13,
     fontFamily: 'BeVietnamPro_500Medium',
     color: '#6B7280',
     lineHeight: 19,
     marginBottom: 14,
+  },
+  dropzone: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#7DD3FC',
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+  dropzoneIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  dropzoneTitle: {
+    fontSize: 14,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#0284C7',
+    textAlign: 'center',
+  },
+  dropzoneHint: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#64748B',
+    marginTop: 4,
+  },
+  pickedFileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#ECFDF5',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+    gap: 8,
+  },
+  pickedFileLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flex: 1,
+    minWidth: 0,
+  },
+  pickedFileMeta: {
+    flex: 1,
+    minWidth: 0,
+  },
+  pickedFileName: {
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#065F46',
+  },
+  pickedFileDate: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#047857',
+    marginTop: 1,
+  },
+  changeFileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  changeFileText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#0284C7',
   },
   statusBox: {
     flexDirection: 'row',
@@ -779,15 +744,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  statusSuccess: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-  },
-  statusQueued: {
+  statusWarning: {
     backgroundColor: '#FFFBEB',
     borderColor: '#FDE68A',
+  },
+  statusError: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  statusInfo: {
+    backgroundColor: '#F0F9FF',
+    borderColor: '#BAE6FD',
   },
   statusText: {
     flex: 1,
@@ -795,11 +764,14 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_600SemiBold',
     lineHeight: 17,
   },
-  statusTextSuccess: {
-    color: '#065F46',
-  },
-  statusTextQueued: {
+  statusTextWarning: {
     color: '#92400E',
+  },
+  statusTextError: {
+    color: '#B91C1C',
+  },
+  statusTextInfo: {
+    color: '#0369A1',
   },
   primaryBtn: {
     flexDirection: 'row',
@@ -819,21 +791,21 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_800ExtraBold',
     color: '#FFFFFF',
   },
-  importBtn: {
+  secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#F0F9FF',
+    backgroundColor: '#FFF0EA',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#BAE6FD',
+    borderColor: '#FFD6C4',
     paddingVertical: 13,
-    marginBottom: 10,
+    marginBottom: 4,
   },
-  importBtnText: {
+  secondaryBtnText: {
     fontSize: 13,
     fontFamily: 'BeVietnamPro_800ExtraBold',
-    color: '#0284C7',
+    color: '#FF6B35',
   },
 });

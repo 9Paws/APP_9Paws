@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { z } from 'zod';
 import { api } from '@/lib/api';
 import { STORAGE_KEYS } from '@/lib/constants';
@@ -704,8 +705,48 @@ export async function exportBackupJsonFile(
     const file = new File(Paths.document, filename);
     file.create({ intermediates: true, overwrite: true });
     await file.write(jsonContent);
+    if (Platform.OS === 'ios' && (await Sharing.isAvailableAsync())) {
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'application/json',
+        dialogTitle: filename,
+        UTI: 'public.json',
+      });
+    }
     await setItem(STORAGE_KEYS.LAST_BACKUP_AT, new Date().toISOString());
     return { ok: true, filename, savedPath: file.uri };
+  } catch {
+    return { ok: false, filename };
+  }
+}
+
+export async function shareBackupJsonFile(
+  payload: ServerBackupPayload | LocalBackupPayload,
+): Promise<{ ok: boolean; filename: string }> {
+  if (Platform.OS === 'web') {
+    const res = await exportBackupJsonFile(payload);
+    return { ok: res.ok, filename: res.filename };
+  }
+
+  const datePart = new Date().toISOString().slice(0, 10);
+  const filename = `9paws-backup-${datePart}.json`;
+  const jsonContent = JSON.stringify(payload, null, 2);
+
+  try {
+    const file = new File(Paths.cache, filename);
+    file.create({ intermediates: true, overwrite: true });
+    await file.write(jsonContent);
+
+    if (!(await Sharing.isAvailableAsync())) {
+      return { ok: false, filename };
+    }
+
+    await Sharing.shareAsync(file.uri, {
+      mimeType: 'application/json',
+      dialogTitle: filename,
+      UTI: 'public.json',
+    });
+    await setItem(STORAGE_KEYS.LAST_BACKUP_AT, new Date().toISOString());
+    return { ok: true, filename };
   } catch {
     return { ok: false, filename };
   }
