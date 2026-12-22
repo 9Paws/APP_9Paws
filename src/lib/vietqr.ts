@@ -5,6 +5,7 @@ import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import {
   findBankingAppByBin,
   findBankingAppByKey,
+  supportsVietQrDeeplink,
   type BankingAppCatalogEntry,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
 
@@ -237,7 +238,7 @@ export async function openBankingAppWithTransfer(
 ): Promise<OpenTransferResult> {
   const senderEntry = findBankingAppByKey(params.senderAppKey);
   const canUseVietQrDeeplink = Boolean(
-    (senderEntry?.supportsVietQrDeeplink ?? Boolean(senderEntry?.vietQrAppId)) &&
+    supportsVietQrDeeplink(senderEntry) &&
       senderEntry?.vietQrAppId &&
       params.recipientBankBin &&
       params.recipientAccountNumber,

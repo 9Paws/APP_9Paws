@@ -90,7 +90,9 @@ export const DynamicVietQrSheet = React.memo(function DynamicVietQrSheet({
       t('qr.dynamicQrTitle', { app: walletApp?.name ?? 'VietQR' }),
     );
     setIsSharing(false);
-    if (!res.ok) {
+    if (res.ok) {
+      showToast({ type: 'success', message: t('split.downloadQrSuccess') });
+    } else {
       showToast({ type: 'error', message: t('qr.qrDownloadError') });
     }
   };

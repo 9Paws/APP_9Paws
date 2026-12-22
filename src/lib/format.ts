@@ -244,3 +244,23 @@ export function isAtOrAfterCurrentMonth(year: number, monthIndex: number): boole
   const curMonth = now.getMonth();
   return year > curYear || (year === curYear && monthIndex >= curMonth);
 }
+
+export function getCompanionDays(
+  user?: { companionDays?: number | null; createdAt?: string | null } | null,
+): number {
+  if (
+    typeof user?.companionDays === 'number' &&
+    Number.isFinite(user.companionDays) &&
+    user.companionDays >= 1
+  ) {
+    return Math.floor(user.companionDays);
+  }
+  if (user?.createdAt) {
+    const createdTime = new Date(user.createdAt).getTime();
+    if (!Number.isNaN(createdTime)) {
+      const diffMs = Math.max(0, Date.now() - createdTime);
+      return Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1);
+    }
+  }
+  return 1;
+}

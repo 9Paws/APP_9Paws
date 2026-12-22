@@ -1,6 +1,65 @@
+# Dependencies (EAS installs cleanly on Linux build server)
+node_modules/
+
+# Generated native folders (ensure EAS runs expo prebuild + config plugins)
+/ios
+/android
+
+# Expo & build artifacts
+.expo/
+dist/
+dist-analyze/
+web-build/
+expo-env.d.ts
+
+# Local env files (use EAS Environment Variables / Secrets instead)
+.env
+.env*.local
+
+# Native signing credentials & certs
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# Debug & package manager logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.*
+*.tsbuildinfo
+
+# IDE & OS clutter
+.vscode/
+.idea/
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+
+# Plugin build output & legacy 32-bit plugin (GitHub Actions only; EAS builds arm64-v8a)
+plugins/*/build/
+plugins/*/package-lock.json
+plugins/withAndroidOptimizations32Bit.js
+
 # AI agent config — dev tooling only, never ship in APK/AAB
 .agents/
+.agent/
+_agents/
+_agent/
 .claude/
+.cursor/
+.cursorignore
+.codex/
+.codex-plugin/
+.windsurf/
+.clinerules
+.devin-plugin/
+skills-lock.json
+graphify-out/
+GRAPH_REPORT.md
 
 # VCS & docs not needed at build time
 .git/

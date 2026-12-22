@@ -1,0 +1,152 @@
+const {
+  withAppBuildGradle,
+  withDangerousMod,
+  withGradleProperties,
+} = require('expo/config-plugins');
+const { existsSync, readFileSync, writeFileSync } = require('fs');
+const { resolve } = require('path');
+
+const PROGUARD_MARKER = '# 9Paws R8 Keep Rules';
+const PROGUARD_RULES = `
+${PROGUARD_MARKER}
+-keep class com.ninepaws.bankingappsdetector.** { *; }
+-keep class com.swmansion.reanimated.** { *; }
+-keep class com.facebook.hermes.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+`;
+
+/**
+ * Expo Config Plugin tối ưu hóa kích thước APK cho GitHub Actions / bản legacy
+ * Hỗ trợ cả máy 32-bit (armeabi-v7a, ví dụ Galaxy A10) và máy 64-bit (arm64-v8a, ví dụ Tecno Spark 20).
+ * File này được loại trừ trong .easignore khi build trên EAS Cloud (chỉ dùng bản 64-bit).
+ */
+const withAndroidOptimizations32Bit = (config) => {
+  // 1. Tối ưu các cờ hiệu năng trong gradle.properties
+  config = withGradleProperties(config, (config) => {
+    const properties = [
+      // Hỗ trợ cả 32-bit (armeabi-v7a) và 64-bit (arm64-v8a), loại bỏ 2 kiến trúc giả lập PC (x86, x86_64)
+      { type: 'property', key: 'reactNativeArchitectures', value: 'armeabi-v7a,arm64-v8a' },
+      // Nén các thư viện native (.so) bên trong APK để giảm mạnh dung lượng file tải về
+      { type: 'property', key: 'expo.useLegacyPackaging', value: 'true' },
+      // Tắt bộ giải mã WebP gốc của React Native (app dùng expo-image tối ưu hơn, tiết kiệm ~5MB .so)
+      { type: 'property', key: 'expo.webp.enabled', value: 'false' },
+      { type: 'property', key: 'expo.webp.animated', value: 'false' },
+      // Bật nén JS bundle của Hermes
+      { type: 'property', key: 'android.enableBundleCompression', value: 'true' },
+      // Tắt bộ giải mã GIF gốc của React Native (app dùng expo-image tối ưu hơn)
+      { type: 'property', key: 'expo.gif.enabled', value: 'false' },
+      // Kích hoạt dọn dẹp tài nguyên thừa (XML, drawables không dùng)
+      { type: 'property', key: 'android.enableShrinkResourcesInReleaseBuilds', value: 'true' },
+      // Kích hoạt thu nhỏ mã bytecode (Minify/Obfuscation)
+      { type: 'property', key: 'android.enableMinifyInReleaseBuilds', value: 'true' },
+      // Bật R8 Full Mode để tối ưu tree-shaking và loại bỏ dead code tối đa
+      { type: 'property', key: 'android.enableR8.fullMode', value: 'true' },
+      // Bật AAPT2 resource optimizations
+      { type: 'property', key: 'android.enableResourceOptimizations', value: 'true' },
+      // Nén ảnh PNG qua AAPT2
+      { type: 'property', key: 'android.enablePngCrunchInReleaseBuilds', value: 'true' },
+      // Tăng tốc biên dịch song song và cấp 4.5GB RAM cho Gradle JVM
+      { type: 'property', key: 'org.gradle.parallel', value: 'true' },
+      { type: 'property', key: 'org.gradle.caching', value: 'true' },
+      { type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx4608m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8' },
+    ];
+
+    properties.forEach(({ key, value, type }) => {
+      const existing = config.modResults.find((item) => item.key === key);
+      if (existing) {
+        existing.value = value;
+      } else {
+        config.modResults.push({ type, key, value });
+      }
+    });
+
+    return config;
+  });
+
+  // 2. Tối ưu app/build.gradle: abiFilters, resConfigs, packagingOptions
+  config = withAppBuildGradle(config, (config) => {
+    let content = config.modResults.contents;
+
+    // Khai báo abiFilters tường minh cho cả 32-bit và 64-bit
+    if (!content.includes('abiFilters')) {
+      content = content.replace(
+        'defaultConfig {',
+        `defaultConfig {
+        ndk {
+            abiFilters "armeabi-v7a", "arm64-v8a"
+        }`
+      );
+    }
+
+    // Giới hạn resConfigs: chỉ giữ tiếng Việt và tiếng Anh, loại bỏ hơn 80 ngôn ngữ rác từ thư viện bên thứ 3
+    if (!content.includes('resConfigs "vi", "en"')) {
+      content = content.replace(
+        'defaultConfig {',
+        'defaultConfig {\n        resConfigs "vi", "en"'
+      );
+    }
+
+    // Chuyển sang proguard-android-optimize.txt để kích hoạt bytecode optimizations
+    if (content.includes('getDefaultProguardFile("proguard-android.txt")')) {
+      content = content.replace(
+        'getDefaultProguardFile("proguard-android.txt")',
+        'getDefaultProguardFile("proguard-android-optimize.txt")'
+      );
+    }
+
+    // Tối ưu packagingOptions: loại bỏ debug symbols và các metadata thừa
+    const targetLegacy = 'useLegacyPackaging enableLegacyPackaging.toBoolean()';
+    if (content.includes(targetLegacy)) {
+      const replacementPackaging = `useLegacyPackaging true
+            keepDebugSymbols = []
+            excludes += [
+                "**/libjscexecutor.so",
+                "**/libjsc.so"
+            ]
+        }
+        resources {
+            excludes += [
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "META-INF/*.version",
+                "META-INF/*.txt",
+                "META-INF/*.md",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/DEPENDENCIES",
+                "META-INF/NOTICE*",
+                "META-INF/LICENSE*",
+                "META-INF/license.txt",
+                "META-INF/notice.txt",
+                "META-INF/*.kotlin_module",
+                "META-INF/INDEX.LIST",
+                "META-INF/proguard/*",
+                "META-INF/com.android.tools/**",
+                "**/README.txt"
+            ]`;
+      content = content.replace(targetLegacy, replacementPackaging);
+    }
+
+    config.modResults.contents = content;
+    return config;
+  });
+
+  // 3. Đảm bảo ProGuard keep-rules cho R8 Full Mode
+  config = withDangerousMod(config, [
+    'android',
+    async (modConfig) => {
+      const proguardPath = resolve(modConfig.modRequest.projectRoot, 'android/app/proguard-rules.pro');
+      if (existsSync(proguardPath)) {
+        const current = readFileSync(proguardPath, 'utf8');
+        if (!current.includes(PROGUARD_MARKER)) {
+          writeFileSync(proguardPath, `${current.trimEnd()}\n${PROGUARD_RULES}`);
+        }
+      }
+      return modConfig;
+    },
+  ]);
+
+  return config;
+};
+
+module.exports = withAndroidOptimizations32Bit;
