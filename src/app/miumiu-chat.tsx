@@ -16,20 +16,22 @@ import { useTranslation } from 'react-i18next';
 import { Image } from 'expo-image';
 import Animated, { FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   CheckCheck,
   CheckCircle2,
-  ListPlus,
-  Mic,
+  RotateCcw,
   Send,
+  Sparkles,
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useToastStore } from '@/stores/toast.store';
-import { formatShortTime, formatVnd } from '@/lib/format';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { formatShortTime, formatVnd, toDateKey } from '@/lib/format';
 import type { ExtractedTransaction, MiuMiuActionLink } from '@/lib/miumiu-parser';
 import { chatService } from '@/services/chat.service';
 import type { ChatMessageResponse } from '@/types/chat';
@@ -52,65 +54,238 @@ interface ChatMessage {
 
 export default function MiuMiuChatScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
+  const transactions = useFinanceStore((s) => s.transactions);
+  const budgets = useFinanceStore((s) => s.budgets);
+  const categories = useFinanceStore((s) => s.categories);
+  const splitBills = useFinanceStore((s) => s.splitBills);
+  const wallets = useSettingsStore((s) => s.wallets);
   const showToast = useToastStore((s) => s.showToast);
 
-  const defaultPrompts = useMemo(() => {
-    const raw = t('chat.prompts', { returnObjects: true });
-    return Array.isArray(raw) ? (raw as string[]) : [];
-  }, [t]);
+  const { isOffline, refresh: refreshNetwork } = useNetworkStatus();
+  const wasOfflineRef = useRef(isOffline);
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [
-    {
+  const makeWelcomeMessage = useCallback(
+    (): ChatMessage => ({
       id: 'msg-welcome',
       sender: 'miumiu',
       text: t('chat.welcome'),
       timestamp: formatShortTime(new Date()),
-    },
-  ]);
-  const [followUpPrompts] = useState<string[] | null>(null);
+    }),
+    [t],
+  );
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [makeWelcomeMessage()]);
+  const [serverPrompts, setServerPrompts] = useState<string[]>([]);
   const [isTyping, setIsTyping] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
   const [inputText, setInputText] = useState('');
-  const [isOffline, setIsOffline] = useState(false);
-  const [isCheckingConnection, setIsCheckingConnection] = useState(true);
+  const [isInitialLoading, setIsInitialLoading] = useState(isAuthenticated);
+  const [serverError, setServerError] = useState(false);
+  const [showQuickPrompts, setShowQuickPrompts] = useState(false);
 
+  const personalizedPrompts = useMemo(() => {
+    const isEn = i18n.language.startsWith('en');
+    const now = new Date();
+    const monthPrefix = toDateKey(now).slice(0, 7);
+    const hour = now.getHours();
 
-  const visiblePrompts = followUpPrompts ?? defaultPrompts;
+    const monthTxs = transactions.filter((tx) => tx.date.startsWith(monthPrefix));
+    const monthExpenses = monthTxs.filter((tx) => tx.type === 'expense');
+    const suggestions: string[] = [];
 
-  const mapServerMessage = useCallback((message: ChatMessageResponse): ChatMessage => ({
-    id: message.id,
-    sender: message.sender === 'USER' ? 'user' : 'miumiu',
-    text: message.content,
-    timestamp: formatShortTime(new Date(message.createdAt)),
-  }), []);
+    if (budgets.length > 0 && monthExpenses.length > 0) {
+      let topCategoryName = '';
+      let topRatio = 0;
 
-  const checkConnection = useCallback(async () => {
-    if (!isAuthenticated) return;
-    setIsCheckingConnection(true);
-    try {
-      const response = await chatService.getMessages({ mode: 'ADVISOR_RAG', page: 0, size: 50 });
-      setIsOffline(false);
-      const serverMessages = response.data.items.map(mapServerMessage);
-      if (serverMessages.length > 0) setMessages(serverMessages);
-    } catch {
-      setIsOffline(true);
-    } finally {
-      setIsCheckingConnection(false);
+      for (const budget of budgets) {
+        if (!budget.categoryId) continue;
+        const spent = monthExpenses
+          .filter((tx) => tx.categoryId === budget.categoryId)
+          .reduce((sum, tx) => sum + tx.amount, 0);
+        const ratio = budget.limit > 0 ? spent / budget.limit : 0;
+        if (ratio > topRatio) {
+          topRatio = ratio;
+          const cat = categories.find((c) => c.id === budget.categoryId);
+          if (cat) topCategoryName = cat.name;
+        }
+      }
+
+      if (topCategoryName) {
+        suggestions.push(
+          isEn
+            ? `How much is left in my ${topCategoryName} budget?`
+            : `Ngân sách ${topCategoryName} tháng này còn bao nhiêu?`,
+        );
+      } else {
+        suggestions.push(
+          isEn ? "Check this month's budgets" : 'Kiểm tra ngân sách tháng này',
+        );
+      }
+    } else if (budgets.length > 0) {
+      suggestions.push(
+        isEn ? "Check this month's budgets" : 'Kiểm tra ngân sách tháng này',
+      );
     }
-  }, [isAuthenticated, mapServerMessage]);
+
+    if (monthExpenses.length > 0) {
+      suggestions.push(
+        isEn ? 'Weekly spending summary' : 'Tổng kết chi tiêu tuần này',
+      );
+      suggestions.push(
+        isEn
+          ? 'What did I spend the most on this month?'
+          : 'Tháng này tôi tiêu nhiều nhất vào mục nào?',
+      );
+    }
+
+    const hasUnpaidSplit = splitBills.some((bill) =>
+      bill.members.some((m) => !m.isHost && !m.paid),
+    );
+    if (hasUnpaidSplit) {
+      suggestions.push(
+        isEn
+          ? 'Which split bills are still unpaid?'
+          : 'Tôi còn hóa đơn chia tiền nào chưa thu?',
+      );
+    }
+
+    if (wallets.length > 0) {
+      suggestions.push(
+        isEn
+          ? 'What is my total wallet balance?'
+          : 'Tổng số dư các nguồn tiền hiện tại?',
+      );
+    }
+
+    if (transactions.length === 0) {
+      if (hour < 11) {
+        suggestions.push(isEn ? 'Morning coffee 35k' : 'Cà phê sáng 35k');
+      } else if (hour < 15) {
+        suggestions.push(isEn ? 'Lunch 55k' : 'Ăn trưa bún bò 55k');
+      } else {
+        suggestions.push(isEn ? 'Dinner 80k' : 'Ăn tối 80k');
+      }
+      suggestions.push(
+        isEn
+          ? 'How should I set up a monthly budget?'
+          : 'Hướng dẫn lập ngân sách tháng này',
+      );
+    }
+
+    const fallbackRaw = t('chat.prompts', { returnObjects: true });
+    const fallback = Array.isArray(fallbackRaw) ? (fallbackRaw as string[]) : [];
+
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const item of [...serverPrompts, ...suggestions, ...fallback]) {
+      const clean = item.trim();
+      if (!clean || seen.has(clean)) continue;
+      seen.add(clean);
+      merged.push(clean);
+      if (merged.length >= 5) break;
+    }
+
+    return merged;
+  }, [
+    budgets,
+    categories,
+    i18n.language,
+    serverPrompts,
+    splitBills,
+    t,
+    transactions,
+    wallets.length,
+  ]);
+
+  const mapServerMessage = useCallback(
+    (message: ChatMessageResponse): ChatMessage => ({
+      id: message.id,
+      sender: message.sender === 'USER' ? 'user' : 'miumiu',
+      text: message.content,
+      timestamp: formatShortTime(new Date(message.createdAt)),
+    }),
+    [],
+  );
+
+  const loadChatData = useCallback(async () => {
+    if (!isAuthenticated || isOffline) {
+      setIsInitialLoading(false);
+      return;
+    }
+    setServerError(false);
+    try {
+      const [messagesRes, suggestionsRes] = await Promise.all([
+        chatService.getMessages({ mode: 'ADVISOR_RAG', page: 0, size: 50 }),
+        chatService.getSuggestions().catch(() => null),
+      ]);
+      const serverMessages = messagesRes.data.items.map(mapServerMessage);
+      if (serverMessages.length > 0) {
+        setMessages(serverMessages);
+      }
+      const advisorList = suggestionsRes?.data?.advisorSuggestions;
+      if (Array.isArray(advisorList) && advisorList.length > 0) {
+        setServerPrompts(advisorList.filter((s) => typeof s === 'string' && s.trim()));
+      }
+    } catch {
+      setServerError(true);
+    } finally {
+      setIsInitialLoading(false);
+    }
+  }, [isAuthenticated, isOffline, mapServerMessage]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void checkConnection(), 0);
+    if (!isAuthenticated) return;
+    if (isOffline) {
+      wasOfflineRef.current = true;
+      return;
+    }
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      void loadChatData();
+      return;
+    }
+    void loadChatData();
+  }, [isAuthenticated, isOffline, loadChatData]);
+
+  useEffect(() => {
+    if (messages.length <= 1 && !isTyping) return;
+    const timer = setTimeout(() => {
+      listRef.current?.scrollToEnd({ animated: true });
+    }, 80);
     return () => clearTimeout(timer);
-  }, [checkConnection]);
+  }, [messages.length, isTyping]);
+
+  const handleRetryConnection = useCallback(async () => {
+    setIsInitialLoading(true);
+    const status = await refreshNetwork();
+    if (!status.isOffline) {
+      await loadChatData();
+    } else {
+      setIsInitialLoading(false);
+    }
+  }, [loadChatData, refreshNetwork]);
+
+  const handleClearChat = useCallback(async () => {
+    if (isClearing || isTyping) return;
+    setIsClearing(true);
+    try {
+      await chatService.clearHistory('ADVISOR_RAG').catch(() => {});
+      setMessages([makeWelcomeMessage()]);
+      setShowQuickPrompts(false);
+      showToast({ type: 'success', message: t('chat.clearedToast') });
+    } finally {
+      setIsClearing(false);
+    }
+  }, [isClearing, isTyping, makeWelcomeMessage, showToast, t]);
 
   const handleSend = useCallback(
     async (rawText?: string) => {
-      if (!isAuthenticated) return;
+      if (!isAuthenticated || isOffline) return;
       const content = (rawText ?? inputText).trim();
       if (!content || isTyping) return;
 
@@ -122,6 +297,7 @@ export default function MiuMiuChatScreen() {
       };
       setMessages((prev) => [...prev, userMsg]);
       if (!rawText) setInputText('');
+      setShowQuickPrompts(false);
       setIsTyping(true);
 
       try {
@@ -129,9 +305,14 @@ export default function MiuMiuChatScreen() {
           chatMode: 'ADVISOR_RAG',
           content,
         });
-        const serverMessages = [response.data.userMessage, response.data.botMessage]
-          .map(mapServerMessage);
-        setMessages((prev) => [...prev.filter((message) => message.id !== userMsg.id), ...serverMessages]);
+        const serverMessages = [
+          response.data.userMessage,
+          response.data.botMessage,
+        ].map(mapServerMessage);
+        setMessages((prev) => [
+          ...prev.filter((message) => message.id !== userMsg.id),
+          ...serverMessages,
+        ]);
       } catch {
         setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
         showToast({ type: 'error', message: t('common.error') });
@@ -139,7 +320,7 @@ export default function MiuMiuChatScreen() {
         setIsTyping(false);
       }
     },
-    [inputText, isAuthenticated, isTyping, mapServerMessage, showToast, t],
+    [inputText, isAuthenticated, isOffline, isTyping, mapServerMessage, showToast, t],
   );
 
   const handleConfirmExtract = useCallback(
@@ -282,15 +463,15 @@ export default function MiuMiuChatScreen() {
     [handleConfirmExtract, handleEditExtract, router, t],
   );
 
-  if (isAuthenticated && (isOffline || isCheckingConnection)) {
+  if (isAuthenticated && isOffline) {
     return (
       <View className="flex-1 bg-[#FDF8F2]" style={{ paddingTop: insets.top }}>
         <OfflineRequired
           title={t('offline.title')}
           message={t('offline.chatMessage')}
           retryLabel={t('offline.retry')}
-          onRetry={() => void checkConnection()}
-          isRetrying={isCheckingConnection}
+          onRetry={() => void handleRetryConnection()}
+          isRetrying={isInitialLoading}
         />
       </View>
     );
@@ -324,6 +505,9 @@ export default function MiuMiuChatScreen() {
       </View>
     );
   }
+
+  const hasConversation = messages.length > 1;
+  const canSend = inputText.trim().length > 0 && !isTyping;
 
   return (
     <View className="flex-1 bg-[#FDF8F2]" style={{ paddingTop: insets.top }}>
@@ -360,107 +544,187 @@ export default function MiuMiuChatScreen() {
           </Text>
         </View>
 
+        {hasConversation ? (
+          <Pressable
+            onPress={() => void handleClearChat()}
+            disabled={isClearing || isTyping}
+            hitSlop={8}
+            className="h-11 w-11 rounded-full bg-[#FAF5EE] items-center justify-center active:opacity-75"
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.clearChat')}
+          >
+            {isClearing ? (
+              <ActivityIndicator size="small" color="#FF6B35" />
+            ) : (
+              <RotateCcw size={18} color="#4B5563" strokeWidth={2.2} />
+            )}
+          </Pressable>
+        ) : null}
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        className="flex-1"
-      >
-        <FlatList
-          ref={listRef}
-          data={messages}
-          keyExtractor={(item) => item.id}
-          renderItem={renderMessage}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          initialNumToRender={10}
-          maxToRenderPerBatch={8}
-          windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
-          ListFooterComponent={
-            isTyping ? (
-              <View className="flex-row items-center mb-4">
-                <View className="h-9 w-9 rounded-full bg-[#FFF7ED] border border-[#FFD6C4] items-center justify-center mr-2.5 overflow-hidden">
-                  <Image
-                    source={MIU_MIU_AVATAR}
-                    style={{ width: 28, height: 28 }}
-                    contentFit="contain"
-                    cachePolicy="memory-disk"
-                  />
-                </View>
-                <View className="flex-row items-center gap-x-2 rounded-3xl rounded-tl-md bg-white border border-[#F3EAE0] px-4 py-2.5 shadow-sm">
-                  <ActivityIndicator size="small" color="#FF6B35" />
-                  <Text className="text-xs font-semibold text-text-muted">
-                    {t('chat.typing')}
-                  </Text>
-                </View>
-              </View>
-            ) : undefined
-          }
-        />
+      {isInitialLoading ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#FF6B35" />
+        </View>
+      ) : (
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          className="flex-1"
+        >
+          {serverError ? (
+            <Pressable
+              onPress={() => void loadChatData()}
+              className="mx-4 mt-3 flex-row items-center gap-x-2 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5"
+              accessibilityRole="button"
+            >
+              <AlertCircle size={16} color="#DC2626" />
+              <Text className="flex-1 text-xs font-semibold text-[#B91C1C]">
+                {t('chat.serverErrorBanner')}
+              </Text>
+            </Pressable>
+          ) : null}
 
-        {/* Quick-Prompt Suggestion Chips */}
-        <View className="pb-2">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+          <FlatList
+            ref={listRef}
+            data={messages}
+            keyExtractor={(item) => item.id}
+            renderItem={renderMessage}
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingHorizontal: 16,
+              paddingTop: 16,
+              paddingBottom: 12,
+            }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={10}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
+            ListFooterComponent={
+              <>
+                {!hasConversation && !isTyping ? (
+                  <View className="mt-2 mb-4">
+                    <View className="flex-row items-center gap-x-1.5 mb-2.5 px-1">
+                      <Sparkles size={14} color="#FF6B35" strokeWidth={2.3} />
+                      <Text className="text-xs font-bold text-text-muted">
+                        {t('chat.suggestionsTitle')}
+                      </Text>
+                    </View>
+                    <View className="gap-y-2">
+                      {personalizedPrompts.map((prompt) => (
+                        <Pressable
+                          key={prompt}
+                          onPress={() => void handleSend(prompt)}
+                          className="flex-row items-center justify-between rounded-2xl bg-white border border-[#FFE0CC] px-4 py-3 shadow-xs active:bg-[#FFF0EA]"
+                          accessibilityRole="button"
+                        >
+                          <Text className="flex-1 text-xs font-bold text-text-main pr-2">
+                            {prompt}
+                          </Text>
+                          <ArrowUpRight size={15} color="#FF6B35" strokeWidth={2.3} />
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+
+                {isTyping ? (
+                  <View className="flex-row items-center mb-4">
+                    <View className="h-9 w-9 rounded-full bg-[#FFF7ED] border border-[#FFD6C4] items-center justify-center mr-2.5 overflow-hidden">
+                      <Image
+                        source={MIU_MIU_AVATAR}
+                        style={{ width: 28, height: 28 }}
+                        contentFit="contain"
+                        cachePolicy="memory-disk"
+                      />
+                    </View>
+                    <View className="flex-row items-center gap-x-2 rounded-3xl rounded-tl-md bg-white border border-[#F3EAE0] px-4 py-2.5 shadow-sm">
+                      <ActivityIndicator size="small" color="#FF6B35" />
+                      <Text className="text-xs font-semibold text-text-muted">
+                        {t('chat.typing')}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+              </>
+            }
+          />
+
+          {/* Quick-Prompt Suggestion Chips (when in active conversation & toggled) */}
+          {hasConversation && showQuickPrompts ? (
+            <View className="pb-2">
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+              >
+                {personalizedPrompts.map((prompt) => (
+                  <Pressable
+                    key={prompt}
+                    onPress={() => void handleSend(prompt)}
+                    className="rounded-full bg-white border border-[#FFE0CC] px-3.5 py-2 shadow-sm active:bg-[#FFF0EA]"
+                    accessibilityRole="button"
+                  >
+                    <Text className="text-xs font-bold text-[#FF6B35]">{prompt}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          {/* Bottom Input Bar */}
+          <View
+            className="px-4 pt-1 bg-[#FDF8F2]"
+            style={{ paddingBottom: Math.max(insets.bottom, 12) }}
           >
-            {visiblePrompts.map((prompt) => (
+            <View className="flex-row items-end bg-white rounded-3xl border border-[#ECE2D5] pl-2 pr-1.5 py-1.5 shadow-sm">
               <Pressable
-                key={prompt}
-                onPress={() => handleSend(prompt)}
-                className="rounded-full bg-white border border-[#FFE0CC] px-3.5 py-2 shadow-sm active:bg-[#FFF0EA]"
+                onPress={() => {
+                  if (hasConversation) {
+                    setShowQuickPrompts((prev) => !prev);
+                  }
+                }}
+                hitSlop={6}
+                className={`h-10 w-10 rounded-full items-center justify-center ${
+                  showQuickPrompts ? 'bg-[#FFF0EA]' : ''
+                }`}
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.suggestionsTitle')}
+              >
+                <Sparkles size={19} color="#FF6B35" strokeWidth={2.2} />
+              </Pressable>
+
+              <TextInput
+                className="flex-1 mx-2 text-sm text-text-main py-2"
+                placeholder={t('chat.placeholder')}
+                placeholderTextColor="#9CA3AF"
+                value={inputText}
+                onChangeText={setInputText}
+                multiline
+                maxLength={500}
+                style={{ maxHeight: 96 }}
+                returnKeyType="default"
+              />
+
+              <Pressable
+                onPress={() => void handleSend()}
+                disabled={!canSend}
+                className={`h-10 w-10 rounded-full items-center justify-center shadow-sm ${
+                  canSend ? 'bg-[#FF6B35] active:opacity-85' : 'bg-[#F3ECE3]'
+                }`}
                 accessibilityRole="button"
               >
-                <Text className="text-xs font-bold text-[#FF6B35]">{prompt}</Text>
+                <Send
+                  size={17}
+                  color={canSend ? '#FFFFFF' : '#9CA3AF'}
+                  strokeWidth={2.3}
+                />
               </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Bottom Input Bar */}
-        <View
-          className="px-4 pt-1 bg-[#FDF8F2]"
-          style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-        >
-          <View className="flex-row items-center bg-white rounded-full border border-[#ECE2D5] pl-3.5 pr-1.5 py-1.5 shadow-sm">
-            <ListPlus size={19} color="#FF6B35" />
-            <TextInput
-              className="flex-1 mx-2.5 text-sm text-text-main py-1.5"
-              placeholder={t('chat.placeholder')}
-              placeholderTextColor="#9CA3AF"
-              value={inputText}
-              onChangeText={setInputText}
-              onSubmitEditing={() => handleSend()}
-              returnKeyType="send"
-            />
-
-            <Pressable
-              onPress={() =>
-                showToast({
-                  type: 'info',
-                  message: t('chat.voiceUnavailable'),
-                })
-              }
-              hitSlop={6}
-              className="h-11 w-11 rounded-full items-center justify-center active:opacity-70"
-              accessibilityRole="button"
-            >
-              <Mic size={20} color="#64748B" />
-            </Pressable>
-
-            <Pressable
-              onPress={() => handleSend()}
-              className="h-11 w-11 rounded-full bg-[#FF6B35] items-center justify-center shadow-sm active:opacity-85"
-              accessibilityRole="button"
-            >
-              <Send size={18} color="#FFFFFF" strokeWidth={2.3} />
-            </Pressable>
+            </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      )}
     </View>
   );
 }

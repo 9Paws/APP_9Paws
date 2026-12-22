@@ -642,9 +642,29 @@ for (const entry of BANKING_APP_CATALOG) {
   }
 }
 
+export function supportsVietQrDeeplink(
+  app?: Pick<BankingAppCatalogEntry, 'supportsVietQrDeeplink' | 'vietQrAppId'> | null,
+): boolean {
+  if (!app) return false;
+  return app.supportsVietQrDeeplink ?? Boolean(app.vietQrAppId);
+}
+
 export function findBankingAppByKey(keyOrPackage?: string | null): BankingAppCatalogEntry | undefined {
   if (!keyOrPackage) return undefined;
-  return KEY_LOOKUP.get(keyOrPackage) ?? PACKAGE_LOOKUP.get(keyOrPackage);
+  const trimmed = keyOrPackage.trim();
+  if (!trimmed) return undefined;
+  const direct = KEY_LOOKUP.get(trimmed) ?? PACKAGE_LOOKUP.get(trimmed);
+  if (direct) return direct;
+
+  const lower = trimmed.toLowerCase();
+  const lowerMatch = KEY_LOOKUP.get(lower) ?? PACKAGE_LOOKUP.get(lower);
+  if (lowerMatch) return lowerMatch;
+
+  return BANKING_APP_CATALOG.find(
+    (entry) =>
+      entry.name.toLowerCase() === lower ||
+      entry.shortLabel.toLowerCase() === lower,
+  );
 }
 
 export function findBankingAppByBin(bin?: string | null): BankingAppCatalogEntry | undefined {
