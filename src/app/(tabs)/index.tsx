@@ -19,6 +19,8 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   PieChart,
   QrCode,
   Sparkles,
@@ -27,6 +29,7 @@ import {
 import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore, type TransactionItem } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
+import { useUiStore } from '@/stores/ui.store';
 import { useResponsive } from '@/hooks/useResponsive';
 import {
   formatMonthName,
@@ -57,6 +60,8 @@ export default function OverviewScreen() {
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
   const budgets = useFinanceStore((s) => s.budgets);
+  const isIncomeVisible = useUiStore((s) => s.isIncomeVisible);
+  const toggleIncomeVisible = useUiStore((s) => s.toggleIncomeVisible);
   useSettingsStore((s) => s.currentCurrency);
   const resetCounterRef = useRef(0);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -310,7 +315,12 @@ export default function OverviewScreen() {
 
             <View style={styles.monthPill}>
               <Calendar size={16} color="#FF6B35" />
-              <Text style={styles.monthPillText}>
+              <Text
+                style={styles.monthPillText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
                 {formatMonthYear(selectedYear, selectedMonth, i18n.language)}
               </Text>
             </View>
@@ -347,7 +357,12 @@ export default function OverviewScreen() {
                 </View>
                 <ArrowUpRight size={15} color="#EF4444" />
               </View>
-              <Text style={styles.expenseAmount} numberOfLines={1} adjustsFontSizeToFit>
+              <Text
+                style={styles.expenseAmount}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
                 {formatVnd(totalExpense)}
               </Text>
               {totalExpense === 0 && prevMonthExpense === 0 ? (
@@ -403,15 +418,42 @@ export default function OverviewScreen() {
                   <View style={styles.incomeDot} />
                   <Text style={styles.summaryLabel}>{t('overview.income')}</Text>
                 </View>
-                <ArrowDownLeft size={15} color="#10B981" />
+                <View style={styles.incomeCardActions}>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      toggleIncomeVisible();
+                    }}
+                    hitSlop={10}
+                    style={styles.incomeEyeBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isIncomeVisible ? t('overview.hideIncome') : t('overview.showIncome')
+                    }
+                  >
+                    {isIncomeVisible ? (
+                      <Eye size={15} color="#059669" />
+                    ) : (
+                      <EyeOff size={15} color="#6B7280" />
+                    )}
+                  </Pressable>
+                  <ArrowDownLeft size={15} color="#10B981" />
+                </View>
               </View>
-              <Text style={styles.incomeAmount} numberOfLines={1} adjustsFontSizeToFit>
-                {formatVnd(totalIncome)}
+              <Text
+                style={styles.incomeAmount}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                {isIncomeVisible ? formatVnd(totalIncome) : '••••••••'}
               </Text>
               <Text style={styles.incomeSubText} numberOfLines={1}>
-                {totalIncome > totalExpense
-                  ? t('overview.surplusHint')
-                  : t('overview.tapToAddIncome')}
+                {!isIncomeVisible
+                  ? t('overview.incomeHiddenHint')
+                  : totalIncome > totalExpense
+                    ? t('overview.surplusHint')
+                    : t('overview.tapToAddIncome')}
               </Text>
             </Pressable>
           </View>
@@ -642,6 +684,7 @@ const styles = StyleSheet.create({
   },
   greetingLeft: {
     flex: 1,
+    minWidth: 0,
     paddingRight: 12,
   },
   greetingTitleRow: {
@@ -738,6 +781,7 @@ const styles = StyleSheet.create({
   },
   expenseCard: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 16,
     backgroundColor: '#FFF8F5',
     borderWidth: 1,
@@ -746,6 +790,7 @@ const styles = StyleSheet.create({
   },
   incomeCard: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 16,
     backgroundColor: '#F4FBF8',
     borderWidth: 1,
@@ -757,6 +802,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 6,
+  },
+  incomeCardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  incomeEyeBtn: {
+    padding: 2,
+    borderRadius: 999,
   },
   summaryLabelRow: {
     flexDirection: 'row',
@@ -795,6 +849,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     marginTop: 8,
+    flexShrink: 1,
   },
   deltaBadge: {
     borderRadius: 999,
@@ -843,6 +898,7 @@ const styles = StyleSheet.create({
   },
   qrTextCol: {
     flex: 1,
+    minWidth: 0,
     paddingRight: 8,
   },
   qrTitle: {

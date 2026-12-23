@@ -92,6 +92,7 @@ export const SplitMemberSchema = z.object({
   pendingConfirmation: z.boolean().optional(),
   pendingConfirmedAt: z.string().nullable().optional(),
   avatarUrl: z.string().nullable().optional(),
+  vietqrPayload: z.string().nullable().optional(),
   isAutoBalanced: z.boolean().optional(),
   customNote: z.string().nullable().optional(),
 });
@@ -215,6 +216,11 @@ interface FinanceState {
     txOptions?: SplitPaymentTxOptions,
   ) => Promise<void>;
   markSplitMemberPendingConfirmation: (billId: string, memberId: string) => Promise<void>;
+  setSplitMemberPendingConfirmation: (
+    billId: string,
+    memberId: string,
+    pending: boolean,
+  ) => Promise<void>;
   deleteSplitBill: (billId: string) => Promise<void>;
 
   restoreFinanceBackup: (data: {
@@ -527,6 +533,10 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   },
 
   markSplitMemberPendingConfirmation: async (billId, memberId) => {
+    await get().setSplitMemberPendingConfirmation(billId, memberId, true);
+  },
+
+  setSplitMemberPendingConfirmation: async (billId, memberId, pending) => {
     const nowIso = new Date().toISOString();
     const next = get().splitBills.map((bill) => {
       if (bill.id !== billId) return bill;
@@ -536,8 +546,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
           if (m.id !== memberId) return m;
           return {
             ...m,
-            pendingConfirmation: true,
-            pendingConfirmedAt: nowIso,
+            pendingConfirmation: pending,
+            pendingConfirmedAt: pending ? nowIso : null,
           };
         }),
       };

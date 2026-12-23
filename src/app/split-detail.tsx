@@ -20,8 +20,11 @@ import { Image } from 'expo-image';
 import {
   ArrowLeft,
   Banknote,
+  BellRing,
   Check,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   Copy,
   Download,
   Link2,
@@ -45,7 +48,11 @@ import {
   getFriendlyDateLabel,
   toDateKey,
 } from '@/lib/format';
-import { resolveBillTransferNote } from '@/lib/vietqr';
+import { buildVietQrPayload, resolveBillTransferNote } from '@/lib/vietqr';
+import {
+  findBankingAppByBin,
+  findBankingAppByKey,
+} from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
 import { buildPublicBillUrl, isUuid } from '@/lib/split-url';
 import { AnimatedBottomSheet } from '@/components/ui/AnimatedBottomSheet';
 import { SocialShareSheet } from '@/components/ui/SocialShareSheet';
@@ -67,6 +74,34 @@ const MEMBER_AVATAR_COLORS = [
   '#EF4444',
   '#06B6D4',
 ] as const;
+
+const BIN_TO_BANK_NAME: Record<string, string> = {
+  '970436': 'Vietcombank',
+  '970407': 'Techcombank',
+  '970422': 'MB Bank',
+  '970415': 'VietinBank',
+  '970418': 'BIDV',
+  '970416': 'ACB',
+  '970432': 'VPBank',
+  '970423': 'TPBank',
+  '970403': 'Sacombank',
+  '970441': 'VIB',
+  '970437': 'HDBank',
+  '970443': 'SHB',
+  '970448': 'OCB',
+  '970426': 'MSB',
+  '970405': 'Agribank',
+  '971025': 'MoMo',
+};
+
+function resolveFriendlyBankName(bankBin?: string, bankName?: string): string {
+  const cleanBin = bankBin?.trim() || (bankName && /^\d{6}$/.test(bankName.trim()) ? bankName.trim() : '');
+  if (cleanBin) {
+    const matched = findBankingAppByBin(cleanBin)?.name || BIN_TO_BANK_NAME[cleanBin];
+    if (matched) return matched;
+  }
+  return bankName?.trim() || cleanBin || '';
+}
 
 function getMemberAvatarColor(isHost: boolean, index: number): string {
   if (isHost) return MEMBER_AVATAR_COLORS[0];
@@ -91,14 +126,19 @@ export default function SplitDetailScreen() {
   const showToast = useToastStore((s) => s.showToast);
 
   const bill = splitBills.find((b) => b.id === billId);
+  const setSplitMemberPendingConfirmation = useFinanceStore(
+    (s) => s.setSplitMemberPendingConfirmation,
+  );
   const [isLoadingRemote, setIsLoadingRemote] = useState(() =>
     Boolean(billId && !bill && isUuid(billId) && useAuthStore.getState().isAuthenticated),
   );
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const [reloadTrigger, setReloadTrigger] = useState(0);
-  const [filter, setFilter] = useState<'all' | 'unpaid' | 'paid'>('all');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'unpaid' | 'paid'>('all');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showQrSheet, setShowQrSheet] = useState(false);
+  const [selectedQrMember, setSelectedQrMember] = useState<SplitMember | null>(null);
+  const [isDownloadingMemberQr, setIsDownloadingMemberQr] = useState(false);
   const [showSocialShareSheet, setShowSocialShareSheet] = useState(false);
   const [isDownloadingQr, setIsDownloadingQr] = useState(false);
   const [memberPendingUndo, setMemberPendingUndo] = useState<SplitMember | null>(null);
@@ -111,6 +151,8 @@ export default function SplitDetailScreen() {
   const [showAddWalletModal, setShowAddWalletModal] = useState(false);
   const autoOpenedQrRef = useRef(false);
   const billQrRef = useRef<StylizedBillQrHandle | null>(null);
+  const memberQrRef = useRef<StylizedBillQrHandle | null>(null);
+  const knownPendingIdsRef = useRef<Set<string>>(new Set());
 
   const ownerMemberId = useMemo(() => {
     if (!bill || bill.isOwnerHost !== false) return null;
@@ -135,16 +177,14 @@ export default function SplitDetailScreen() {
     }
   }, [showQrParam, bill]);
 
-  useEffect(() => {
-    if (!billId || !isUuid(billId) || !useAuthStore.getState().isAuthenticated) {
-      return;
-    }
-    let active = true;
-
-    splitService
-      .getById(billId)
-      .then(async (res) => {
-        if (!active || !res.data) return;
+  const syncFromRemote = React.useCallback(
+    async (isBackgroundPoll = false) => {
+      if (!billId || !isUuid(billId) || !useAuthStore.getState().isAuthenticated) {
+        return;
+      }
+      try {
+        const res = await splitService.getById(billId);
+        if (!res.data) return;
         setRemoteError(null);
         const remote = res.data;
         const rawEvent = remote.eventDate || remote.createdAt || new Date().toISOString();
@@ -155,7 +195,9 @@ export default function SplitDetailScreen() {
           amount: Math.round(p.amountOwed ?? 0),
           paid:
             Boolean(p.isHost) ||
-            (p.paymentStatus !== undefined && p.paymentStatus !== 'UNPAID'),
+            p.paymentStatus === 'PAID_TRANSFER' ||
+            p.paymentStatus === 'PAID_CASH' ||
+            p.paymentStatus === 'PAID_BY_HOST',
           paidAt: p.paidAt ?? null,
           paidMethod:
             p.paymentStatus === 'PAID_CASH'
@@ -167,9 +209,36 @@ export default function SplitDetailScreen() {
                 : null,
           linkedTxId: p.transactionId ?? null,
           avatarUrl: p.avatarUrl ?? null,
+          vietqrPayload: p.vietqrPayload ?? null,
+          pendingConfirmation: p.paymentStatus === 'PENDING_CONFIRMATION',
           isAutoBalanced: p.isAutoBalanced,
           customNote: p.customNote ?? null,
         }));
+
+        if (isBackgroundPoll) {
+          for (const m of mappedMembers) {
+            if (!m.isHost && !m.paid && m.pendingConfirmation) {
+              if (!knownPendingIdsRef.current.has(m.id)) {
+                knownPendingIdsRef.current.add(m.id);
+                showToast({
+                  type: 'info',
+                  message: i18n.language.startsWith('vi')
+                    ? `${m.name} vừa báo đã chuyển khoản!`
+                    : `${m.name} just reported a bank transfer!`,
+                });
+              }
+            } else {
+              knownPendingIdsRef.current.delete(m.id);
+            }
+          }
+        } else {
+          knownPendingIdsRef.current = new Set(
+            mappedMembers
+              .filter((m) => !m.isHost && !m.paid && m.pendingConfirmation)
+              .map((m) => m.id),
+          );
+        }
+
         const hostMember = mappedMembers.find((m) => m.isHost);
         const hydrated = {
           id: remote.id,
@@ -200,7 +269,7 @@ export default function SplitDetailScreen() {
               .map((s) => s.participantId)
               .filter((pid): pid is string => Boolean(pid)),
           })),
-          bankName: remote.vietqrBankName || remote.vietqrBankBin || '',
+          bankName: resolveFriendlyBankName(remote.vietqrBankBin, remote.vietqrBankName),
           bankBin: remote.vietqrBankBin,
           accountNumber: remote.vietqrAccountNo,
           accountHolder: remote.vietqrAccountName,
@@ -213,9 +282,8 @@ export default function SplitDetailScreen() {
           updatedAt: remote.updatedAt,
         };
         await useFinanceStore.getState().upsertSplitBill(hydrated);
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
+      } catch (err: unknown) {
+        if (isBackgroundPoll) return;
         const hasLocal = useFinanceStore
           .getState()
           .splitBills.some((b) => b.id === billId);
@@ -227,14 +295,30 @@ export default function SplitDetailScreen() {
               : 'Không thể tải hoá đơn từ máy chủ. Vui lòng kiểm tra kết nối và thử lại.',
           );
         }
-      })
-      .finally(() => {
-        if (active) setIsLoadingRemote(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [billId, reloadTrigger, t]);
+      } finally {
+        if (!isBackgroundPoll) {
+          setIsLoadingRemote(false);
+        }
+      }
+    },
+    [billId, i18n.language, showToast, t],
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void syncFromRemote(false);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [syncFromRemote, reloadTrigger]);
+
+  const hasUnpaidDebtors = Boolean(bill?.members.some((m) => !m.isHost && !m.paid));
+  useEffect(() => {
+    if (!billId || !isUuid(billId) || !hasUnpaidDebtors) return;
+    const timer = setInterval(() => {
+      void syncFromRemote(true);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [billId, hasUnpaidDebtors, syncFromRemote]);
 
   const stats = useMemo(() => {
     if (!bill) {
@@ -263,11 +347,27 @@ export default function SplitDetailScreen() {
     };
   }, [bill]);
 
+  const pendingConfirmMembers = useMemo(
+    () =>
+      bill
+        ? bill.members.filter((m) => !m.isHost && !m.paid && Boolean(m.pendingConfirmation))
+        : [],
+    [bill],
+  );
+
+  const effectiveFilter =
+    filter === 'pending' && pendingConfirmMembers.length === 0 ? 'all' : filter;
+
   const displayedMembers = useMemo(() => {
     if (!bill) return [];
     let list = bill.members;
-    if (filter === 'unpaid') list = bill.members.filter((m) => !m.isHost && !m.paid);
-    else if (filter === 'paid') list = bill.members.filter((m) => m.isHost || m.paid);
+    if (effectiveFilter === 'pending') {
+      list = bill.members.filter((m) => !m.isHost && !m.paid && Boolean(m.pendingConfirmation));
+    } else if (effectiveFilter === 'unpaid') {
+      list = bill.members.filter((m) => !m.isHost && !m.paid);
+    } else if (effectiveFilter === 'paid') {
+      list = bill.members.filter((m) => m.isHost || m.paid);
+    }
 
     const priority = (m: SplitMember) => {
       if (!m.isHost && !m.paid && m.pendingConfirmation) return 0;
@@ -276,7 +376,7 @@ export default function SplitDetailScreen() {
       return 3;
     };
     return [...list].sort((a, b) => priority(a) - priority(b));
-  }, [bill, filter]);
+  }, [bill, effectiveFilter]);
 
   if (!bill) {
     if (isLoadingRemote) {
@@ -323,38 +423,10 @@ export default function SplitDetailScreen() {
     );
   }
 
-  const unpaidDebtors = bill.members.filter((m) => !m.isHost && !m.paid);
   const shortBillId = (bill.shareToken || bill.id)
     .replace(/[^a-zA-Z0-9_-]/g, '')
     .slice(0, 10);
   const billPreviewUrl = buildPublicBillUrl(bill.shareToken, bill.id);
-  const sampleNoteText = resolveBillTransferNote({
-    template: bill.transferNote,
-    billTitle: bill.title,
-    dateKey: bill.date,
-    memberName: unpaidDebtors[0]?.name || bill.members.find((m) => !m.isHost)?.name,
-    language: i18n.language,
-  });
-
-  const handleCopyReminder = async () => {
-    const unpaid = bill.members.filter((m) => !m.isHost && !m.paid);
-    const text = [
-      t('split.reminderHeader', {
-        title: bill.title,
-        total: formatVnd(bill.totalAmount),
-      }),
-      ...unpaid.map((m) => `• ${m.name}: ${formatVnd(m.amount)}`),
-      t('split.reminderTransfer', {
-        bank: bill.bankName,
-        account: bill.accountNumber,
-        holder: bill.accountHolder,
-      }),
-      `${t('split.transferSyntax')}: ${sampleNoteText}`,
-      ...(billPreviewUrl ? [`${t('split.webPreviewLinkLabel')}: ${billPreviewUrl}`] : []),
-    ].join('\n');
-    await Clipboard.setStringAsync(text);
-    showToast({ type: 'success', message: t('split.copiedReminder') });
-  };
 
   const handleCopyPreviewLink = async () => {
     if (!billPreviewUrl) {
@@ -462,6 +534,75 @@ export default function SplitDetailScreen() {
     return chosen?.name ?? '';
   };
 
+  const resolveBillReceivingWalletName = (): string | null => {
+    if (bill.receivingWalletId) {
+      const byId = wallets.find((w) => w.id === bill.receivingWalletId);
+      if (byId) return byId.name;
+    }
+    if (bill.walletName) {
+      const byName = wallets.find((w) => w.name === bill.walletName);
+      if (byName) return byName.name;
+    }
+    if (bill.accountNumber) {
+      const byAcc = wallets.find(
+        (w) => w.accountNumber && w.accountNumber.trim() === bill.accountNumber.trim(),
+      );
+      if (byAcc) return byAcc.name;
+    }
+    if (bill.walletName) return bill.walletName;
+    const friendlyBank = resolveFriendlyBankName(bill.bankBin, bill.bankName);
+    return friendlyBank || null;
+  };
+
+  const commitMarkPaid = async (
+    member: SplitMember,
+    method: 'cash' | 'transfer',
+    txType: 'expense' | 'income',
+    walletName: string,
+  ) => {
+    const now = new Date();
+    const formattedAmount = formatVnd(member.amount, currentCurrency, i18n.language);
+
+    await toggleSplitMemberPaid(bill.id, member.id, method, {
+      recordTx: true,
+      txType,
+      walletName,
+      categoryId:
+        txType === 'expense' ? bill.categoryId || 'exp-food' : 'inc-debt-collect',
+      note: txType === 'expense' ? bill.title : `${bill.title} — ${member.name}`,
+      date: toDateKey(now),
+      time: formatShortTime(now),
+    });
+
+    if (isUuid(bill.id) && isUuid(member.id)) {
+      splitService
+        .updateParticipantPaymentStatus(bill.id, member.id, {
+          paymentStatus: method === 'transfer' ? 'PAID_TRANSFER' : 'PAID_CASH',
+        })
+        .catch(() => {});
+    }
+
+    showToast({
+      type: 'success',
+      message:
+        txType === 'expense'
+          ? t('split.recordedExpenseToast', {
+              amount: formattedAmount,
+              wallet: walletName,
+              defaultValue: isVietnamese
+                ? `Đã ghi nhận chi tiêu ${formattedAmount} từ ${walletName}!`
+                : `Logged ${formattedAmount} expense from ${walletName}!`,
+            })
+          : t('split.recordedIncomeToast', {
+              amount: formattedAmount,
+              wallet: walletName,
+              defaultValue: isVietnamese
+                ? `Đã ghi nhận thu ${formattedAmount} vào ${walletName}!`
+                : `Logged ${formattedAmount} repayment into ${walletName}!`,
+            }),
+    });
+  };
+
   const handleRequestMarkPaid = async (
     member: SplitMember,
     method: 'cash' | 'transfer',
@@ -477,69 +618,94 @@ export default function SplitDetailScreen() {
     }
 
     if (!member.isHost) {
+      if (method === 'transfer') {
+        const autoWalletName = resolveBillReceivingWalletName();
+        if (autoWalletName) {
+          await commitMarkPaid(member, 'transfer', 'income', autoWalletName);
+          return;
+        }
+      }
       setPendingPayment({ member, method, txType: 'income' });
       setSelectedPaymentWallet(pickDefaultWalletName(method, 'income'));
     }
+  };
+
+  const handleRejectPendingConfirmation = async (member: SplitMember) => {
+    await setSplitMemberPendingConfirmation(bill.id, member.id, false);
+    knownPendingIdsRef.current.delete(member.id);
+    if (isUuid(bill.id) && isUuid(member.id)) {
+      splitService
+        .updateParticipantPaymentStatus(bill.id, member.id, { paymentStatus: 'UNPAID' })
+        .catch(() => {});
+    }
+    showToast({
+      type: 'info',
+      message: isVietnamese
+        ? `Đã chuyển ${member.name} về trạng thái chưa thanh toán.`
+        : `Marked ${member.name} as unpaid.`,
+    });
   };
 
   const handleConfirmPaymentWithWallet = async (walletOverride?: string) => {
     if (!pendingPayment) return;
     const chosenWallet =
       walletOverride ?? (selectedPaymentWallet || t('addTx.unassignedWallet'));
-    const now = new Date();
-    const formattedAmount = formatVnd(
-      pendingPayment.member.amount,
-      currentCurrency,
-      i18n.language,
-    );
-
-    await toggleSplitMemberPaid(
-      bill.id,
-      pendingPayment.member.id,
+    await commitMarkPaid(
+      pendingPayment.member,
       pendingPayment.method,
-      {
-        recordTx: true,
-        txType: pendingPayment.txType,
-        walletName: chosenWallet,
-        categoryId:
-          pendingPayment.txType === 'expense'
-            ? bill.categoryId || 'exp-food'
-            : 'inc-debt-collect',
-        note:
-          pendingPayment.txType === 'expense'
-            ? bill.title
-            : `${bill.title} — ${pendingPayment.member.name}`,
-        date: toDateKey(now),
-        time: formatShortTime(now),
-      },
+      pendingPayment.txType,
+      chosenWallet,
     );
-
-    splitService
-      .updateParticipantPaymentStatus(bill.id, pendingPayment.member.id, {
-        paymentStatus: pendingPayment.method === 'transfer' ? 'PAID_TRANSFER' : 'PAID_CASH',
-      })
-      .catch(() => {});
-
-    showToast({
-      type: 'success',
-      message:
-        pendingPayment.txType === 'expense'
-          ? t('split.recordedExpenseToast', {
-              amount: formattedAmount,
-              wallet: chosenWallet,
-              defaultValue: isVietnamese
-                ? `Đã ghi nhận chi tiêu ${formattedAmount} từ ${chosenWallet}!`
-                : `Logged ${formattedAmount} expense from ${chosenWallet}!`,
-            })
-          : t('split.recordedIncomeToast', {
-              amount: formattedAmount,
-              wallet: chosenWallet,
-              defaultValue: isVietnamese
-                ? `Đã ghi nhận thu ${formattedAmount} vào ${chosenWallet}!`
-                : `Logged ${formattedAmount} repayment into ${chosenWallet}!`,
-            }),
-    });
     setPendingPayment(null);
+  };
+
+  const handleDownloadMemberQr = async () => {
+    if (!selectedQrMember || isDownloadingMemberQr) return;
+    setIsDownloadingMemberQr(true);
+    try {
+      const base64 = await memberQrRef.current?.exportPngBase64();
+      if (!base64) {
+        showToast({ type: 'error', message: downloadQrErrorText });
+        return;
+      }
+
+      const cleanBase64 = base64.replace(/^data:image\/\w+;base64,/, '');
+      const fileName = `9paws-vietqr-${shortBillId}-${selectedQrMember.id.slice(0, 6)}.png`;
+
+      if (Platform.OS === 'web') {
+        const anchor = document.createElement('a');
+        anchor.href = `data:image/png;base64,${cleanBase64}`;
+        anchor.download = fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        showToast({ type: 'success', message: downloadQrSuccessText });
+        return;
+      }
+
+      const perm = await requestPermissionsAsync(true);
+      if (!perm.granted) {
+        showToast({
+          type: 'error',
+          message: t('split.gallerySavePermError', {
+            defaultValue: isVietnamese
+              ? 'Vui lòng cấp quyền lưu ảnh vào bộ sưu tập!'
+              : 'Please grant permission to save photos to your gallery!',
+          }),
+        });
+        return;
+      }
+
+      const file = new File(Paths.cache, fileName);
+      file.create({ intermediates: true, overwrite: true });
+      await file.write(cleanBase64, { encoding: 'base64' });
+      await Asset.create(file.uri);
+      showToast({ type: 'success', message: downloadQrSuccessText });
+    } catch {
+      showToast({ type: 'error', message: downloadQrErrorText });
+    } finally {
+      setIsDownloadingMemberQr(false);
+    }
   };
 
   const handleConfirmUndoPaid = async () => {
@@ -679,36 +845,76 @@ export default function SplitDetailScreen() {
           </View>
         </View>
 
-        {/* VietQR Action Card */}
-        <View style={styles.copyBanner}>
-          <Pressable onPress={handleCopyReminder} style={styles.copyBannerLeft}>
+        {/* VietQR Action Card - Tap anywhere to open QR & Share link popup */}
+        <Pressable
+          onPress={() => setShowQrSheet(true)}
+          style={styles.copyBanner}
+          accessibilityRole="button"
+        >
+          <View style={styles.copyBannerLeft}>
             <View style={styles.qrMiniIconBox}>
               <QrCode size={18} color="#FF6B35" />
             </View>
             <View style={styles.copyBannerCol}>
               <Text style={styles.copyBannerTitle} numberOfLines={1}>
-                {bill.bankName} • {bill.accountNumber}
+                {[resolveFriendlyBankName(bill.bankBin, bill.bankName), bill.accountNumber]
+                  .filter(Boolean)
+                  .join(' • ')}
               </Text>
               <Text style={styles.copyBannerSub} numberOfLines={1}>
                 {bill.accountHolder}
               </Text>
             </View>
-          </Pressable>
+          </View>
+          <ChevronRight size={18} color="#FF6B35" />
+        </Pressable>
+
+        {/* Pending Confirmation Alert Banner */}
+        {pendingConfirmMembers.length > 0 ? (
           <Pressable
-            onPress={() => setShowQrSheet(true)}
-            style={styles.getQrPillBtn}
+            onPress={() => setFilter('pending')}
+            style={styles.pendingAlertBanner}
             accessibilityRole="button"
           >
-            <QrCode size={14} color="#FFFFFF" />
-            <Text style={styles.getQrPillText}>{t('split.getQrBtn')}</Text>
+            <View style={styles.pendingAlertIconBox}>
+              <BellRing size={18} color="#B45309" />
+            </View>
+            <View style={styles.flexOne}>
+              <Text style={styles.pendingAlertTitle} numberOfLines={1}>
+                {isVietnamese
+                  ? `${pendingConfirmMembers.length} người đã báo chuyển khoản`
+                  : `${pendingConfirmMembers.length} pending transfer confirmation`}
+              </Text>
+              <Text style={styles.pendingAlertSub} numberOfLines={2}>
+                {isVietnamese
+                  ? 'Kiểm tra tài khoản ngân hàng và xác nhận để hoàn tất'
+                  : 'Check your bank account and confirm receipt'}
+              </Text>
+            </View>
+            <ChevronRight size={16} color="#B45309" />
           </Pressable>
-        </View>
+        ) : null}
 
         {/* Filter Pills */}
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
           {(
             [
               { key: 'all', label: t('split.filterAll', { count: bill.members.length }), dot: null },
+              ...(pendingConfirmMembers.length > 0
+                ? [
+                    {
+                      key: 'pending' as const,
+                      label: isVietnamese
+                        ? `Chờ xác nhận (${pendingConfirmMembers.length})`
+                        : `Pending (${pendingConfirmMembers.length})`,
+                      dot: '#F59E0B',
+                    },
+                  ]
+                : []),
               {
                 key: 'unpaid',
                 label: t('split.filterUnpaid', {
@@ -723,7 +929,7 @@ export default function SplitDetailScreen() {
               },
             ] as const
           ).map((f) => {
-            const active = filter === f.key;
+            const active = effectiveFilter === f.key;
             return (
               <Pressable
                 key={f.key}
@@ -738,13 +944,16 @@ export default function SplitDetailScreen() {
                     ]}
                   />
                 ) : null}
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                <Text
+                  style={[styles.filterText, active && styles.filterTextActive]}
+                  numberOfLines={1}
+                >
                   {f.label}
                 </Text>
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Member List */}
         <View style={styles.memberList}>
@@ -754,6 +963,15 @@ export default function SplitDetailScreen() {
             const isSettledDebtor = !m.isHost && m.paid;
             const isPendingConfirm = !m.isHost && !m.paid && Boolean(m.pendingConfirmation);
             const isSettledMember = m.isHost || m.paid;
+            const memberMemo = !m.isHost
+              ? resolveBillTransferNote({
+                  template: bill.transferNote,
+                  billTitle: bill.title,
+                  dateKey: bill.date,
+                  memberName: m.name,
+                  language: i18n.language,
+                })
+              : '';
             const paidTimeLabel = m.paidAt
               ? formatDisplayTime(
                   `${String(new Date(m.paidAt).getHours()).padStart(2, '0')}:${String(
@@ -766,6 +984,7 @@ export default function SplitDetailScreen() {
             return (
               <Pressable
                 key={m.id}
+                onPress={!m.isHost ? () => setSelectedQrMember(m) : undefined}
                 onLongPress={isSettledDebtor ? () => setMemberPendingUndo(m) : undefined}
                 delayLongPress={450}
                 style={[
@@ -789,7 +1008,13 @@ export default function SplitDetailScreen() {
                       <View
                         style={[
                           styles.avatar,
-                          { backgroundColor: isSettledDebtor ? '#10B981' : avatarColor },
+                          {
+                            backgroundColor: isSettledDebtor
+                              ? '#10B981'
+                              : isPendingConfirm
+                                ? '#F59E0B'
+                                : avatarColor,
+                          },
                         ]}
                       >
                         <Text style={styles.avatarText}>
@@ -812,9 +1037,11 @@ export default function SplitDetailScreen() {
                       <Text
                         style={[
                           styles.memberStatus,
-                          !isSettledMember && styles.memberStatusUnpaid,
+                          !isSettledMember && !isPendingConfirm && styles.memberStatusUnpaid,
+                          isPendingConfirm && styles.memberStatusPendingAmber,
                           isSettledDebtor && styles.memberStatusPaidGreen,
                         ]}
+                        numberOfLines={2}
                       >
                         {m.isHost
                           ? t('split.paidHost')
@@ -824,9 +1051,11 @@ export default function SplitDetailScreen() {
                               }`
                             : isPendingConfirm
                               ? (isVietnamese
-                                  ? 'Đã báo chuyển khoản • Kiểm tra tài khoản để xác nhận'
-                                  : 'Reported transfer • Check bank account to confirm')
-                              : t('split.unpaidQrHint')}
+                                  ? 'Đã báo chuyển khoản • Chạm để xem QR hoặc đối chiếu'
+                                  : 'Reported transfer • Tap to view QR or verify')
+                              : (isVietnamese
+                                  ? 'Chưa thanh toán • Chạm để mở mã QR'
+                                  : 'Unpaid • Tap to open payment QR')}
                       </Text>
                     </View>
                   </View>
@@ -835,9 +1064,14 @@ export default function SplitDetailScreen() {
                     <Text
                       style={[
                         styles.memberAmount,
-                        isSettledMember ? styles.paidColor : styles.unpaidColor,
+                        isSettledMember
+                          ? styles.paidColor
+                          : isPendingConfirm
+                            ? styles.pendingColor
+                            : styles.unpaidColor,
                         isSettledDebtor && styles.memberAmountPaidGreen,
                       ]}
+                      numberOfLines={1}
                     >
                       {formatVnd(m.amount, currentCurrency, i18n.language)}
                     </Text>
@@ -855,6 +1089,8 @@ export default function SplitDetailScreen() {
                     >
                       {isSettledDebtor ? (
                         <CheckCircle2 size={11} color="#047857" strokeWidth={2.6} />
+                      ) : isPendingConfirm ? (
+                        <Clock size={11} color="#B45309" strokeWidth={2.6} />
                       ) : null}
                       <Text
                         style={[
@@ -867,6 +1103,7 @@ export default function SplitDetailScreen() {
                                 ? styles.statusBadgeTextPendingAmber
                                 : styles.statusBadgeTextUnpaid,
                         ]}
+                        numberOfLines={1}
                       >
                         {m.isHost
                           ? t('split.paidHost')
@@ -882,26 +1119,73 @@ export default function SplitDetailScreen() {
                   </View>
                 </View>
 
+                {isPendingConfirm && memberMemo ? (
+                  <View style={styles.pendingMemoPill}>
+                    <Text style={styles.pendingMemoLabel} numberOfLines={1}>
+                      {isVietnamese ? 'ND đối chiếu:' : 'Memo:'}
+                    </Text>
+                    <Text style={styles.pendingMemoValue} numberOfLines={1}>
+                      {memberMemo}
+                    </Text>
+                  </View>
+                ) : null}
+
                 {!m.isHost && !m.paid ? (
                   <View style={styles.memberActions}>
                     {isPendingConfirm ? (
-                      <Pressable
-                        onPress={() => handleRequestMarkPaid(m, 'transfer')}
-                        style={[styles.actionChip, styles.actionChipConfirmAmber]}
-                      >
-                        <CheckCircle2 size={14} color="#FFFFFF" />
-                        <Text style={styles.actionChipConfirmAmberText}>
-                          {isVietnamese ? 'Xác nhận đã nhận' : 'Confirm received'}
-                        </Text>
-                      </Pressable>
+                      <>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            void handleRejectPendingConfirmation(m);
+                          }}
+                          style={styles.actionChipReject}
+                        >
+                          <X size={14} color="#B45309" />
+                          <Text
+                            style={styles.actionChipRejectText}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
+                          >
+                            {isVietnamese ? 'Chưa nhận' : 'Not received'}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            void handleRequestMarkPaid(m, 'transfer');
+                          }}
+                          style={[styles.actionChip, styles.actionChipConfirmEmerald]}
+                        >
+                          <CheckCircle2 size={14} color="#FFFFFF" />
+                          <Text
+                            style={styles.actionChipConfirmAmberText}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
+                          >
+                            {isVietnamese ? 'Xác nhận đã nhận' : 'Confirm received'}
+                          </Text>
+                        </Pressable>
+                      </>
                     ) : (
                       <>
                         <Pressable
-                          onPress={() => handleRequestMarkPaid(m, 'cash')}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            void handleRequestMarkPaid(m, 'cash');
+                          }}
                           style={styles.actionChip}
                         >
                           <Banknote size={14} color="#4B5563" />
-                          <Text style={styles.actionChipText}>
+                          <Text
+                            style={styles.actionChipText}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
+                          >
                             {bill.isOwnerHost === false && m.id === ownerMemberId
                               ? t('split.btnPayCash', {
                                   defaultValue: isVietnamese ? 'Trả tiền mặt' : 'Paid Cash',
@@ -911,11 +1195,19 @@ export default function SplitDetailScreen() {
                         </Pressable>
 
                         <Pressable
-                          onPress={() => handleRequestMarkPaid(m, 'transfer')}
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            void handleRequestMarkPaid(m, 'transfer');
+                          }}
                           style={styles.actionChip}
                         >
                           <CheckCircle2 size={14} color="#4B5563" />
-                          <Text style={styles.actionChipText}>
+                          <Text
+                            style={styles.actionChipText}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
+                          >
                             {t('split.btnTransfer')}
                           </Text>
                         </Pressable>
@@ -928,6 +1220,213 @@ export default function SplitDetailScreen() {
           })}
         </View>
       </ScrollView>
+
+      {/* Member Personal Bank VietQR Bottom Sheet */}
+      <AnimatedBottomSheet
+        visible={Boolean(selectedQrMember)}
+        onClose={() => setSelectedQrMember(null)}
+        contentStyle={{
+          paddingBottom: Math.max(insets.bottom, 20),
+          maxHeight: Math.round(windowHeight * 0.88),
+        }}
+      >
+        {selectedQrMember ? (() => {
+          const memberMemo = resolveBillTransferNote({
+            template: bill.transferNote,
+            billTitle: bill.title,
+            dateKey: bill.date,
+            memberName: selectedQrMember.name,
+            language: i18n.language,
+          });
+          const resolvedBankDisplayName = resolveFriendlyBankName(
+            bill.bankBin,
+            bill.bankName,
+          );
+          const resolvedBin =
+            bill.bankBin?.trim() ||
+            (bill.bankName && /^\d{6}$/.test(bill.bankName.trim())
+              ? bill.bankName.trim()
+              : '') ||
+            findBankingAppByKey(bill.bankName)?.vietQrBin ||
+            Object.entries(BIN_TO_BANK_NAME).find(
+              ([, name]) => name.toLowerCase() === bill.bankName.trim().toLowerCase(),
+            )?.[0] ||
+            '';
+          const canBuildQr = Boolean(resolvedBin && bill.accountNumber?.trim());
+          const memberVietQrPayload = canBuildQr
+            ? buildVietQrPayload({
+                bankBin: resolvedBin,
+                accountNumber: bill.accountNumber,
+                amount: selectedQrMember.amount,
+                description: memberMemo,
+              })
+            : '';
+
+          const handleCopyField = async (value: string, label: string) => {
+            if (!value) return;
+            await Clipboard.setStringAsync(value);
+            showToast({
+              type: 'success',
+              message: isVietnamese ? `Đã sao chép ${label}` : `Copied ${label}`,
+            });
+          };
+
+          const handleCopyAllTransferInfo = async () => {
+            const lines = [
+              `${resolvedBankDisplayName} • ${bill.accountNumber}`,
+              bill.accountHolder ? `${isVietnamese ? 'Chủ TK' : 'Account'}: ${bill.accountHolder}` : null,
+              `${isVietnamese ? 'Số tiền' : 'Amount'}: ${formatVnd(selectedQrMember.amount, currentCurrency, i18n.language)}`,
+              `${isVietnamese ? 'Nội dung' : 'Memo'}: ${memberMemo}`,
+            ].filter(Boolean);
+            await Clipboard.setStringAsync(lines.join('\n'));
+            showToast({ type: 'success', message: t('qr.copiedTransferInfo') });
+          };
+
+          return (
+            <>
+              <View style={styles.qrSheetHeader}>
+                <View style={styles.flexOne}>
+                  <Text style={styles.qrSheetTitle} numberOfLines={1}>
+                    {selectedQrMember.name}
+                  </Text>
+                  <Text style={styles.qrSheetSub} numberOfLines={1}>
+                    {isVietnamese
+                      ? 'Quét mã VietQR bằng app ngân hàng để thanh toán'
+                      : 'Scan VietQR with any banking app to pay'}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setSelectedQrMember(null)}
+                  hitSlop={8}
+                  style={styles.qrSheetCloseBtn}
+                >
+                  <X size={18} color="#4B5563" />
+                </Pressable>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                bounces={false}
+                contentContainerStyle={styles.qrSheetScrollBody}
+              >
+                {canBuildQr ? (
+                  <View style={styles.qrSheetImageBox}>
+                    <StylizedBillQr
+                      ref={memberQrRef}
+                      value={memberVietQrPayload}
+                      size={212}
+                    />
+                    <Text style={styles.memberQrAmountHighlight}>
+                      {formatVnd(selectedQrMember.amount, currentCurrency, i18n.language)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.qrMissingBox}>
+                    <Text style={styles.qrMissingText}>
+                      {isVietnamese
+                        ? 'Hoá đơn chưa có đủ thông tin BIN ngân hàng hoặc số tài khoản để tạo mã VietQR.'
+                        : 'Bill is missing bank BIN or account number to generate VietQR.'}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.memberQrInfoCard}>
+                  <View style={styles.memberQrInfoRow}>
+                    <Text style={styles.memberQrInfoLabel}>
+                      {isVietnamese ? 'Ngân hàng / Ví' : 'Bank / Wallet'}
+                    </Text>
+                    <Text style={styles.memberQrInfoValue} numberOfLines={1}>
+                      {resolvedBankDisplayName || '—'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.memberQrInfoDivider} />
+
+                  <Pressable
+                    onPress={() =>
+                      void handleCopyField(
+                        bill.accountNumber,
+                        isVietnamese ? 'số tài khoản' : 'account number',
+                      )
+                    }
+                    style={styles.memberQrInfoRow}
+                  >
+                    <Text style={styles.memberQrInfoLabel}>
+                      {isVietnamese ? 'Số tài khoản' : 'Account No'}
+                    </Text>
+                    <View style={styles.memberQrCopyRow}>
+                      <Text style={styles.memberQrInfoValueMono} numberOfLines={1}>
+                        {bill.accountNumber || '—'}
+                      </Text>
+                      <Copy size={13} color="#FF6B35" />
+                    </View>
+                  </Pressable>
+
+                  <View style={styles.memberQrInfoDivider} />
+
+                  <View style={styles.memberQrInfoRow}>
+                    <Text style={styles.memberQrInfoLabel}>
+                      {isVietnamese ? 'Chủ tài khoản' : 'Account Holder'}
+                    </Text>
+                    <Text style={styles.memberQrInfoValue} numberOfLines={1}>
+                      {bill.accountHolder || '—'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.memberQrInfoDivider} />
+
+                  <Pressable
+                    onPress={() =>
+                      void handleCopyField(
+                        memberMemo,
+                        isVietnamese ? 'nội dung CK' : 'transfer memo',
+                      )
+                    }
+                    style={styles.memberQrInfoRow}
+                  >
+                    <Text style={styles.memberQrInfoLabel}>
+                      {isVietnamese ? 'Nội dung CK' : 'Memo'}
+                    </Text>
+                    <View style={styles.memberQrCopyRow}>
+                      <Text style={styles.memberQrInfoValueMono} numberOfLines={2}>
+                        {memberMemo}
+                      </Text>
+                      <Copy size={13} color="#FF6B35" />
+                    </View>
+                  </Pressable>
+                </View>
+
+                <View style={styles.qrSheetActions}>
+                  {canBuildQr ? (
+                    <Pressable
+                      onPress={handleDownloadMemberQr}
+                      disabled={isDownloadingMemberQr}
+                      style={styles.qrSharePrimaryBtn}
+                    >
+                      {isDownloadingMemberQr ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Download size={16} color="#FFFFFF" />
+                      )}
+                      <Text style={styles.qrSharePrimaryText}>{downloadQrLabel}</Text>
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => void handleCopyAllTransferInfo()}
+                    style={styles.qrCopySecondaryBtn}
+                  >
+                    <Copy size={16} color="#FF6B35" />
+                    <Text style={styles.qrCopySecondaryText}>
+                      {isVietnamese ? 'Sao chép thông tin CK' : 'Copy Transfer Info'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+            </>
+          );
+        })() : null}
+      </AnimatedBottomSheet>
 
       {/* Share Bill QR & Preview Link Bottom Sheet */}
       <AnimatedBottomSheet
@@ -1366,6 +1865,7 @@ const styles = StyleSheet.create({
   },
   flexOne: {
     flex: 1,
+    minWidth: 0,
   },
   headerTitle: {
     flex: 1,
@@ -1419,6 +1919,8 @@ const styles = StyleSheet.create({
   },
   recoveryCol: {
     flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
   },
   recoveryRightCol: {
     alignItems: 'flex-end',
@@ -1497,6 +1999,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
+    minWidth: 0,
   },
   qrMiniIconBox: {
     width: 36,
@@ -1508,6 +2011,7 @@ const styles = StyleSheet.create({
   },
   copyBannerCol: {
     flex: 1,
+    minWidth: 0,
   },
   copyBannerTitle: {
     fontSize: 13,
@@ -1519,27 +2023,43 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_500Medium',
     color: '#6B7280',
   },
-  getQrPillBtn: {
+  pendingAlertBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    borderRadius: 999,
-    backgroundColor: '#FF6B35',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 10,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#FCD34D',
+    padding: 12,
+    marginBottom: 12,
   },
-  getQrPillText: {
-    fontSize: 12,
+  pendingAlertIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingAlertTitle: {
+    fontSize: 13,
     fontFamily: 'BeVietnamPro_800ExtraBold',
-    color: '#FFFFFF',
+    color: '#92400E',
+  },
+  pendingAlertSub: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#B45309',
+    marginTop: 1,
   },
   filterRow: {
     flexDirection: 'row',
     gap: 8,
     marginBottom: 14,
+    paddingRight: 4,
   },
   filterPill: {
-    flex: 1,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 5,
@@ -1547,6 +2067,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#EDE3D6',
+    paddingHorizontal: 14,
     paddingVertical: 9,
     alignItems: 'center',
   },
@@ -1584,9 +2105,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   memberCardPendingAmber: {
-    backgroundColor: '#FFFBEB',
+    backgroundColor: '#FFFDF5',
     borderColor: '#FCD34D',
     borderWidth: 1.5,
+    borderLeftWidth: 4,
+    borderLeftColor: '#F59E0B',
   },
   memberTop: {
     flexDirection: 'row',
@@ -1598,6 +2121,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
+    minWidth: 0,
     paddingRight: 8,
   },
   avatar: {
@@ -1675,6 +2199,9 @@ const styles = StyleSheet.create({
   memberStatusUnpaid: {
     color: '#EF4444',
   },
+  memberStatusPendingAmber: {
+    color: '#B45309',
+  },
   memberStatusPaidGreen: {
     color: '#047857',
   },
@@ -1729,8 +2256,31 @@ const styles = StyleSheet.create({
   paidColor: {
     color: '#10B981',
   },
+  pendingColor: {
+    color: '#D97706',
+  },
   unpaidColor: {
     color: '#EF4444',
+  },
+  pendingMemoPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF3C7',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  pendingMemoLabel: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_600SemiBold',
+    color: '#92400E',
+  },
+  pendingMemoValue: {
+    flex: 1,
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#78350F',
   },
   memberActions: {
     flexDirection: 'row',
@@ -1747,6 +2297,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#EDE3D6',
     paddingVertical: 9,
+    paddingHorizontal: 8,
   },
   actionChipActive: {
     backgroundColor: '#ECFDF5',
@@ -1759,6 +2310,28 @@ const styles = StyleSheet.create({
   },
   actionChipTextActive: {
     color: '#10B981',
+  },
+  actionChipReject: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+  },
+  actionChipRejectText: {
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#B45309',
+  },
+  actionChipConfirmEmerald: {
+    backgroundColor: '#059669',
+    borderColor: '#047857',
   },
   actionChipConfirmAmber: {
     backgroundColor: '#D97706',
@@ -1908,6 +2481,58 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#6B7280',
+  },
+  memberQrAmountHighlight: {
+    fontSize: 20,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#FF6B35',
+    fontVariant: ['tabular-nums'],
+  },
+  memberQrInfoCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#F3EAE0',
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    marginBottom: 12,
+  },
+  memberQrInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  memberQrInfoDivider: {
+    height: 1,
+    backgroundColor: '#F5ECE2',
+  },
+  memberQrInfoLabel: {
+    fontSize: 12,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#6B7280',
+  },
+  memberQrInfoValue: {
+    flex: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#1F2937',
+  },
+  memberQrCopyRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  memberQrInfoValueMono: {
+    flexShrink: 1,
+    textAlign: 'right',
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#1F2937',
   },
   previewLinkCard: {
     flexDirection: 'row',
