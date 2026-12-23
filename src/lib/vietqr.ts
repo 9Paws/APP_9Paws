@@ -171,6 +171,77 @@ export interface VietQrDeepLinkParams {
   recipientName?: string;
 }
 
+export function crc16CcittFalse(input: string): string {
+  let crc = 0xffff;
+  for (let i = 0; i < input.length; i++) {
+    crc ^= input.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+export function tlv(tag: string, value: string): string {
+  const len = value.length.toString().padStart(2, '0');
+  return `${tag}${len}${value}`;
+}
+
+export function sanitizeVietQrMemo(input: string, maxLength = 95): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength)
+    .trim();
+}
+
+export function buildVietQrPayload(params: {
+  bankBin: string;
+  accountNumber: string;
+  amount?: number;
+  description?: string;
+}): string {
+  const cleanBin = params.bankBin.trim().replace(/\s+/g, '');
+  const cleanAccount = params.accountNumber.trim().replace(/\s+/g, '');
+  const roundedAmount = params.amount && params.amount > 0 ? Math.round(params.amount) : 0;
+
+  const merchantAccount =
+    tlv('00', 'A000000727') +
+    tlv('01', tlv('00', cleanBin) + tlv('01', cleanAccount)) +
+    tlv('02', 'QRIBFTTA');
+
+  const parts = [
+    tlv('00', '01'),
+    tlv('01', roundedAmount > 0 ? '12' : '11'),
+    tlv('38', merchantAccount),
+    tlv('53', '704'),
+  ];
+
+  if (roundedAmount > 0) {
+    parts.push(tlv('54', String(roundedAmount)));
+  }
+
+  parts.push(tlv('58', 'VN'));
+
+  const cleanMemo = params.description ? sanitizeVietQrMemo(params.description, 95) : '';
+  if (cleanMemo) {
+    parts.push(tlv('62', tlv('08', cleanMemo)));
+  }
+
+  const bodyWithCrcTag = `${parts.join('')}6304`;
+  return `${bodyWithCrcTag}${crc16CcittFalse(bodyWithCrcTag)}`;
+}
+
 export function buildVietQrDeepLink(params: VietQrDeepLinkParams): string {
   const queryParts: string[] = [
     `app=${encodeURIComponent(params.appId)}`,
@@ -180,8 +251,9 @@ export function buildVietQrDeepLink(params: VietQrDeepLinkParams): string {
   if (params.amount && params.amount > 0) {
     queryParts.push(`am=${Math.round(params.amount)}`);
   }
-  if (params.description?.trim()) {
-    queryParts.push(`tn=${encodeURIComponent(params.description.trim())}`);
+  const cleanDescription = params.description ? sanitizeVietQrMemo(params.description, 95) : '';
+  if (cleanDescription) {
+    queryParts.push(`tn=${encodeURIComponent(cleanDescription)}`);
   }
   if (params.recipientName?.trim()) {
     queryParts.push(`bn=${encodeURIComponent(params.recipientName.trim())}`);
@@ -320,8 +392,9 @@ export function buildDynamicVietQrImageUrl(params: DynamicVietQrImageParams): st
   if (params.amount && params.amount > 0) {
     queryParts.push(`amount=${Math.round(params.amount)}`);
   }
-  if (params.description?.trim()) {
-    queryParts.push(`addInfo=${encodeURIComponent(params.description.trim())}`);
+  const cleanDescription = params.description ? sanitizeVietQrMemo(params.description, 95) : '';
+  if (cleanDescription) {
+    queryParts.push(`addInfo=${encodeURIComponent(cleanDescription)}`);
   }
   if (params.recipientName?.trim()) {
     queryParts.push(`accountName=${encodeURIComponent(params.recipientName.trim())}`);
@@ -385,7 +458,7 @@ export function resolveBillTransferNote(params: {
   const cleanBill = normalizeTransferText(params.billTitle) || 'CHIA BILL';
   const cleanMember = normalizeTransferText(params.memberName || '');
   const [, m, d] = params.dateKey.split('-');
-  const shortDate = d && m ? `${d}/${m}` : '';
+  const shortDate = d && m ? `${d} ${m}` : '';
 
   const raw =
     params.template?.trim() ||
@@ -395,5 +468,5 @@ export function resolveBillTransferNote(params: {
     .replace(/\{hoá đơn\}|\{hóa đơn\}|\{hoa don\}|\{hoa_don\}|\{bill\}/gi, cleanBill)
     .replace(/\{ngày\}|\{ngay\}|\{date\}/gi, shortDate);
 
-  return normalizeTransferText(replaced).slice(0, 50) || 'CHIA BILL';
+  return sanitizeVietQrMemo(replaced, 95) || 'CHIA BILL';
 }

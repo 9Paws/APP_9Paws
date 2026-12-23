@@ -172,47 +172,62 @@ function DuotoneTabIcon({
     case 'profile':
       return (
         <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
-          <Ellipse
-            cx={12}
-            cy={16}
-            rx={4.5}
-            ry={3.4}
+          <Path
+            d="M12 12.6c-2.55 0-4.65 1.85-5.15 4.25-.28 1.35.74 2.55 2.08 2.55 1.12 0 1.95-.52 3.07-.52s1.95.52 3.07.52c1.34 0 2.36-1.2 2.08-2.55-.5-2.4-2.6-4.25-5.15-4.25Z"
             fill={color}
             fillOpacity={isFocused ? 0.28 : 0}
             stroke={color}
             strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          <Circle
-            cx={6.8}
-            cy={11.5}
-            r={1.65}
+          <Ellipse
+            cx={5.6}
+            cy={11.1}
+            rx={1.5}
+            ry={2.05}
+            rotation={-24}
+            originX={5.6}
+            originY={11.1}
             fill={color}
             fillOpacity={isFocused ? 0.35 : 0}
             stroke={color}
             strokeWidth={strokeWidth}
           />
-          <Circle
-            cx={10.1}
-            cy={8.4}
-            r={1.65}
+          <Ellipse
+            cx={9.5}
+            cy={7.6}
+            rx={1.55}
+            ry={2.2}
+            rotation={-9}
+            originX={9.5}
+            originY={7.6}
             fill={color}
             fillOpacity={isFocused ? 0.35 : 0}
             stroke={color}
             strokeWidth={strokeWidth}
           />
-          <Circle
-            cx={13.9}
-            cy={8.4}
-            r={1.65}
+          <Ellipse
+            cx={14.5}
+            cy={7.6}
+            rx={1.55}
+            ry={2.2}
+            rotation={9}
+            originX={14.5}
+            originY={7.6}
             fill={color}
             fillOpacity={isFocused ? 0.35 : 0}
             stroke={color}
             strokeWidth={strokeWidth}
           />
-          <Circle
-            cx={17.2}
-            cy={11.5}
-            r={1.65}
+          <Ellipse
+            cx={18.4}
+            cy={11.1}
+            rx={1.5}
+            ry={2.05}
+            rotation={24}
+            originX={18.4}
+            originY={11.1}
             fill={color}
             fillOpacity={isFocused ? 0.35 : 0}
             stroke={color}

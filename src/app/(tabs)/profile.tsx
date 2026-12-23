@@ -125,8 +125,10 @@ function SettingRow({
       <View className={`h-11 w-11 items-center justify-center rounded-2xl ${iconBgColor} mr-3.5`}>
         {icon}
       </View>
-      <View className="flex-1 mr-2">
-        <Text className="text-sm font-bold text-text-main">{title}</Text>
+      <View className="flex-1 min-w-0 mr-2">
+        <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
+          {title}
+        </Text>
         {subtitle && (
           <Text className="mt-0.5 text-xs text-text-muted leading-4 font-sans">{subtitle}</Text>
         )}
@@ -607,25 +609,25 @@ export default function ProfileScreen() {
       >
         {/* Top bar - Greeting */}
         <View className="flex-row items-center justify-between mb-6">
-          <View>
+          <View className="flex-1 min-w-0 mr-3">
             {isAuthenticated ? (
               <>
-                <Text className="text-xl font-extrabold text-text-main">
+                <Text className="text-xl font-extrabold text-text-main" numberOfLines={1}>
                   {t('profile.greeting', { name: firstName })}
                 </Text>
-                <Text className="mt-1 text-sm text-text-muted font-medium">
+                <Text className="mt-1 text-sm text-text-muted font-medium" numberOfLines={1}>
                   {t('profile.subtitle')}
                 </Text>
               </>
             ) : (
-              <Text className="text-xl font-extrabold text-text-main">
+              <Text className="text-xl font-extrabold text-text-main" numberOfLines={1}>
                 {t('tabs.guestModeTitle')}
               </Text>
             )}
           </View>
 
           {/* Avatar in top bar */}
-          <View className="h-12 w-12 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
+          <View className="h-12 w-12 shrink-0 items-center justify-center rounded-full overflow-hidden bg-amber-100 border border-amber-200">
             {isImageUri(user?.avatarUrl) ? (
               <Image source={{ uri: user!.avatarUrl! }} style={{ width: 48, height: 48, borderRadius: 24 }} contentFit="cover" cachePolicy="memory-disk" />
             ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
@@ -638,21 +640,35 @@ export default function ProfileScreen() {
 
         {/* Profile Card - Only for authenticated */}
         {isAuthenticated && (
-          <View className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm flex-row items-center mb-6">
-            <View className="h-20 w-20 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-4">
+          <View className="bg-white rounded-3xl p-4 border border-gray-100 shadow-sm flex-row items-center mb-6">
+            <View className="h-16 w-16 shrink-0 rounded-full overflow-hidden bg-amber-100 items-center justify-center border-2 border-amber-200 mr-3.5">
               {isImageUri(user?.avatarUrl) ? (
-                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 80, height: 80, borderRadius: 40 }} contentFit="cover" cachePolicy="memory-disk" />
+                <Image source={{ uri: user!.avatarUrl! }} style={{ width: 64, height: 64, borderRadius: 32 }} contentFit="cover" cachePolicy="memory-disk" />
               ) : user?.avatarUrl && user.avatarUrl !== '🐱' ? (
-                <Text className="text-4xl">{user.avatarUrl}</Text>
+                <Text className="text-3xl">{user.avatarUrl}</Text>
               ) : (
-                <Image source={MIU_MIU_IMAGE} style={{ width: 60, height: 60 }} contentFit="contain" cachePolicy="memory-disk" />
+                <Image source={MIU_MIU_IMAGE} style={{ width: 48, height: 48 }} contentFit="contain" cachePolicy="memory-disk" />
               )}
             </View>
 
-            <View className="flex-1">
-              <Text className="text-lg font-bold text-text-main">{fullName}</Text>
-              <Text className="text-sm text-text-muted mt-1 font-sans">{email}</Text>
-              <Text className="mt-2 text-xs text-text-muted font-sans">
+            <View className="flex-1 min-w-0 mr-2">
+              <Text
+                className="text-base font-bold text-text-main"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
+                {fullName}
+              </Text>
+              <Text
+                className="text-[13px] text-text-muted mt-0.5 font-sans"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                {email}
+              </Text>
+              <Text className="mt-1.5 text-xs text-text-muted font-sans" numberOfLines={1}>
                 {t('profile.companionWithMiuMiu', { days: getCompanionDays(user) })}
               </Text>
             </View>
@@ -660,7 +676,7 @@ export default function ProfileScreen() {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => router.push('/edit-profile' as any)}
-              className="h-10 w-10 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
+              className="h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-50 border border-gray-200"
             >
               <ChevronRight size={20} color="#6B7280" />
             </TouchableOpacity>

@@ -77,11 +77,7 @@ export default function EditProfileScreen() {
   const [fullNameInput, setFullNameInput] = useState(user?.fullName || '');
   const [phoneInput, setPhoneInput] = useState(user?.phoneNumber || '');
   const [selectedAvatar, setSelectedAvatar] = useState(user?.avatarUrl || '🐱');
-  const [pickedAvatarAsset, setPickedAvatarAsset] = useState<{
-    uri: string;
-    name?: string;
-    type?: string;
-  } | null>(null);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
   const [isAvatarModalVisible, setIsAvatarModalVisible] = useState(false);
 
   // Change password section expansion state
@@ -194,6 +190,46 @@ export default function EditProfileScreen() {
   // Companion days from user.companionDays or user.createdAt (defaults to 1)
   const companionDays = React.useMemo(() => getCompanionDays(user), [user]);
 
+  const saveAvatarImmediately = async (
+    nextAvatar: string,
+    fileAsset?: { uri: string; name?: string; type?: string } | null,
+  ) => {
+    const previousAvatar = selectedAvatar;
+    setSelectedAvatar(nextAvatar);
+    setIsAvatarModalVisible(false);
+    setIsSavingAvatar(true);
+
+    try {
+      let finalAvatarUrl = nextAvatar;
+      if (fileAsset) {
+        const avatarRes = await userService.uploadAvatar(fileAsset);
+        if (avatarRes.data?.avatarUrl) {
+          finalAvatarUrl = avatarRes.data.avatarUrl;
+          setSelectedAvatar(finalAvatarUrl);
+        }
+      } else if (!isImageUri(nextAvatar) && isImageUri(user?.avatarUrl)) {
+        await userService.deleteAvatar().catch(() => {});
+      }
+
+      await setItem(STORAGE_KEYS.AVATAR, finalAvatarUrl);
+      updateUser({ avatarUrl: finalAvatarUrl });
+      showToast({
+        type: 'success',
+        title: t('common.success'),
+        message: t('profile.avatarUpdatedSuccess'),
+      });
+    } catch (err: any) {
+      setSelectedAvatar(previousAvatar);
+      showToast({
+        type: 'error',
+        title: t('common.error'),
+        message: err?.response?.data?.message || t('profile.avatarUpdateFailed'),
+      });
+    } finally {
+      setIsSavingAvatar(false);
+    }
+  };
+
   const handlePickImageFromLibrary = async () => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -215,13 +251,11 @@ export default function EditProfileScreen() {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        setSelectedAvatar(asset.uri);
-        setPickedAvatarAsset({
+        await saveAvatarImmediately(asset.uri, {
           uri: asset.uri,
           name: asset.fileName || undefined,
           type: asset.mimeType || undefined,
         });
-        setIsAvatarModalVisible(false);
       }
     } catch {
       showToast({
@@ -239,9 +273,7 @@ export default function EditProfileScreen() {
     let isPasswordValid = true;
     const wantsPasswordChange =
       isPasswordExpanded &&
-      (currentPassword.trim() !== '' ||
-        newPassword.trim() !== '' ||
-        confirmPassword.trim() !== '');
+      (newPassword.trim() !== '' || confirmPassword.trim() !== '');
 
     if (wantsPasswordChange) {
       const isCurrValid = validateCurrentPassword(currentPassword, newPassword);
@@ -256,9 +288,13 @@ export default function EditProfileScreen() {
       setTouched({
         fullName: true,
         phone: true,
-        currentPassword: true,
-        newPassword: true,
-        confirmPassword: true,
+        ...(wantsPasswordChange
+          ? {
+              currentPassword: true,
+              newPassword: true,
+              confirmPassword: true,
+            }
+          : {}),
       });
       return;
     }
@@ -270,11 +306,22 @@ export default function EditProfileScreen() {
     try {
       // 1. If password was provided, call backend API
       if (wantsPasswordChange) {
-        await authService.changePassword({
-          currentPassword,
-          newPassword,
-          confirmPassword,
-        });
+        try {
+          await authService.changePassword({
+            currentPassword,
+            newPassword,
+            confirmPassword,
+          });
+        } catch (passwordErr: any) {
+          const errMsg =
+            passwordErr?.response?.data?.message || t('profile.changePasswordFailed');
+          showToast({
+            type: 'error',
+            title: t('common.error'),
+            message: errMsg,
+          });
+          return;
+        }
       }
 
       // 2. Call backend updateProfile API
@@ -287,35 +334,23 @@ export default function EditProfileScreen() {
         updatedUserFromApi = res.data;
       } catch (profileErr: any) {
         console.warn('[EditProfile] updateProfile API error:', profileErr);
-        if (profileErr?.response?.data?.message) {
-          throw profileErr;
-        }
+        const errMsg =
+          profileErr?.response?.data?.message || t('profile.profileUpdateFailed');
+        showToast({
+          type: 'error',
+          title: t('common.error'),
+          message: errMsg,
+        });
+        return;
       }
 
-      // 3. Upload or delete avatar on backend if changed
-      let finalAvatarUrl = selectedAvatar;
-      if (pickedAvatarAsset) {
-        const avatarRes = await userService.uploadAvatar(pickedAvatarAsset);
-        if (avatarRes.data?.avatarUrl) {
-          finalAvatarUrl = avatarRes.data.avatarUrl;
-          setSelectedAvatar(finalAvatarUrl);
-        }
-        setPickedAvatarAsset(null);
-      } else if (!isImageUri(selectedAvatar) && isImageUri(user?.avatarUrl)) {
-        await userService.deleteAvatar().catch(() => {});
-      }
-
-      // 4. Persist avatar in local storage so it survives app restarts
-      await setItem(STORAGE_KEYS.AVATAR, finalAvatarUrl);
-
-      // 5. Update user profile state in Zustand and storage
+      // 3. Update user profile state in Zustand and storage
       updateUser({
         fullName: updatedUserFromApi?.fullName || trimmedName,
         phoneNumber:
           updatedUserFromApi?.phoneNumber !== undefined
             ? updatedUserFromApi.phoneNumber
             : trimmedPhone || null,
-        avatarUrl: finalAvatarUrl,
         companionDays: updatedUserFromApi?.companionDays ?? user?.companionDays,
       });
 
@@ -329,14 +364,6 @@ export default function EditProfileScreen() {
 
       // Quay về màn hình Tôi (Me)
       router.replace('/(tabs)/profile');
-    } catch (err: any) {
-      const errMsg =
-        err?.response?.data?.message || t('profile.changePasswordFailed');
-      showToast({
-        type: 'error',
-        title: t('common.error'),
-        message: errMsg,
-      });
     } finally {
       setIsSaving(false);
     }
@@ -377,6 +404,7 @@ export default function EditProfileScreen() {
             <View className="relative">
               <TouchableOpacity
                 activeOpacity={0.8}
+                disabled={isSavingAvatar}
                 onPress={() => setIsAvatarModalVisible(true)}
                 className="h-24 w-24 rounded-full overflow-hidden border-2 border-amber-200 bg-amber-50 items-center justify-center shadow-sm"
               >
@@ -397,6 +425,11 @@ export default function EditProfileScreen() {
                     cachePolicy="memory-disk"
                   />
                 )}
+                {isSavingAvatar ? (
+                  <View className="absolute inset-0 bg-black/35 items-center justify-center">
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  </View>
+                ) : null}
               </TouchableOpacity>
 
               {/* Camera badge button */}
@@ -515,7 +548,21 @@ export default function EditProfileScreen() {
           <View className="mx-5 bg-white rounded-3xl p-5 border border-gray-100 shadow-sm mb-6">
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => setIsPasswordExpanded(!isPasswordExpanded)}
+              onPress={() => {
+                const nextExpanded = !isPasswordExpanded;
+                setIsPasswordExpanded(nextExpanded);
+                if (!nextExpanded) {
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setErrors((prev) => ({
+                    ...prev,
+                    currentPassword: undefined,
+                    newPassword: undefined,
+                    confirmPassword: undefined,
+                  }));
+                }
+              }}
               className="flex-row items-center justify-between"
             >
               <View className="flex-row items-center flex-1 pr-2">
@@ -769,10 +816,9 @@ export default function EditProfileScreen() {
                   <TouchableOpacity
                     key={item.id}
                     activeOpacity={0.7}
+                    disabled={isSavingAvatar}
                     onPress={() => {
-                      setSelectedAvatar(item.id);
-                      setPickedAvatarAsset(null);
-                      setIsAvatarModalVisible(false);
+                      void saveAvatarImmediately(item.id, null);
                     }}
                     className={`h-13 w-13 rounded-full items-center justify-center border-2 p-1 ${
                       isSelected

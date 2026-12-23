@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
+import { useFinanceStore } from '@/stores/finance.store';
 import { splitService } from '@/services/split.service';
 import type { SplitBillSummaryResponse } from '@/types/split';
 import { useResponsive } from '@/hooks/useResponsive';
@@ -30,12 +31,14 @@ import { OfflineRequired } from '@/components/ui/OfflineRequired';
 
 interface SplitBillCardProps {
   bill: SplitBillSummaryResponse;
+  pendingConfirmCount: number;
   language: string;
   onPress: (billId: string) => void;
 }
 
 const SplitBillCard = React.memo(function SplitBillCard({
   bill,
+  pendingConfirmCount,
   language,
   onPress,
 }: SplitBillCardProps) {
@@ -93,29 +96,40 @@ const SplitBillCard = React.memo(function SplitBillCard({
         >
           {formatVnd(bill.totalAmount)}
         </Text>
-        <View
-          style={[
-            styles.billProgressBadge,
-            isSettled
-              ? styles.billProgressBadgeSettled
-              : styles.billProgressBadgePending,
-          ]}
-        >
-          {isSettled ? (
-            <CheckCircle2 size={12} color="#047857" strokeWidth={2.5} />
+        <View style={styles.billBadgesCol}>
+          {pendingConfirmCount > 0 && !isSettled ? (
+            <View style={styles.billPendingConfirmBadge}>
+              <Text style={styles.billPendingConfirmText}>
+                {language.startsWith('vi')
+                  ? `${pendingConfirmCount} chờ xác nhận`
+                  : `${pendingConfirmCount} pending`}
+              </Text>
+            </View>
           ) : null}
-          <Text
+          <View
             style={[
-              styles.billProgressText,
+              styles.billProgressBadge,
               isSettled
-                ? styles.billProgressTextSettled
-                : styles.billProgressTextPending,
+                ? styles.billProgressBadgeSettled
+                : styles.billProgressBadgePending,
             ]}
           >
-            {isSettled
-              ? t('split.settledBadge')
-              : t('split.remainingDebtors', { count: remainingCount })}
-          </Text>
+            {isSettled ? (
+              <CheckCircle2 size={12} color="#047857" strokeWidth={2.5} />
+            ) : null}
+            <Text
+              style={[
+                styles.billProgressText,
+                isSettled
+                  ? styles.billProgressTextSettled
+                  : styles.billProgressTextPending,
+              ]}
+            >
+              {isSettled
+                ? t('split.settledBadge')
+                : t('split.remainingDebtors', { count: remainingCount })}
+            </Text>
+          </View>
         </View>
       </View>
       <View style={styles.billProgressTrack}>
@@ -139,6 +153,7 @@ export default function SplitScreen() {
   const { isTablet, maxContentWidth, horizontalPadding, floatingFabClearance } =
     useResponsive();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const localSplitBills = useFinanceStore((s) => s.splitBills);
   const [splitBills, setSplitBills] = useState<SplitBillSummaryResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -222,11 +237,29 @@ export default function SplitScreen() {
     [isAuthenticated, router],
   );
 
+  const pendingCountByBillId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of localSplitBills) {
+      const count = b.members.filter(
+        (m) => !m.isHost && !m.paid && Boolean(m.pendingConfirmation),
+      ).length;
+      if (count > 0) {
+        map.set(b.id, count);
+      }
+    }
+    return map;
+  }, [localSplitBills]);
+
   const renderItem = useCallback(
     ({ item }: { item: SplitBillSummaryResponse }) => (
-      <SplitBillCard bill={item} language={i18n.language} onPress={handleOpenBill} />
+      <SplitBillCard
+        bill={item}
+        pendingConfirmCount={pendingCountByBillId.get(item.id) ?? 0}
+        language={i18n.language}
+        onPress={handleOpenBill}
+      />
     ),
-    [handleOpenBill, i18n.language],
+    [handleOpenBill, i18n.language, pendingCountByBillId],
   );
 
   const keyExtractor = useCallback((item: SplitBillSummaryResponse) => item.id, []);
@@ -583,6 +616,26 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
+  },
+  billBadgesCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+  },
+  billPendingConfirmBadge: {
+    borderRadius: 999,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  billPendingConfirmText: {
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_700Bold',
+    color: '#B45309',
   },
   billProgressBadgeSettled: {
     backgroundColor: '#ECFDF5',
