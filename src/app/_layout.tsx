@@ -27,10 +27,13 @@ import { useFinanceStore } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useUiStore } from '@/stores/ui.store';
 import { Toast } from '@/components/ui/Toast';
+import { SyncProgressBanner } from '@/components/ui/SyncProgressBanner';
 import { AppErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { AnimatedSplashScreen } from '@/components/ui/AnimatedSplashScreen';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { getItem, setItem } from '@/lib/secure-storage';
+import { flushSyncQueue, loadPendingQueueCount } from '@/lib/sync-queue';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import {
   notifyHostTransferPending,
   requestPushPermissions,
@@ -63,6 +66,7 @@ export default function RootLayout() {
   const hasHandledInitialAuthRef = useRef(false);
   const prevIsAuthenticatedRef = useRef(isAuthenticated);
   const notifiedPendingTransfersRef = useRef<Set<string>>(new Set());
+  const { isOffline } = useNetworkStatus();
 
   const [fontsLoaded] = useFonts({
     BeVietnamPro_400Regular,
@@ -124,6 +128,24 @@ export default function RootLayout() {
     useSettingsStore.getState().loadSettings();
     useFinanceStore.getState().loadFinanceData();
   }, [initializeAuth]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void loadPendingQueueCount();
+    if (!isOffline) {
+      void flushSyncQueue();
+    }
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && !isOffline) {
+        void flushSyncQueue();
+      }
+    });
+
+    return () => {
+      appStateSub.remove();
+    };
+  }, [isAuthenticated, isOffline]);
 
   useEffect(() => {
     const unsubscribe = subscribeToNotificationResponses(
@@ -236,6 +258,7 @@ export default function RootLayout() {
         setIsBiometricVerified(true);
         setRequiresBiometricLock(false);
         useUiStore.getState().setIncomeVisible(true);
+        useUiStore.getState().setExpenseVisible(true);
         hasHandledInitialAuthRef.current = true;
         router.replace('/(tabs)' as any);
         return true;
@@ -253,6 +276,7 @@ export default function RootLayout() {
       setIsBiometricVerified(false);
       setRequiresBiometricLock(false);
       useUiStore.getState().setIncomeVisible(false);
+      useUiStore.getState().setExpenseVisible(false);
     }
     prevIsAuthenticatedRef.current = isAuthenticated;
 
@@ -424,6 +448,7 @@ export default function RootLayout() {
           />
           </Stack>
         </AppErrorBoundary>
+        <SyncProgressBanner />
         <Toast />
         {requiresBiometricLock && !isBiometricVerified ? (
           <View style={biometricGateStyles.overlay}>

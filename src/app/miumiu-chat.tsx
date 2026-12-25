@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -36,6 +37,7 @@ import type { ExtractedTransaction, MiuMiuActionLink } from '@/lib/miumiu-parser
 import { chatService } from '@/services/chat.service';
 import type { ChatMessageResponse } from '@/types/chat';
 import { TransactionExtractCard } from '@/components/chat/TransactionExtractCard';
+import { MarkdownText } from '@/components/chat/MarkdownText';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { OfflineRequired } from '@/components/ui/OfflineRequired';
 
@@ -87,6 +89,7 @@ export default function MiuMiuChatScreen() {
   const [isInitialLoading, setIsInitialLoading] = useState(isAuthenticated);
   const [serverError, setServerError] = useState(false);
   const [showQuickPrompts, setShowQuickPrompts] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const personalizedPrompts = useMemo(() => {
     const isEn = i18n.language.startsWith('en');
@@ -223,7 +226,14 @@ export default function MiuMiuChatScreen() {
         chatService.getMessages({ mode: 'ADVISOR_RAG', page: 0, size: 50 }),
         chatService.getSuggestions().catch(() => null),
       ]);
-      const serverMessages = messagesRes.data.items.map(mapServerMessage);
+      const serverMessages = [...messagesRes.data.items]
+        .sort((a, b) => {
+          const diff = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+          if (diff !== 0) return diff;
+          if (a.sender === b.sender) return 0;
+          return a.sender === 'USER' ? -1 : 1;
+        })
+        .map(mapServerMessage);
       if (serverMessages.length > 0) {
         setMessages(serverMessages);
       }
@@ -251,6 +261,28 @@ export default function MiuMiuChatScreen() {
     }
     void loadChatData();
   }, [isAuthenticated, isOffline, loadChatData]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    let scrollTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setIsKeyboardVisible(true);
+      scrollTimer = setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: true });
+      }, 80);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setIsKeyboardVisible(false);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (scrollTimer) clearTimeout(scrollTimer);
+    };
+  }, []);
 
   useEffect(() => {
     if (messages.length <= 1 && !isTyping) return;
@@ -417,9 +449,7 @@ export default function MiuMiuChatScreen() {
 
           <View className="flex-1 max-w-[84%]">
             <View className="rounded-3xl rounded-tl-md bg-white border border-[#F3EAE0] px-4 py-3 shadow-sm self-start">
-              <Text className="text-sm font-medium leading-5 text-text-main">
-                {item.text}
-              </Text>
+              <MarkdownText content={item.text} />
             </View>
 
             {item.action ? (
@@ -568,7 +598,8 @@ export default function MiuMiuChatScreen() {
         </View>
       ) : (
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 64 : 0}
           className="flex-1"
         >
           {serverError ? (
@@ -593,14 +624,18 @@ export default function MiuMiuChatScreen() {
               flexGrow: 1,
               paddingHorizontal: 16,
               paddingTop: 16,
-              paddingBottom: 12,
+              paddingBottom: 20,
             }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             initialNumToRender={10}
             maxToRenderPerBatch={8}
             windowSize={7}
-            removeClippedSubviews={Platform.OS === 'android'}
+            onLayout={() => {
+              if (isKeyboardVisible) {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
             ListFooterComponent={
               <>
                 {!hasConversation && !isTyping ? (
@@ -676,7 +711,7 @@ export default function MiuMiuChatScreen() {
           {/* Bottom Input Bar */}
           <View
             className="px-4 pt-1 bg-[#FDF8F2]"
-            style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+            style={{ paddingBottom: isKeyboardVisible ? 8 : Math.max(insets.bottom, 12) }}
           >
             <View className="flex-row items-end bg-white rounded-3xl border border-[#ECE2D5] pl-2 pr-1.5 py-1.5 shadow-sm">
               <Pressable

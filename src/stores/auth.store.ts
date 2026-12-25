@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '@/lib/constants';
 import { getItem, removeItem, setItem } from '@/lib/secure-storage';
 import { googleAuthService } from '@/services/google-auth.service';
+import { useSyncStore } from '@/stores/sync.store';
 import type { AuthResponse, UserResponse } from '@/types';
 import { create } from 'zustand';
 
@@ -63,6 +64,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         ]);
 
         set({ user: enrichedUser, isAuthenticated: true, isGuestMode: false, isLoading: false });
+        void useSyncStore.getState().startBackgroundPull();
     },
 
     updateUser: (fields) => {
