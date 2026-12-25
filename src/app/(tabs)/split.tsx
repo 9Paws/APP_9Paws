@@ -20,14 +20,50 @@ import {
 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/stores/auth.store';
-import { useFinanceStore } from '@/stores/finance.store';
+import { useFinanceStore, type SplitBill } from '@/stores/finance.store';
 import { splitService } from '@/services/split.service';
-import type { SplitBillSummaryResponse } from '@/types/split';
+import type { SplitBillSummaryResponse, SplitMethod } from '@/types/split';
 import { useResponsive } from '@/hooks/useResponsive';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { OfflineRequired } from '@/components/ui/OfflineRequired';
+
+function localBillsToSummaries(bills: SplitBill[]): SplitBillSummaryResponse[] {
+  return bills.map((bill) => {
+    const friends = bill.members.filter((m) => !m.isHost);
+    const paidFriendsCount = friends.filter((m) => m.paid).length;
+    const totalFriendsCount = friends.length;
+    const totalToCollect = friends.reduce((sum, m) => sum + m.amount, 0);
+    const collectedAmount = friends
+      .filter((m) => m.paid)
+      .reduce((sum, m) => sum + m.amount, 0);
+    const remainingToCollect = Math.max(0, totalToCollect - collectedAmount);
+    const progressPercent =
+      totalFriendsCount > 0 ? Math.round((paidFriendsCount / totalFriendsCount) * 100) : 100;
+    const splitMethod: SplitMethod =
+      bill.mode === 'itemized' ? 'BY_ITEM' : bill.mode === 'custom' ? 'CUSTOM' : 'EQUAL';
+
+    return {
+      id: bill.id,
+      title: bill.title,
+      tag: bill.tag ?? undefined,
+      totalAmount: bill.totalAmount,
+      splitMethod,
+      status: bill.status ?? (remainingToCollect <= 0 ? 'COMPLETED' : 'COLLECTING'),
+      eventDate: `${bill.date}T${bill.time}:00`,
+      locationName: bill.location,
+      shareToken: bill.shareToken,
+      totalToCollect,
+      collectedAmount,
+      remainingToCollect,
+      progressPercent,
+      paidFriendsCount,
+      totalFriendsCount,
+      createdAt: bill.createdAt,
+    };
+  });
+}
 
 interface SplitBillCardProps {
   bill: SplitBillSummaryResponse;
@@ -201,19 +237,24 @@ export default function SplitScreen() {
     }, [loadBills]),
   );
 
+  const displayedBills = useMemo(
+    () => (isAuthenticated ? splitBills : localBillsToSummaries(localSplitBills)),
+    [isAuthenticated, splitBills, localSplitBills],
+  );
+
   const billStats = useMemo(() => {
-    const pendingAmount = splitBills.reduce((sum, bill) => {
+    const pendingAmount = displayedBills.reduce((sum, bill) => {
       if (bill.status === 'COMPLETED') return sum;
       const remaining =
         bill.remainingToCollect ??
         Math.max(0, (bill.totalToCollect ?? 0) - (bill.collectedAmount ?? 0));
       return sum + remaining;
     }, 0);
-    const settledCount = splitBills.filter((bill) => bill.status === 'COMPLETED').length;
+    const settledCount = displayedBills.filter((bill) => bill.status === 'COMPLETED').length;
     return { pendingAmount, settledCount };
-  }, [splitBills]);
+  }, [displayedBills]);
 
-  const billCount = splitBills.length;
+  const billCount = displayedBills.length;
 
   const handleStartCreate = useCallback(() => {
     if (!isAuthenticated) {
@@ -225,7 +266,8 @@ export default function SplitScreen() {
 
   const handleOpenBill = useCallback(
     (billId: string) => {
-      if (!isAuthenticated) {
+      const hasLocalBill = localSplitBills.some((b) => b.id === billId);
+      if (!isAuthenticated && !hasLocalBill) {
         setShowLoginModal(true);
         return;
       }
@@ -234,7 +276,7 @@ export default function SplitScreen() {
         params: { id: billId },
       });
     },
-    [isAuthenticated, router],
+    [isAuthenticated, localSplitBills, router],
   );
 
   const pendingCountByBillId = useMemo(() => {
@@ -288,7 +330,7 @@ export default function SplitScreen() {
           <View style={styles.summaryStrip}>
             <View style={styles.summaryStat}>
               <Text style={styles.summaryLabel}>{t('split.summaryBills')}</Text>
-              <Text style={styles.summaryValue}>{splitBills.length}</Text>
+              <Text style={styles.summaryValue}>{displayedBills.length}</Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryStat}>
@@ -305,14 +347,14 @@ export default function SplitScreen() {
             <View style={styles.summaryStat}>
               <Text style={styles.summaryLabel}>{t('split.summarySettled')}</Text>
               <Text style={[styles.summaryValue, styles.summarySettledText]}>
-                {billStats.settledCount}/{splitBills.length}
+                {billStats.settledCount}/{displayedBills.length}
               </Text>
             </View>
           </View>
         ) : null}
       </>
     ),
-    [billCount, billStats.pendingAmount, billStats.settledCount, handleStartCreate, splitBills.length, t],
+    [billCount, billStats.pendingAmount, billStats.settledCount, displayedBills.length, handleStartCreate, t],
   );
 
   const listEmpty = useMemo(() => {
@@ -376,7 +418,7 @@ export default function SplitScreen() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <FlatList
-        data={splitBills}
+        data={displayedBills}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
