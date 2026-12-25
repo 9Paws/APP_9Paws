@@ -4,6 +4,14 @@ name: CD Release - AI Auto-Version & Client Delivery (releases)
 on:
     push:
         branches: [releases]
+        paths-ignore:
+            - 'docs/**'
+            - '**/*.md'
+            - 'LICENSE'
+            - '.vscode/**'
+            - '.agents/**'
+            - '.claude/**'
+            - 'demo-*.json'
 
 jobs:
     # ----------------------------------------------------------------------------

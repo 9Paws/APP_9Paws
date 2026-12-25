@@ -1,10 +1,18 @@
 import { create } from 'zustand';
 import { z } from 'zod';
 import { STORAGE_KEYS } from '@/lib/constants';
+import {
+  DEMO_DATA_VERSION,
+  buildDemoBudgets,
+  buildDemoRecurringPlans,
+  buildDemoSplitBills,
+  buildDemoTransactions,
+} from '@/lib/demo-seed';
 import { formatShortTime, toDateKey } from '@/lib/format';
 import { readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { isValidRealShareToken } from '@/lib/split-url';
+import { enqueueOrSyncMutation } from '@/lib/sync-queue';
 import { useSettingsStore } from '@/stores/settings.store';
 import {
   cancelRecurringNotification,
@@ -182,7 +190,7 @@ export const DEFAULT_CATEGORIES: readonly CategoryItem[] = [
   { id: 'inc-other', name: 'Thu khác', icon: 'Package', color: '#6B7280', type: 'income', isDefault: true },
 ] as const;
 
-const DATA_VERSION_FRESH = 'fresh-v2';
+const DATA_VERSION_FRESH = DEMO_DATA_VERSION;
 
 interface FinanceState {
   isLoaded: boolean;
@@ -230,6 +238,13 @@ interface FinanceState {
     recurringPlans?: RecurringTransaction[];
     splitBills?: SplitBill[];
   }) => Promise<void>;
+  hydrateFromServer: (data: {
+    categories?: CategoryItem[];
+    transactions?: TransactionItem[];
+    budgets?: BudgetItem[];
+    recurringPlans?: RecurringTransaction[];
+    splitBills?: SplitBill[];
+  }) => Promise<void>;
 
   addRecurringPlan: (plan: Omit<RecurringTransaction, 'id'>) => Promise<void>;
   updateRecurringPlan: (id: string, updates: Partial<RecurringTransaction>) => Promise<void>;
@@ -249,7 +264,13 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     try {
       const version = await getItem(STORAGE_KEYS.DATA_VERSION);
       if (version !== DATA_VERSION_FRESH) {
-        await setItem(STORAGE_KEYS.DATA_VERSION, DATA_VERSION_FRESH);
+        await Promise.all([
+          writeLocalJson(STORAGE_KEYS.TRANSACTIONS, buildDemoTransactions()),
+          writeLocalJson(STORAGE_KEYS.BUDGETS, buildDemoBudgets()),
+          writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, buildDemoRecurringPlans()),
+          writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, buildDemoSplitBills()),
+          setItem(STORAGE_KEYS.DATA_VERSION, DATA_VERSION_FRESH),
+        ]);
       }
 
       const [rawCategories, rawPlans, rawTransactions, rawBudgets, rawSplits] = await Promise.all([
@@ -316,18 +337,39 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     const next = [...get().categories, newCat];
     set({ categories: next });
     await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
+    void enqueueOrSyncMutation({
+      entity: 'category',
+      action: 'create',
+      localId: newCat.id,
+      payload: { ...newCat },
+    });
   },
 
   updateCategory: async (id, updates) => {
     const next = get().categories.map((c) => (c.id === id ? { ...c, ...updates } : c));
     set({ categories: next });
     await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
+    const updated = next.find((c) => c.id === id);
+    if (updated) {
+      void enqueueOrSyncMutation({
+        entity: 'category',
+        action: 'update',
+        localId: id,
+        payload: { ...updated },
+      });
+    }
   },
 
   deleteCategory: async (id) => {
     const next = get().categories.filter((c) => c.id !== id);
     set({ categories: next });
     await writeLocalJson(STORAGE_KEYS.CATEGORIES, next);
+    void enqueueOrSyncMutation({
+      entity: 'category',
+      action: 'delete',
+      localId: id,
+      payload: {},
+    });
   },
 
   reorderCategories: async (type, fromIndex, toIndex) => {
@@ -364,6 +406,17 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     await writeLocalJson(STORAGE_KEYS.TRANSACTIONS, next);
     const delta = tx.type === 'income' ? tx.amount : -tx.amount;
     await useSettingsStore.getState().adjustWalletBalance(tx.walletName, delta);
+
+    const cat = get().categories.find((c) => c.id === newTx.categoryId);
+    void enqueueOrSyncMutation({
+      entity: 'transaction',
+      action: 'create',
+      localId: newTx.id,
+      payload: {
+        ...newTx,
+        categoryName: cat?.name,
+      },
+    });
     return newTx;
   },
 
@@ -389,6 +442,17 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       await walletCtrl.adjustWalletBalance(existing.walletName, -oldDelta);
       await walletCtrl.adjustWalletBalance(updated.walletName, newDelta);
     }
+
+    const cat = get().categories.find((c) => c.id === updated.categoryId);
+    void enqueueOrSyncMutation({
+      entity: 'transaction',
+      action: 'update',
+      localId: id,
+      payload: {
+        ...updated,
+        categoryName: cat?.name,
+      },
+    });
   },
 
   deleteTransaction: async (id) => {
@@ -401,6 +465,13 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const reverseDelta = existing.type === 'income' ? -existing.amount : existing.amount;
       await useSettingsStore.getState().adjustWalletBalance(existing.walletName, reverseDelta);
     }
+
+    void enqueueOrSyncMutation({
+      entity: 'transaction',
+      action: 'delete',
+      localId: id,
+      payload: {},
+    });
   },
 
   upsertBudget: async (budget) => {
@@ -410,37 +481,57 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       : current.findIndex((b) => b.categoryId === budget.categoryId);
 
     let next: BudgetItem[];
+    let syncedBudget: BudgetItem;
+    let action: 'create' | 'update';
+
     if (targetIdx >= 0) {
-      next = current.map((b, idx) =>
-        idx === targetIdx
-          ? {
-              ...b,
-              title: budget.title,
-              categoryId: budget.categoryId,
-              limit: budget.limit,
-              color: budget.color,
-            }
-          : b,
-      );
+      action = 'update';
+      syncedBudget = {
+        ...current[targetIdx],
+        title: budget.title,
+        categoryId: budget.categoryId,
+        limit: budget.limit,
+        color: budget.color,
+      };
+      next = current.map((b, idx) => (idx === targetIdx ? syncedBudget : b));
     } else {
-      const created: BudgetItem = {
+      action = 'create';
+      syncedBudget = {
         id: `bud-${Date.now()}`,
         title: budget.title,
         categoryId: budget.categoryId,
         limit: budget.limit,
         color: budget.color,
       };
-      next = [...current, created];
+      next = [...current, syncedBudget];
     }
 
     set({ budgets: next });
     await writeLocalJson(STORAGE_KEYS.BUDGETS, next);
+    const cat = syncedBudget.categoryId
+      ? get().categories.find((c) => c.id === syncedBudget.categoryId)
+      : undefined;
+    void enqueueOrSyncMutation({
+      entity: 'budget',
+      action,
+      localId: syncedBudget.id,
+      payload: {
+        ...syncedBudget,
+        categoryName: cat?.name,
+      },
+    });
   },
 
   deleteBudget: async (id) => {
     const next = get().budgets.filter((b) => b.id !== id);
     set({ budgets: next });
     await writeLocalJson(STORAGE_KEYS.BUDGETS, next);
+    void enqueueOrSyncMutation({
+      entity: 'budget',
+      action: 'delete',
+      localId: id,
+      payload: {},
+    });
   },
 
   addSplitBill: async (bill) => {
@@ -589,6 +680,38 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     ]);
   },
 
+  hydrateFromServer: async (data) => {
+    const current = get();
+    const nextState: Partial<FinanceState> = {};
+    const writes: Promise<void>[] = [];
+
+    if (Array.isArray(data.categories) && data.categories.length > 0) {
+      nextState.categories = data.categories;
+      writes.push(writeLocalJson(STORAGE_KEYS.CATEGORIES, data.categories));
+    }
+    if (Array.isArray(data.transactions)) {
+      nextState.transactions = data.transactions;
+      writes.push(writeLocalJson(STORAGE_KEYS.TRANSACTIONS, data.transactions));
+    }
+    if (Array.isArray(data.budgets)) {
+      nextState.budgets = data.budgets;
+      writes.push(writeLocalJson(STORAGE_KEYS.BUDGETS, data.budgets));
+    }
+    if (Array.isArray(data.recurringPlans)) {
+      nextState.recurringPlans = data.recurringPlans;
+      writes.push(writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, data.recurringPlans));
+    }
+    if (Array.isArray(data.splitBills)) {
+      nextState.splitBills = data.splitBills;
+      writes.push(writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, data.splitBills));
+    }
+
+    if (Object.keys(nextState).length > 0) {
+      set({ ...current, ...nextState });
+      await Promise.all(writes);
+    }
+  },
+
   addRecurringPlan: async (plan) => {
     const newPlan: RecurringTransaction = {
       ...plan,
@@ -598,9 +721,15 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     set({ recurringPlans: next });
     await writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, next);
 
-    const catName =
-      get().categories.find((c) => c.id === newPlan.categoryId)?.name || newPlan.name;
+    const cat = get().categories.find((c) => c.id === newPlan.categoryId);
+    const catName = cat?.name || newPlan.name;
     await scheduleRecurringNotification(newPlan, catName);
+    void enqueueOrSyncMutation({
+      entity: 'recurring',
+      action: 'create',
+      localId: newPlan.id,
+      payload: { ...newPlan, categoryName: cat?.name },
+    });
   },
 
   updateRecurringPlan: async (id, updates) => {
@@ -614,9 +743,15 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     await writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, next);
 
     if (updatedPlan) {
-      const catName =
-        get().categories.find((c) => c.id === updatedPlan?.categoryId)?.name || updatedPlan.name;
+      const cat = get().categories.find((c) => c.id === updatedPlan?.categoryId);
+      const catName = cat?.name || updatedPlan.name;
       await scheduleRecurringNotification(updatedPlan, catName);
+      void enqueueOrSyncMutation({
+        entity: 'recurring',
+        action: 'update',
+        localId: id,
+        payload: { ...updatedPlan, categoryName: cat?.name },
+      });
     }
   },
 
@@ -625,6 +760,12 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     set({ recurringPlans: next });
     await writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, next);
     await cancelRecurringNotification(id);
+    void enqueueOrSyncMutation({
+      entity: 'recurring',
+      action: 'delete',
+      localId: id,
+      payload: {},
+    });
   },
 
   toggleRecurringPlan: async (id, isEnabled) => {

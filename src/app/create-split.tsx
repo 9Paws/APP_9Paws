@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import * as Clipboard from 'expo-clipboard';
+import * as Location from 'expo-location';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,6 +27,7 @@ import {
   CreditCard,
   Delete,
   Landmark,
+  LocateFixed,
   Lock,
   MapPin,
   Plus,
@@ -189,10 +191,129 @@ export default function CreateSplitScreen() {
     () => expenseCategories.find((c) => c.id === 'exp-food')?.id ?? expenseCategories[0]?.id ?? 'exp-food',
   );
   const [location, setLocation] = useState('');
+  const [locationAddress, setLocationAddress] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const hasAutoLocatedRef = useRef(false);
+  const locationTextRef = useRef('');
   const [payerType, setPayerType] = useState<'me' | 'other'>('me');
   const [otherPayerName, setOtherPayerName] = useState('');
   const [hostName, setHostName] = useState(defaultHostName);
   const [showDateModal, setShowDateModal] = useState(false);
+
+  useEffect(() => {
+    locationTextRef.current = location;
+  }, [location]);
+
+  const handleDetectLocation = useCallback(
+    async (silent = false) => {
+      if (Platform.OS === 'web' || isLocating) return;
+      setIsLocating(true);
+      try {
+        const perm = await Location.requestForegroundPermissionsAsync();
+        if (perm.status !== 'granted') {
+          if (!silent) {
+            showToast({
+              type: 'info',
+              message: 'Vui lòng cấp quyền định vị để tự động lấy địa điểm.',
+            });
+          }
+          return;
+        }
+
+        let coords: { latitude: number; longitude: number } | null = null;
+        try {
+          const current = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          coords = current.coords;
+        } catch {
+          const lastKnown = await Location.getLastKnownPositionAsync();
+          if (lastKnown) {
+            coords = lastKnown.coords;
+          }
+        }
+
+        if (!coords) {
+          if (!silent) {
+            showToast({
+              type: 'error',
+              message: 'Không thể lấy tọa độ GPS hiện tại. Hãy thử lại ngoài trời hoặc bật GPS.',
+            });
+          }
+          return;
+        }
+
+        setLatitude(coords.latitude);
+        setLongitude(coords.longitude);
+
+        let placeName = '';
+        let fullAddress = '';
+        try {
+          const [place] = await Location.reverseGeocodeAsync({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+          });
+          if (place) {
+            const streetPart = [place.streetNumber, place.street]
+              .filter(Boolean)
+              .join(' ')
+              .trim();
+            const rawParts = [
+              place.name && place.name !== streetPart ? place.name : '',
+              streetPart,
+              place.district,
+              place.subregion,
+              place.city,
+              place.region,
+            ]
+              .map((p) => (p ?? '').trim())
+              .filter(Boolean);
+
+            const uniqueParts: string[] = [];
+            for (const part of rawParts) {
+              if (!uniqueParts.some((u) => u.toLowerCase() === part.toLowerCase())) {
+                uniqueParts.push(part);
+              }
+            }
+            fullAddress = uniqueParts.join(', ');
+            placeName =
+              place.name?.trim() ||
+              [streetPart, place.district].filter(Boolean).join(', ') ||
+              fullAddress;
+          }
+        } catch {
+          // Reverse geocoding can fail offline; coordinates are still captured
+        }
+
+        const resolvedLabel =
+          placeName ||
+          fullAddress ||
+          `${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`;
+
+        if (!silent || !locationTextRef.current.trim()) {
+          setLocation(resolvedLabel);
+        }
+        if (fullAddress) {
+          setLocationAddress(fullAddress);
+        }
+
+        if (!silent) {
+          showToast({ type: 'success', message: 'Đã cập nhật vị trí hiện tại!' });
+        }
+      } finally {
+        setIsLocating(false);
+      }
+    },
+    [isLocating, showToast],
+  );
+
+  useEffect(() => {
+    if (hasAutoLocatedRef.current) return;
+    hasAutoLocatedRef.current = true;
+    void handleDetectLocation(true);
+  }, [handleDetectLocation]);
 
   // Step 2 fields
   const [members, setMembers] = useState<SplitMember[]>([
@@ -796,6 +917,7 @@ export default function CreateSplitScreen() {
             ? backendWallet.provider.binCode
             : undefined;
       const trimmedLocation = location.trim();
+      const trimmedAddress = locationAddress.trim();
       const itemizedPayload =
         splitMode === 'itemized'
           ? dishes
@@ -817,6 +939,8 @@ export default function CreateSplitScreen() {
         splitMethod: splitMode === 'equal' ? 'EQUAL' : splitMode === 'itemized' ? 'BY_ITEM' : 'CUSTOM',
         eventDate: new Date(`${dateKey}T${time}:00`).toISOString(),
         ...(trimmedLocation ? { locationName: trimmedLocation.slice(0, 200) } : {}),
+        ...(trimmedAddress ? { locationAddress: trimmedAddress.slice(0, 300) } : {}),
+        ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
         ...(backendWallet?.provider?.id ? { vietqrProviderId: backendWallet.provider.id } : {}),
         ...(validBin ? { vietqrBankBin: validBin.slice(0, 20) } : {}),
         vietqrAccountNo: resolvedAccountNo.slice(0, 50),
@@ -880,6 +1004,9 @@ export default function CreateSplitScreen() {
         date: dateKey,
         time,
         location: remoteBill.locationName || trimmedLocation || t('split.noLocation'),
+        locationAddress: remoteBill.locationAddress ?? (trimmedAddress || null),
+        latitude: remoteBill.latitude ?? latitude,
+        longitude: remoteBill.longitude ?? longitude,
         hostId: hostMember?.id ?? mappedMembers[0]?.id ?? 'host-1',
         isOwnerHost,
         mode: splitMode,
@@ -1228,13 +1355,36 @@ export default function CreateSplitScreen() {
                     <Text style={styles.infoSelectorLabel}>{t('split.locationLabel')}</Text>
                     <TextInput
                       style={styles.inlineLocationInput}
-                      placeholder={t('split.locationPlaceholder')}
+                      placeholder={
+                        isLocating
+                          ? 'Đang lấy vị trí GPS...'
+                          : t('split.locationPlaceholder')
+                      }
                       placeholderTextColor="#9CA3AF"
                       value={location}
                       onFocus={() => setShowAmountKeypad(false)}
                       onChangeText={setLocation}
                     />
+                    {locationAddress ? (
+                      <Text style={styles.gpsAddressHint} numberOfLines={1}>
+                        📍 {locationAddress}
+                      </Text>
+                    ) : null}
                   </View>
+                  <Pressable
+                    onPress={() => void handleDetectLocation(false)}
+                    disabled={isLocating}
+                    hitSlop={8}
+                    style={styles.gpsActionBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Lấy vị trí hiện tại"
+                  >
+                    {isLocating ? (
+                      <ActivityIndicator size="small" color="#0284C7" />
+                    ) : (
+                      <LocateFixed size={16} color="#0284C7" />
+                    )}
+                  </Pressable>
                 </View>
 
                 <Text style={styles.fieldLabel}>{t('split.hostLabel')}</Text>
@@ -2930,6 +3080,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#1F2937',
+  },
+  gpsAddressHint: {
+    marginTop: 2,
+    fontSize: 11,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#6B7280',
+  },
+  gpsActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   hostCard: {
     flexDirection: 'row',

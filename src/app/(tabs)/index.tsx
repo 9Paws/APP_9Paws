@@ -62,6 +62,8 @@ export default function OverviewScreen() {
   const budgets = useFinanceStore((s) => s.budgets);
   const isIncomeVisible = useUiStore((s) => s.isIncomeVisible);
   const toggleIncomeVisible = useUiStore((s) => s.toggleIncomeVisible);
+  const isExpenseVisible = useUiStore((s) => s.isExpenseVisible);
+  const toggleExpenseVisible = useUiStore((s) => s.toggleExpenseVisible);
   useSettingsStore((s) => s.currentCurrency);
   const resetCounterRef = useRef(0);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -355,7 +357,27 @@ export default function OverviewScreen() {
                   <View style={styles.expenseDot} />
                   <Text style={styles.summaryLabel}>{t('overview.expense')}</Text>
                 </View>
-                <ArrowUpRight size={15} color="#EF4444" />
+                <View style={styles.incomeCardActions}>
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      toggleExpenseVisible();
+                    }}
+                    hitSlop={10}
+                    style={styles.incomeEyeBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isExpenseVisible ? t('overview.hideIncome') : t('overview.showIncome')
+                    }
+                  >
+                    {isExpenseVisible ? (
+                      <Eye size={15} color="#FF6B35" />
+                    ) : (
+                      <EyeOff size={15} color="#6B7280" />
+                    )}
+                  </Pressable>
+                  <ArrowUpRight size={15} color="#EF4444" />
+                </View>
               </View>
               <Text
                 style={styles.expenseAmount}
@@ -363,9 +385,13 @@ export default function OverviewScreen() {
                 adjustsFontSizeToFit
                 minimumFontScale={0.78}
               >
-                {formatVnd(totalExpense)}
+                {isExpenseVisible ? formatVnd(totalExpense) : '••••••••'}
               </Text>
-              {totalExpense === 0 && prevMonthExpense === 0 ? (
+              {!isExpenseVisible ? (
+                <Text style={styles.incomeSubText} numberOfLines={1}>
+                  {t('overview.incomeHiddenHint')}
+                </Text>
+              ) : totalExpense === 0 && prevMonthExpense === 0 ? (
                 <Text style={styles.incomeSubText} numberOfLines={1}>
                   {t('overview.tapToAddExpense', {
                     defaultValue: i18n.language.startsWith('vi')

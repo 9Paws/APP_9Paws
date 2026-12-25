@@ -2,9 +2,11 @@ import { create } from 'zustand';
 import { Platform } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { STORAGE_KEYS } from '@/lib/constants';
+import { DEMO_DATA_VERSION, DEMO_WALLETS } from '@/lib/demo-seed';
 import { setActiveCurrency } from '@/lib/format';
 import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
+import { enqueueOrSyncMutation } from '@/lib/sync-queue';
 import { getPushPermissions, scheduleFixedReminders } from '@/services/notification.service';
 import { userService } from '@/services/user.service';
 import { useAuthStore } from '@/stores/auth.store';
@@ -49,7 +51,7 @@ function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
   return [primaryItem, ...others];
 }
 
-const CURRENT_DATA_VERSION = 'fresh-v2';
+const CURRENT_DATA_VERSION = DEMO_DATA_VERSION;
 
 export type AutoBackupFrequency = 'realtime' | 'daily' | 'weekly';
 
@@ -96,7 +98,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const dataVersion = await getItem(STORAGE_KEYS.DATA_VERSION);
       if (dataVersion !== CURRENT_DATA_VERSION) {
         await Promise.all([
-          clearLocalKey(STORAGE_KEYS.WALLETS),
+          writeLocalJson(STORAGE_KEYS.WALLETS, DEMO_WALLETS),
           clearLocalKey(STORAGE_KEYS.TRANSACTIONS),
           clearLocalKey(STORAGE_KEYS.BUDGETS),
           clearLocalKey(STORAGE_KEYS.SPLIT_BILLS),
@@ -251,6 +253,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const nextWallets = normalizeWalletOrder([...existing, wallet]);
     set({ wallets: nextWallets, justCreatedWallet: true });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
+    void enqueueOrSyncMutation({
+      entity: 'wallet',
+      action: 'create',
+      localId: wallet.id,
+      payload: { ...wallet },
+    });
   },
 
   updateWallet: async (id, updates) => {
@@ -266,13 +274,29 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const nextWallets = normalizeWalletOrder(mapped);
     set({ wallets: nextWallets });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
+    const updated = nextWallets.find((w) => w.id === id);
+    if (updated) {
+      void enqueueOrSyncMutation({
+        entity: 'wallet',
+        action: 'update',
+        localId: id,
+        payload: { ...updated },
+      });
+    }
   },
 
   deleteWallet: async (id) => {
+    const target = get().wallets.find((w) => w.id === id);
     const remaining = get().wallets.filter((item) => item.id !== id);
     const nextWallets = normalizeWalletOrder(remaining);
     set({ wallets: nextWallets });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
+    void enqueueOrSyncMutation({
+      entity: 'wallet',
+      action: 'delete',
+      localId: id,
+      payload: { name: target?.name },
+    });
   },
 
   reorderWallets: async (fromIndex, toIndex) => {

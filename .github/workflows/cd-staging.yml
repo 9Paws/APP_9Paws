@@ -3,6 +3,14 @@ name: CD Staging - Build Lightweight APK & Notify Testers (main)
 on:
     push:
         branches: [main]
+        paths-ignore:
+            - 'docs/**'
+            - '**/*.md'
+            - 'LICENSE'
+            - '.vscode/**'
+            - '.agents/**'
+            - '.claude/**'
+            - 'demo-*.json'
     workflow_dispatch:
 
 jobs:
