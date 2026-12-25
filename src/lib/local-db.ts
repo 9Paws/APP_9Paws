@@ -33,8 +33,18 @@ import type { WalletItem } from '@/stores/settings.store';
 
 const CHUNK_SIZE = 1800;
 
+const jsonCache = new Map<string, unknown>();
+const serializedCache = new Map<string, string>();
+const chunkCache = new Map<string, string>();
+
 export async function writeLocalJson<T>(key: string, data: T): Promise<void> {
+  jsonCache.set(key, data);
   const serialized = JSON.stringify(data);
+  if (serializedCache.get(key) === serialized) {
+    return;
+  }
+  serializedCache.set(key, serialized);
+
   if (Platform.OS === 'web') {
     await setItem(key, serialized);
     return;
@@ -47,36 +57,58 @@ export async function writeLocalJson<T>(key: string, data: T): Promise<void> {
     await setItem(key, serialized);
     if (prevCount > 0) {
       await removeItem(`${key}__chunks`);
-      await Promise.all(
-        Array.from({ length: prevCount }, (_, i) => removeItem(`${key}__chunk_${i}`)),
-      );
+      const removals: Promise<void>[] = [];
+      for (let i = 0; i < prevCount; i++) {
+        const chunkKey = `${key}__chunk_${i}`;
+        chunkCache.delete(chunkKey);
+        removals.push(removeItem(chunkKey));
+      }
+      await Promise.all(removals);
     }
     return;
   }
 
   const chunkCount = Math.ceil(serialized.length / CHUNK_SIZE);
-  const writes: Promise<void>[] = [setItem(`${key}__chunks`, String(chunkCount))];
-  for (let i = 0; i < chunkCount; i++) {
-    writes.push(
-      setItem(`${key}__chunk_${i}`, serialized.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)),
-    );
+  const writes: Promise<void>[] = [];
+  if (prevCount !== chunkCount) {
+    writes.push(setItem(`${key}__chunks`, String(chunkCount)));
   }
-  await Promise.all(writes);
+  for (let i = 0; i < chunkCount; i++) {
+    const chunkKey = `${key}__chunk_${i}`;
+    const slice = serialized.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    if (chunkCache.get(chunkKey) !== slice) {
+      chunkCache.set(chunkKey, slice);
+      writes.push(setItem(chunkKey, slice));
+    }
+  }
+  if (writes.length > 0) {
+    await Promise.all(writes);
+  }
 
   if (prevCount > chunkCount) {
-    await Promise.all(
-      Array.from({ length: prevCount - chunkCount }, (_, i) =>
-        removeItem(`${key}__chunk_${chunkCount + i}`),
-      ),
-    );
+    const removals: Promise<void>[] = [];
+    for (let i = chunkCount; i < prevCount; i++) {
+      const chunkKey = `${key}__chunk_${i}`;
+      chunkCache.delete(chunkKey);
+      removals.push(removeItem(chunkKey));
+    }
+    await Promise.all(removals);
   }
 }
 
 export async function readLocalJson<T>(key: string): Promise<T | null> {
+  if (jsonCache.has(key)) {
+    return jsonCache.get(key) as T;
+  }
+
   try {
     if (Platform.OS === 'web') {
       const raw = await getItem(key);
-      return raw ? (JSON.parse(raw) as T) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as T;
+      serializedCache.set(key, raw);
+      jsonCache.set(key, parsed);
+      return parsed;
     }
 
     const chunkCountRaw = await getItem(`${key}__chunks`);
@@ -87,19 +119,32 @@ export async function readLocalJson<T>(key: string): Promise<T | null> {
           Array.from({ length: chunkCount }, (_, i) => getItem(`${key}__chunk_${i}`)),
         );
         if (parts.every((p) => p !== null)) {
-          return JSON.parse(parts.join('')) as T;
+          parts.forEach((p, i) => {
+            if (p !== null) chunkCache.set(`${key}__chunk_${i}`, p);
+          });
+          const joined = parts.join('');
+          const parsed = JSON.parse(joined) as T;
+          serializedCache.set(key, joined);
+          jsonCache.set(key, parsed);
+          return parsed;
         }
       }
     }
 
     const raw = await getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as T;
+    serializedCache.set(key, raw);
+    jsonCache.set(key, parsed);
+    return parsed;
   } catch {
     return null;
   }
 }
 
 export async function clearLocalKey(key: string): Promise<void> {
+  jsonCache.delete(key);
+  serializedCache.delete(key);
   try {
     if (Platform.OS === 'web') {
       await removeItem(key);
@@ -110,9 +155,13 @@ export async function clearLocalKey(key: string): Promise<void> {
     await removeItem(key);
     if (chunkCount > 0) {
       await removeItem(`${key}__chunks`);
-      await Promise.all(
-        Array.from({ length: chunkCount }, (_, i) => removeItem(`${key}__chunk_${i}`)),
-      );
+      const removals: Promise<void>[] = [];
+      for (let i = 0; i < chunkCount; i++) {
+        const chunkKey = `${key}__chunk_${i}`;
+        chunkCache.delete(chunkKey);
+        removals.push(removeItem(chunkKey));
+      }
+      await Promise.all(removals);
     }
   } catch {
     // ignore cleanup error

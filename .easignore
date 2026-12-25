@@ -61,8 +61,17 @@ skills-lock.json
 graphify-out/
 GRAPH_REPORT.md
 
-# VCS & docs not needed at build time
+# VCS, docs, screenshots & non-build artifacts
 .git/
 .github/
+docs/
+coverage/
+demo-*.json
+*.apk
+*.aab
+*.zip
+*.bak
+*.log
 *.md
+LICENSE
 !README.md

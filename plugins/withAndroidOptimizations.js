@@ -13,6 +13,11 @@ ${PROGUARD_MARKER}
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.hermes.** { *; }
 -keep class com.google.android.gms.auth.** { *; }
+-assumenosideeffects class android.util.Log {
+    public static *** d(...);
+    public static *** v(...);
+    public static *** i(...);
+}
 `;
 
 /**
@@ -50,6 +55,11 @@ const withAndroidOptimizations = (config) => {
       { type: 'property', key: 'org.gradle.parallel', value: 'true' },
       { type: 'property', key: 'org.gradle.caching', value: 'true' },
       { type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx4608m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8' },
+      // Tắt các build features cũ không dùng để tăng tốc Gradle & giảm overhead
+      { type: 'property', key: 'android.enableJetifier', value: 'false' },
+      { type: 'property', key: 'android.defaults.buildfeatures.aidl', value: 'false' },
+      { type: 'property', key: 'android.defaults.buildfeatures.renderscript', value: 'false' },
+      { type: 'property', key: 'android.defaults.buildfeatures.shaders', value: 'false' },
     ];
 
     properties.forEach(({ key, value, type }) => {
@@ -142,6 +152,11 @@ const withAndroidOptimizations = (config) => {
                 "META-INF/INDEX.LIST",
                 "META-INF/proguard/*",
                 "META-INF/com.android.tools/**",
+                "META-INF/versions/**",
+                "kotlin/**",
+                "**/*.kotlin_builtins",
+                "**/*.kotlin_metadata",
+                "google/protobuf/*.proto",
                 "**/README.txt"
             ]`;
       content = content.replace(targetLegacy, replacementPackaging);

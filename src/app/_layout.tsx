@@ -47,7 +47,7 @@ enableScreens(true);
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setupNotificationHandler();
 
-const MIN_SPLASH_MS = 150;
+const MIN_SPLASH_MS = 80;
 const MIU_MIU_AVATAR = require('@/assets/images/miu-miu.webp');
 
 export default function RootLayout() {
@@ -131,9 +131,12 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
     void loadPendingQueueCount();
     if (!isOffline) {
-      void flushSyncQueue();
+      flushTimer = setTimeout(() => {
+        void flushSyncQueue();
+      }, 600);
     }
 
     const appStateSub = AppState.addEventListener('change', (nextState) => {
@@ -143,6 +146,7 @@ export default function RootLayout() {
     });
 
     return () => {
+      if (flushTimer) clearTimeout(flushTimer);
       appStateSub.remove();
     };
   }, [isAuthenticated, isOffline]);
