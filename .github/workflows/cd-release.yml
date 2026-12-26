@@ -261,8 +261,20 @@ jobs:
                     gh release upload "$TAG_NAME" ./9Paws_x32.apk ./9Paws_x64.apk --clobber
                   fi
 
+            - name: Check Email Config
+              id: email_cfg
+              env:
+                  MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+                  CLIENT_EMAILS: ${{ secrets.CLIENT_EMAILS }}
+              run: |
+                  if [ -n "$MAIL_USERNAME" ] && [ -n "$CLIENT_EMAILS" ]; then
+                    echo "enabled=true" >> $GITHUB_OUTPUT
+                  else
+                    echo "enabled=false" >> $GITHUB_OUTPUT
+                  fi
+
             - name: Prepare Release Email Content
-              if: ${{ secrets.MAIL_USERNAME != '' && secrets.CLIENT_EMAILS != '' }}
+              if: steps.email_cfg.outputs.enabled == 'true'
               env:
                   NEW_VERSION: ${{ needs.prepare-release.outputs.app_version }}
                   DOWNLOAD_URL: "https://github.com/${{ github.repository }}/releases/download/${{ needs.prepare-release.outputs.tag_name }}/9Paws_x64.apk"
@@ -272,7 +284,7 @@ jobs:
                   python3 .github/scripts/prepare-release-email.py
 
             - name: Send Email to Clients
-              if: ${{ secrets.MAIL_USERNAME != '' && secrets.CLIENT_EMAILS != '' }}
+              if: steps.email_cfg.outputs.enabled == 'true'
               uses: dawidd6/action-send-mail@v3
               with:
                   server_address: smtp.gmail.com
