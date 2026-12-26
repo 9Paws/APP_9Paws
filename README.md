@@ -28,6 +28,22 @@
 
 ---
 
+## Tải & Cài đặt ứng dụng Android (APK)
+
+Tải trực tiếp tệp cài đặt APK chính thức từ [GitHub Releases](https://github.com/9Paws/APP_9Paws/releases/latest) theo kiến trúc thiết bị của bạn:
+
+| Phiên bản APK | Kiến trúc hỗ trợ | Phù hợp với | Link tải trực tiếp |
+| --- | --- | --- | --- |
+| **9Paws_x64.apk** *(Khuyên dùng)* | `arm64-v8a` (64-bit) | Hầu hết điện thoại Android đời mới (2018+) | [Tải 9Paws_x64.apk](https://github.com/9Paws/APP_9Paws/releases/latest/download/9Paws_x64.apk) |
+| **9Paws_x32.apk** | `armeabi-v7a` (32-bit) | Các dòng máy Android 32-bit đời cũ | [Tải 9Paws_x32.apk](https://github.com/9Paws/APP_9Paws/releases/latest/download/9Paws_x32.apk) |
+
+**Hướng dẫn cài đặt nhanh:**
+1. Nhấn vào link tải **`9Paws_x64.apk`** (hoặc **`9Paws_x32.apk`** nếu dùng máy 32-bit cũ).
+2. Mở tệp `.apk` vừa tải về trong trình quản lý tệp hoặc thông báo trình duyệt.
+3. Nếu Android hỏi quyền bảo mật, chọn **Cài đặt** → bật **Cho phép cài đặt ứng dụng từ nguồn này** và hoàn tất cài đặt.
+
+---
+
 ## Giao diện ứng dụng (Screenshots)
 
 > Đặt các ảnh chụp màn hình vào thư mục `docs/screenshots/` với đúng tên file bên dưới để hiển thị trực tiếp trong README.
