@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { Platform } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { STORAGE_KEYS } from '@/lib/constants';
-import { DEMO_DATA_VERSION, DEMO_WALLETS } from '@/lib/demo-seed';
 import { setActiveCurrency } from '@/lib/format';
 import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
@@ -51,7 +50,7 @@ function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
   return [primaryItem, ...others];
 }
 
-const CURRENT_DATA_VERSION = DEMO_DATA_VERSION;
+const CURRENT_DATA_VERSION = 'clean-v3';
 
 export type AutoBackupFrequency = 'realtime' | 'daily' | 'weekly';
 
@@ -98,7 +97,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const dataVersion = await getItem(STORAGE_KEYS.DATA_VERSION);
       if (dataVersion !== CURRENT_DATA_VERSION) {
         await Promise.all([
-          writeLocalJson(STORAGE_KEYS.WALLETS, DEMO_WALLETS),
+          clearLocalKey(STORAGE_KEYS.WALLETS),
           clearLocalKey(STORAGE_KEYS.TRANSACTIONS),
           clearLocalKey(STORAGE_KEYS.BUDGETS),
           clearLocalKey(STORAGE_KEYS.SPLIT_BILLS),
