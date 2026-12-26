@@ -72,11 +72,17 @@ Lưu ý quan trọng:
 - Chỉ trả về nội dung Markdown thuần túy, không bọc trong ```markdown hoặc bất kỳ thẻ nào khác.
 """
 
-    urls = [
-        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
-        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key={gemini_key}",
-        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}",
-    ]
+    models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    if gemini_key.startswith("AQ."):
+        urls = [
+            f"https://aiplatform.googleapis.com/v1/publishers/google/models/{m}:generateContent?key={gemini_key}"
+            for m in models
+        ]
+    else:
+        urls = [
+            f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={gemini_key}"
+            for m in models
+        ]
 
     payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
     headers = {"Content-Type": "application/json"}
