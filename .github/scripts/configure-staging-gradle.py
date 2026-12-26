@@ -50,16 +50,20 @@ else:
     content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
     print("Configured signingConfigs.release with V1 and V2 Signing successfully.")
 
-# 4. Hỗ trợ cả 32-bit (Galaxy A10) và 64-bit (Tecno Spark 20): armeabi-v7a + arm64-v8a
+# 4. Cấu hình kiến trúc mục tiêu (mặc định x32: armeabi-v7a)
+target_archs = [a.strip() for a in os.environ.get("TARGET_ARCHS", "armeabi-v7a").split(",") if a.strip()]
+abi_filters_str = ", ".join(f'"{a}"' for a in target_archs)
+gradle_archs_str = ",".join(target_archs)
+
 if "abiFilters" not in content:
-    abi_filter = """
-        ndk {
-            abiFilters "armeabi-v7a", "arm64-v8a"
-        }
+    abi_filter = f"""
+        ndk {{
+            abiFilters {abi_filters_str}
+        }}
         resConfigs "vi", "en"
     """
     content = content.replace("defaultConfig {", "defaultConfig {\n" + abi_filter)
-    print("Configured armeabi-v7a and arm64-v8a NDK filters (100% Android phones supported).")
+    print(f"Configured NDK abiFilters: {abi_filters_str}")
 
 # 5. Tối ưu packagingOptions: giữ useLegacyPackaging false để tương thích chuẩn Android, loại bỏ debug symbols
 target_legacy = "useLegacyPackaging enableLegacyPackaging.toBoolean()"
@@ -111,8 +115,8 @@ if os.path.exists(gradle_properties_path):
     with open(gradle_properties_path, "r", encoding="utf-8") as f:
         props = f.read()
 
-    # (A) Hỗ trợ cả 32-bit (armeabi-v7a) và 64-bit (arm64-v8a), loại bỏ 2 kiến trúc giả lập PC
-    props = re.sub(r"reactNativeArchitectures=.*", "reactNativeArchitectures=armeabi-v7a,arm64-v8a", props)
+    # (A) Thiết lập kiến trúc mục tiêu theo TARGET_ARCHS (loại bỏ giả lập x86/x86_64)
+    props = re.sub(r"reactNativeArchitectures=.*", f"reactNativeArchitectures={gradle_archs_str}", props)
 
     # (B) useLegacyPackaging=false để không bị lỗi Package Invalid trên Android 9/10/11+
     props = re.sub(r"expo\.useLegacyPackaging=.*", "expo.useLegacyPackaging=true", props)

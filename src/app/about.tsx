@@ -10,7 +10,7 @@ import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import Constants from 'expo-constants';
+import { APP_VERSION } from '@/lib/app-version';
 import {
   ArrowLeft,
   Clock,
@@ -37,9 +37,8 @@ export default function AboutScreen() {
   const router = useRouter();
   const { t } = useTranslation();
 
-  // Tự động lấy version của App từ app.json / native package thay vì hardcode
-  const appVersion =
-    Constants.expoConfig?.version || Constants.nativeAppVersion || '1.0.0';
+  // Tự động lấy version của App từ package.json / app.json / native package
+  const appVersion = APP_VERSION;
 
   // State cho Modal Điều khoản & Chính sách quyền riêng tư
   const [activeModal, setActiveModal] = useState<'terms' | 'privacy' | null>(null);

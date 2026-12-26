@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import Constants from 'expo-constants';
 import { useTranslation } from 'react-i18next';
+import { APP_VERSION } from '@/lib/app-version';
 
 const MIU_MIU_IMAGE = require('@/assets/images/miu-miu.webp');
 const { width } = Dimensions.get('window');
@@ -22,8 +22,7 @@ interface AnimatedSplashScreenProps {
 
 export function AnimatedSplashScreen({ isReady, onFinish }: AnimatedSplashScreenProps) {
   const { t } = useTranslation();
-  const appVersion =
-    Constants.expoConfig?.version || Constants.nativeAppVersion || '1.0.0';
+  const appVersion = APP_VERSION;
 
   // Animation drivers using lazy useState (React 19 / Compiler compliant)
   const [containerOpacity] = useState(() => new Animated.Value(1));
@@ -275,7 +274,10 @@ export function AnimatedSplashScreen({ isReady, onFinish }: AnimatedSplashScreen
           <Animated.View style={[styles.dot, { transform: [{ scale: dot3Scale }] }]} />
         </View>
         <Text style={styles.bottomVersion}>
-          {t('splash.versionLabel', { version: appVersion })}
+          {t('splash.versionLabel', {
+            version: appVersion,
+            defaultValue: `Phiên bản ${appVersion}`,
+          })}
         </Text>
       </Animated.View>
     </Animated.View>

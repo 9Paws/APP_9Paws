@@ -23,6 +23,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  CloudUpload,
   CreditCard,
   Database,
   Download,
@@ -51,6 +52,8 @@ import { getItem } from '@/lib/secure-storage';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { changeLanguage, type SupportedLanguage } from '@/i18n';
 import { formatNumberDots, formatVnd, getCompanionDays, getCurrencyMeta } from '@/lib/format';
+import { useSyncStore } from '@/stores/sync.store';
+import { ServerSyncModal } from '@/components/profile/ServerSyncModal';
 import { NumericKeypad } from '@/components/add/NumericKeypad';
 
 import { ProfileSkeleton } from '@/components/ui/Skeleton';
@@ -180,6 +183,10 @@ export default function ProfileScreen() {
   const setCurrentCurrency = useSettingsStore((s) => s.setCurrentCurrency);
   const hydrateFromServerSettings = useSettingsStore((s) => s.hydrateFromServerSettings);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const pushStatus = useSyncStore((s) => s.pushStatus);
+  const pendingQueueCount = useSyncStore((s) => s.pendingQueueCount);
+  const openPushModalAndStart = useSyncStore((s) => s.openPushModalAndStart);
+  const isCloudSyncing = pushStatus === 'syncing';
 
   const [isLogoutModalVisible, setIsLogoutModalVisible] = useState(false);
 
@@ -954,6 +961,34 @@ export default function ProfileScreen() {
               subtitle={t('backup.importJsonRowSub')}
               onPress={() => setIsImportJsonModalVisible(true)}
             />
+            {isAuthenticated && (
+              <>
+                <View className="h-px bg-gray-100 my-1" />
+                <SettingRow
+                  icon={
+                    <GradientIconBadge colors={['#34D399', '#059669']} size={42}>
+                      {isCloudSyncing ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <CloudUpload size={20} color="#FFFFFF" strokeWidth={2.2} />
+                      )}
+                    </GradientIconBadge>
+                  }
+                  iconBgColor="bg-transparent"
+                  title="Đồng bộ dữ liệu lên server"
+                  subtitle={
+                    isCloudSyncing
+                      ? 'Đang đẩy dữ liệu từ điện thoại lên server...'
+                      : pendingQueueCount > 0
+                        ? `Có ${pendingQueueCount} thay đổi đang chờ mạng • Chạm để đồng bộ lên server`
+                        : 'Đẩy dữ liệu từ điện thoại lên server'
+                  }
+                  onPress={() => {
+                    void openPushModalAndStart();
+                  }}
+                />
+              </>
+            )}
           </View>
         </View>
 
@@ -1376,6 +1411,8 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      <ServerSyncModal />
 
       {/* Currency Modal */}
       <Modal

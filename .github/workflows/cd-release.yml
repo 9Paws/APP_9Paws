@@ -1,27 +1,99 @@
-name: CD Release - AI Auto-Version & Client Delivery (releases)
+name: CD Release - Parallel x32 & x64 EAS Builds (release)
 
-# Kịch bản này tự động chạy khi merge code vào nhánh releases
 on:
+    pull_request:
+        branches: [release, releases]
+        paths-ignore:
+            - 'docs/**'
+            - '**/*.md'
+            - 'LICENSE'
+            - '.vscode/**'
+            - '.agents/**'
+            - '.claude/**'
+            - 'demo-*.json'
     push:
-        branches: [releases]
+        branches: [release, releases]
+        paths-ignore:
+            - 'docs/**'
+            - '**/*.md'
+            - 'LICENSE'
+            - '.vscode/**'
+            - '.agents/**'
+            - '.claude/**'
+            - 'demo-*.json'
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
 
 jobs:
     # ----------------------------------------------------------------------------
-    # JOB 1: KIỂM ĐỊNH CHẤT LƯỢNG & GEMINI AI TỰ ĐỘNG TĂNG VERSION + CHANGELOG
+    # JOB 1: KIỂM ĐỊNH CHẤT LƯỢNG & TẠO RELEASE NOTES QUA GEMINI API
     # ----------------------------------------------------------------------------
-    prepare-and-version-release:
-        name: Quality Check & AI Version Bump
+    prepare-release:
+        name: Quality Check & Generate Gemini Release Notes
         runs-on: ubuntu-latest
-        permissions:
-            contents: write # Cần quyền để commit code và push tag lên repo
         outputs:
-            new_version: ${{ steps.ai_bump.outputs.new_version }}
-            changelog: ${{ steps.ai_bump.outputs.changelog }}
+            app_version: ${{ steps.meta.outputs.app_version }}
+            tag_name: ${{ steps.meta.outputs.tag_name }}
         steps:
             - name: Checkout Code
               uses: actions/checkout@v4
               with:
                   fetch-depth: 0
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 9
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: "pnpm"
+
+            - name: Install Dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Verify Code Quality (Lint & Typecheck)
+              run: |
+                  npm run lint
+                  npx tsc --noEmit
+
+            - name: Read App Version
+              id: meta
+              run: |
+                  APP_VERSION=$(node -p "require('./package.json').version")
+                  echo "app_version=${APP_VERSION}" >> $GITHUB_OUTPUT
+                  echo "tag_name=v${APP_VERSION}" >> $GITHUB_OUTPUT
+
+            - name: Generate Release Notes via Gemini API
+              env:
+                  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+              run: |
+                  python3 .github/scripts/generate-release-notes.py \
+                    --version "${{ steps.meta.outputs.tag_name }}" \
+                    --output release_notes.md
+
+            - name: Upload Release Notes Artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: release-notes
+                  path: release_notes.md
+                  retention-days: 7
+
+    # ----------------------------------------------------------------------------
+    # TASK 1 (SONG SONG): BUILD APK x32 (armeabi-v7a) BẰNG GITHUB ACTIONS
+    # ----------------------------------------------------------------------------
+    build-apk-x32:
+        name: Build APK x32 (GitHub Actions)
+        needs: prepare-release
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v4
 
             - name: Inject Environment Variables from Secrets
               run: |
@@ -49,49 +121,67 @@ jobs:
             - name: Install Dependencies
               run: pnpm install --frozen-lockfile
 
-            - name: Verify Code Quality (Lint & Typecheck)
-              run: |
-                  npm run lint
-                  npx tsc --noEmit
-
-            - name: Set up Python
-              uses: actions/setup-python@v5
+            - name: Set up Java JDK 17
+              uses: actions/setup-java@v4
               with:
-                  python-version: "3.x"
+                  distribution: "temurin"
+                  java-version: "17"
 
-            # Chạy script AI tự động tăng version dựa theo Conventional Commits
-            - name: Run AI Version Bump Script
-              id: ai_bump
+            - name: Generate Android Native Project (Prebuild)
               env:
-                  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-              run: python3 .github/scripts/ai-release-bump.py
+                  EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+                  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+              run: npx expo prebuild --platform android --clean --no-install
 
-            # Tự động commit file app.json đã cập nhật version và tạo Git Tag vX.Y.Z
-            - name: Commit Updated Version & Push Tag
+            - name: Setup Gradle Build Cache
+              uses: gradle/actions/setup-gradle@v4
+
+            - name: Restore Keystore from Secrets
               run: |
-                  NEW_VER="${{ steps.ai_bump.outputs.new_version }}"
-                  git config user.name "github-actions[bot]"
-                  git config user.email "github-actions[bot]@users.noreply.github.com"
-                  git add app.json package.json
-                  git commit -m "chore(release): bump version to v${NEW_VER} [skip ci]" || echo "No changes to commit"
-                  git tag "v${NEW_VER}"
-                  git push origin releases --tags
+                  echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/release.keystore
+
+            - name: Configure Gradle for x32 (armeabi-v7a)
+              env:
+                  KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+                  KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+                  KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+                  TARGET_ARCHS: "armeabi-v7a"
+              run: python3 .github/scripts/configure-staging-gradle.py
+
+            - name: Build x32 Release APK via Gradle
+              env:
+                  EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+                  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+              run: |
+                  cd android
+                  chmod +x gradlew
+                  ./gradlew assembleRelease --build-cache --parallel -PreactNativeArchitectures=armeabi-v7a
+
+            - name: Rename & Verify 9Paws_x32.apk
+              run: |
+                  APK_FILE=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+                  cp "$APK_FILE" ./9Paws_x32.apk
+                  ls -lh ./9Paws_x32.apk
+
+            - name: Upload 9Paws_x32.apk Artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: apk-x32
+                  path: ./9Paws_x32.apk
+                  retention-days: 14
 
     # ----------------------------------------------------------------------------
-    # JOB 2: BUILD PRODUCTION APK SIÊU NHẸ TRÊN EXPO EAS CLOUD
+    # TASK 2 (SONG SONG): BUILD APK x64 (arm64-v8a) BẰNG EAS CLOUD & PULL VỀ
     # ----------------------------------------------------------------------------
-    build-production-eas:
-        name: Build Production on EAS Cloud
-        needs: prepare-and-version-release
+    build-apk-x64-eas:
+        name: Build APK x64 (EAS Cloud)
+        needs: prepare-release
         runs-on: ubuntu-latest
         outputs:
-            download_url: ${{ steps.eas_build.outputs.download_url }}
+            eas_download_url: ${{ steps.eas_build.outputs.download_url }}
         steps:
-            # Lấy code mới nhất đã có version vừa được cập nhật ở Job 1
-            - name: Checkout Releases
+            - name: Checkout Code
               uses: actions/checkout@v4
-              with:
-                  ref: releases
 
             - name: Inject Environment Variables from Secrets
               run: |
@@ -111,8 +201,7 @@ jobs:
                   eas-version: latest
                   token: ${{ secrets.EXPO_TOKEN }}
 
-            # Build profile production trên EAS Cloud (áp dụng plugin withAndroidOptimizations)
-            - name: Build Production APK via EAS
+            - name: Build Production x64 APK on EAS Cloud
               id: eas_build
               env:
                   EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
@@ -122,45 +211,68 @@ jobs:
                   DOWNLOAD_URL=$(jq -r '.[0].artifacts.buildUrl' build_output.json)
                   echo "download_url=$DOWNLOAD_URL" >> $GITHUB_OUTPUT
 
+            - name: Download & Rename to 9Paws_x64.apk
+              run: |
+                  curl -fL "${{ steps.eas_build.outputs.download_url }}" -o ./9Paws_x64.apk
+                  ls -lh ./9Paws_x64.apk
+
+            - name: Upload 9Paws_x64.apk Artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: apk-x64
+                  path: ./9Paws_x64.apk
+                  retention-days: 14
+
     # ----------------------------------------------------------------------------
-    # JOB 3: TẠO GITHUB RELEASE CHÍNH THỨC & GỬI EMAIL BÀN GIAO CHO KHÁCH HÀNG
+    # JOB 4: TẠO GITHUB RELEASE VỚI 2 FILE 9Paws_x32.apk & 9Paws_x64.apk
     # ----------------------------------------------------------------------------
-    deliver-to-client:
-        name: Create GitHub Release & Email Clients
-        needs: [prepare-and-version-release, build-production-eas]
+    publish-release:
+        name: Publish GitHub Release (x32 + x64)
+        needs: [prepare-release, build-apk-x32, build-apk-x64-eas]
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         runs-on: ubuntu-latest
         permissions:
             contents: write
         steps:
-            # 1. Tạo bản Release chính thức trên GitHub Releases
-            - name: Create GitHub Release
-              uses: softprops/action-gh-release@v2
-              env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Checkout Code
+              uses: actions/checkout@v4
+
+            - name: Download Artifacts (x32, x64 & Release Notes)
+              uses: actions/download-artifact@v4
               with:
-                  tag_name: "v${{ needs.prepare-and-version-release.outputs.new_version }}"
-                  name: "Phiên bản Release v${{ needs.prepare-and-version-release.outputs.new_version }}"
-                  body: |
-                      ### 🐾 9Paws Mobile App — Bản Phát Hành Chính Thức
-                      **Ghi chú phát hành (Release Notes):**
-                      ${{ needs.prepare-and-version-release.outputs.changelog }}
+                  merge-multiple: true
 
-                      - 📲 **Đường dẫn tải APK trực tiếp:** [Tải tại đây](<${{ needs.build-production-eas.outputs.download_url }}>)
-                  draft: false
-                  prerelease: false
-
-            # 2. Điền thông tin vào mẫu Email an toàn tuyệt đối (Render Markdown thành Rich HTML)
-            - name: Prepare Release Email Content
+            - name: Create or Update GitHub Release
               env:
-                  NEW_VERSION: ${{ needs.prepare-and-version-release.outputs.new_version }}
-                  CHANGELOG: ${{ needs.prepare-and-version-release.outputs.changelog }}
-                  DOWNLOAD_URL: ${{ needs.build-production-eas.outputs.download_url }}
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
               run: |
+                  ls -lh 9Paws_x32.apk 9Paws_x64.apk release_notes.md
+                  if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+                    gh release create "$TAG_NAME" ./9Paws_x32.apk ./9Paws_x64.apk \
+                      --target "${{ github.sha }}" \
+                      --title "9Paws ${TAG_NAME}" \
+                      --notes-file release_notes.md \
+                      --prerelease=false
+                  else
+                    gh release edit "$TAG_NAME" \
+                      --title "9Paws ${TAG_NAME}" \
+                      --notes-file release_notes.md
+                    gh release upload "$TAG_NAME" ./9Paws_x32.apk ./9Paws_x64.apk --clobber
+                  fi
+
+            - name: Prepare Release Email Content
+              if: ${{ secrets.MAIL_USERNAME != '' && secrets.CLIENT_EMAILS != '' }}
+              env:
+                  NEW_VERSION: ${{ needs.prepare-release.outputs.app_version }}
+                  DOWNLOAD_URL: "https://github.com/${{ github.repository }}/releases/download/${{ needs.prepare-release.outputs.tag_name }}/9Paws_x64.apk"
+              run: |
+                  export CHANGELOG=$(cat release_notes.md)
                   python3 -m pip install markdown
                   python3 .github/scripts/prepare-release-email.py
 
-            # 3. Gửi email bàn giao trang trọng cho Khách hàng
             - name: Send Email to Clients
+              if: ${{ secrets.MAIL_USERNAME != '' && secrets.CLIENT_EMAILS != '' }}
               uses: dawidd6/action-send-mail@v3
               with:
                   server_address: smtp.gmail.com
@@ -168,7 +280,7 @@ jobs:
                   secure: true
                   username: ${{ secrets.MAIL_USERNAME }}
                   password: ${{ secrets.MAIL_PASSWORD }}
-                  subject: "🎉 [9Paws] Bàn giao phiên bản ứng dụng chính thức v${{ needs.prepare-and-version-release.outputs.new_version }}"
+                  subject: "🎉 [9Paws] Phiên bản chính thức ${{ needs.prepare-release.outputs.tag_name }} sẵn sàng"
                   to: ${{ secrets.CLIENT_EMAILS }}
                   from: "9Paws Team <${{ secrets.MAIL_USERNAME }}>"
                   html_body: file://release-email-ready.html

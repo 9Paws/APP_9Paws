@@ -5,6 +5,7 @@ import { STORAGE_KEYS } from '@/lib/constants';
 import { setActiveCurrency } from '@/lib/format';
 import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
+import { enqueueOrSyncMutation } from '@/lib/sync-queue';
 import { getPushPermissions, scheduleFixedReminders } from '@/services/notification.service';
 import { userService } from '@/services/user.service';
 import { useAuthStore } from '@/stores/auth.store';
@@ -49,7 +50,7 @@ function normalizeWalletOrder(list: WalletItem[]): WalletItem[] {
   return [primaryItem, ...others];
 }
 
-const CURRENT_DATA_VERSION = 'fresh-v2';
+const CURRENT_DATA_VERSION = 'clean-v3';
 
 export type AutoBackupFrequency = 'realtime' | 'daily' | 'weekly';
 
@@ -251,6 +252,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const nextWallets = normalizeWalletOrder([...existing, wallet]);
     set({ wallets: nextWallets, justCreatedWallet: true });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
+    void enqueueOrSyncMutation({
+      entity: 'wallet',
+      action: 'create',
+      localId: wallet.id,
+      payload: { ...wallet },
+    });
   },
 
   updateWallet: async (id, updates) => {
@@ -266,13 +273,29 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const nextWallets = normalizeWalletOrder(mapped);
     set({ wallets: nextWallets });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
+    const updated = nextWallets.find((w) => w.id === id);
+    if (updated) {
+      void enqueueOrSyncMutation({
+        entity: 'wallet',
+        action: 'update',
+        localId: id,
+        payload: { ...updated },
+      });
+    }
   },
 
   deleteWallet: async (id) => {
+    const target = get().wallets.find((w) => w.id === id);
     const remaining = get().wallets.filter((item) => item.id !== id);
     const nextWallets = normalizeWalletOrder(remaining);
     set({ wallets: nextWallets });
     await writeLocalJson(STORAGE_KEYS.WALLETS, nextWallets);
+    void enqueueOrSyncMutation({
+      entity: 'wallet',
+      action: 'delete',
+      localId: id,
+      payload: { name: target?.name },
+    });
   },
 
   reorderWallets: async (fromIndex, toIndex) => {
