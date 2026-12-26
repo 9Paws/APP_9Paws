@@ -1,15 +1,8 @@
 import { create } from 'zustand';
 import { z } from 'zod';
 import { STORAGE_KEYS } from '@/lib/constants';
-import {
-  DEMO_DATA_VERSION,
-  buildDemoBudgets,
-  buildDemoRecurringPlans,
-  buildDemoSplitBills,
-  buildDemoTransactions,
-} from '@/lib/demo-seed';
 import { formatShortTime, toDateKey } from '@/lib/format';
-import { readLocalJson, writeLocalJson } from '@/lib/local-db';
+import { clearLocalKey, readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { getItem, setItem } from '@/lib/secure-storage';
 import { isValidRealShareToken } from '@/lib/split-url';
 import { enqueueOrSyncMutation } from '@/lib/sync-queue';
@@ -190,7 +183,7 @@ export const DEFAULT_CATEGORIES: readonly CategoryItem[] = [
   { id: 'inc-other', name: 'Thu khác', icon: 'Package', color: '#6B7280', type: 'income', isDefault: true },
 ] as const;
 
-const DATA_VERSION_FRESH = DEMO_DATA_VERSION;
+const DATA_VERSION_FRESH = 'clean-v3';
 
 interface FinanceState {
   isLoaded: boolean;
@@ -265,10 +258,10 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const version = await getItem(STORAGE_KEYS.DATA_VERSION);
       if (version !== DATA_VERSION_FRESH) {
         await Promise.all([
-          writeLocalJson(STORAGE_KEYS.TRANSACTIONS, buildDemoTransactions()),
-          writeLocalJson(STORAGE_KEYS.BUDGETS, buildDemoBudgets()),
-          writeLocalJson(STORAGE_KEYS.RECURRING_TRANSACTIONS, buildDemoRecurringPlans()),
-          writeLocalJson(STORAGE_KEYS.SPLIT_BILLS, buildDemoSplitBills()),
+          clearLocalKey(STORAGE_KEYS.TRANSACTIONS),
+          clearLocalKey(STORAGE_KEYS.BUDGETS),
+          clearLocalKey(STORAGE_KEYS.RECURRING_TRANSACTIONS),
+          clearLocalKey(STORAGE_KEYS.SPLIT_BILLS),
           setItem(STORAGE_KEYS.DATA_VERSION, DATA_VERSION_FRESH),
         ]);
       }

@@ -35,23 +35,28 @@ if gemini_key:
     {{"bump": "patch", "changelog": "- Tính năng mới\\n- Sửa lỗi"}}
     """
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
+    urls = [
+        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
+        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key={gemini_key}",
+    ]
     headers = {"Content-Type": "application/json"}
     payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
 
-    try:
-        req = urllib.request.Request(url, data=payload, headers=headers)
-        with urllib.request.urlopen(req, timeout=30) as response:
-            res_data = json.loads(response.read().decode("utf-8"))
-            raw_text = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
-            # Làm sạch chuỗi JSON nếu có dính backtick
-            clean_json = re.sub(r"^```(json)?|```$", "", raw_text, flags=re.MULTILINE).strip()
-            ai_data = json.loads(clean_json)
-            bump_type = ai_data.get("bump", "patch")
-            changelog = ai_data.get("changelog", changelog)
-            print(f"✨ Gemini đề xuất loại bump: {bump_type}")
-    except Exception as err:
-        print(f"⚠️ Có lỗi khi gọi Gemini API ({err}), sử dụng fallback mặc định.")
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, data=payload, headers=headers)
+            with urllib.request.urlopen(req, timeout=30) as response:
+                res_data = json.loads(response.read().decode("utf-8"))
+                raw_text = res_data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                # Làm sạch chuỗi JSON nếu có dính backtick
+                clean_json = re.sub(r"^```(json)?|```$", "", raw_text, flags=re.MULTILINE).strip()
+                ai_data = json.loads(clean_json)
+                bump_type = ai_data.get("bump", "patch")
+                changelog = ai_data.get("changelog", changelog)
+                print(f"✨ Gemini đề xuất loại bump: {bump_type}")
+                break
+        except Exception as err:
+            print(f"⚠️ Có lỗi khi gọi Gemini API ({err}), thử model tiếp theo...")
 
 # 3. Đọc và cập nhật file app.json
 app_json_path = "app.json"

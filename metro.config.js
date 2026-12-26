@@ -3,15 +3,16 @@ const { withNativeWind } = require("nativewind/metro");
 
 const config = getDefaultConfig(__dirname);
 
+const escapedRoot = __dirname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const EXTRA_BLOCK_PATTERNS = [
-  /[\\/]docs[\\/].*/,
-  /[\\/]android[\\/].*/,
-  /[\\/]ios[\\/].*/,
-  /[\\/]\.github[\\/].*/,
-  /[\\/]\.agents[\\/].*/,
-  /[\\/]\.claude[\\/].*/,
-  /[\\/]dist-analyze[\\/].*/,
-  /[\\/]demo-[^\\/]*\.json$/,
+  new RegExp(`^${escapedRoot}[\\\\/]docs([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]android([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]ios([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]\\.github([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]\\.agents([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]\\.claude([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]dist-analyze([\\\\/].*)?$`),
+  new RegExp(`^${escapedRoot}[\\\\/]demo-[^\\\\/]*\\.json$`),
 ];
 
 const existingBlockList = config.resolver?.blockList;
