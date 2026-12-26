@@ -35,10 +35,17 @@ if gemini_key:
     {{"bump": "patch", "changelog": "- Tính năng mới\\n- Sửa lỗi"}}
     """
 
-    urls = [
-        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}",
-        f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key={gemini_key}",
-    ]
+    models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    if gemini_key.startswith("AQ."):
+        urls = [
+            f"https://aiplatform.googleapis.com/v1/publishers/google/models/{m}:generateContent?key={gemini_key}"
+            for m in models
+        ]
+    else:
+        urls = [
+            f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={gemini_key}"
+            for m in models
+        ]
     headers = {"Content-Type": "application/json"}
     payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
 
