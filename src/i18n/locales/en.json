@@ -588,6 +588,26 @@
     "savedBannerWithBalance": "Saved successfully to {{wallet}}. Current balance: {{balance}}",
     "savedToast": "Saved transaction from Miu Miu!",
     "placeholder": "Ask Miu Miu about budgets, spending...",
+    "addTxPlaceholder": "Describe a transaction (e.g. Morning coffee 35k)...",
+    "tabAdvisor": "AI Assistant",
+    "tabAddTx": "Add Transaction",
+    "addTxWelcome": "Hi! Tell me any expense or income naturally (e.g., \"Lunch 55k\", \"Salary 15M\"), and Miu Miu will create a draft card for you to review and save! ✨",
+    "addTxFallbackPrompts": [
+      "Morning coffee 35k",
+      "Lunch pho 55k",
+      "Gasoline 100k",
+      "Received salary 15M"
+    ],
+    "savingDraft": "Saving...",
+    "draftUpdatedToast": "Transaction draft updated!",
+    "editModal": {
+      "title": "Edit Transaction Draft",
+      "noteLabel": "Title / Note",
+      "notePlaceholder": "Enter transaction note...",
+      "invalidAmount": "Please enter a valid amount greater than 0.",
+      "saveChanges": "Save Changes",
+      "saveAndConfirm": "Save & Confirm"
+    },
     "voiceUnavailable": "Voice input will be available on Development Build",
     "assistantSignature": "{{time}} • Miu Miu Assistant",
     "suggestionsTitle": "Suggested for you",
