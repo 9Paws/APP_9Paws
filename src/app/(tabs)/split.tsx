@@ -29,6 +29,26 @@ import { formatVnd, getFriendlyDateLabel } from '@/lib/format';
 import { LoginRequiredModal } from '@/components/ui/LoginRequiredModal';
 import { OfflineRequired } from '@/components/ui/OfflineRequired';
 
+function toTimestamp(iso?: string): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function sortSplitBills(bills: SplitBillSummaryResponse[]): SplitBillSummaryResponse[] {
+  return [...bills].sort((a, b) => {
+    const aDone = a.status === 'COMPLETED' ? 1 : 0;
+    const bDone = b.status === 'COMPLETED' ? 1 : 0;
+    if (aDone !== bDone) return aDone - bDone;
+
+    const eventDiff =
+      toTimestamp(b.eventDate || b.createdAt) - toTimestamp(a.eventDate || a.createdAt);
+    if (eventDiff !== 0) return eventDiff;
+
+    return toTimestamp(b.createdAt) - toTimestamp(a.createdAt);
+  });
+}
+
 function localBillsToSummaries(bills: SplitBill[]): SplitBillSummaryResponse[] {
   return bills.map((bill) => {
     const friends = bill.members.filter((m) => !m.isHost);
@@ -237,10 +257,10 @@ export default function SplitScreen() {
     }, [loadBills]),
   );
 
-  const displayedBills = useMemo(
-    () => (isAuthenticated ? splitBills : localBillsToSummaries(localSplitBills)),
-    [isAuthenticated, splitBills, localSplitBills],
-  );
+  const displayedBills = useMemo(() => {
+    const raw = isAuthenticated ? splitBills : localBillsToSummaries(localSplitBills);
+    return sortSplitBills(raw);
+  }, [isAuthenticated, splitBills, localSplitBills]);
 
   const billStats = useMemo(() => {
     const pendingAmount = displayedBills.reduce((sum, bill) => {
