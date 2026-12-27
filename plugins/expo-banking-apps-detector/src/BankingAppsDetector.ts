@@ -1,6 +1,7 @@
 import { Linking, NativeModules, Platform } from 'react-native';
 
 export type PaymentSourceCategory = 'bank' | 'wallet';
+export type VietQrDeeplinkTier = 'autofill' | 'vietqr_open' | 'custom_open';
 
 export interface BankingAppCatalogEntry {
   key: string;
@@ -14,6 +15,7 @@ export interface BankingAppCatalogEntry {
   vietQrBin?: string;
   vietQrAppId?: string;
   supportsVietQrDeeplink?: boolean;
+  deeplinkTier?: VietQrDeeplinkTier;
   androidPackages: readonly string[];
   urlSchemes: readonly string[];
 }
@@ -33,6 +35,7 @@ export interface BankingAppInfo {
   vietQrBin?: string;
   vietQrAppId?: string;
   supportsVietQrDeeplink?: boolean;
+  deeplinkTier?: VietQrDeeplinkTier;
 }
 
 interface NativeBankingAppRecord {
@@ -98,6 +101,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#EE0033',
     category: 'wallet',
     popularityRank: 16,
+    vietQrBin: '971005',
     supportsVietQrDeeplink: false,
     androidPackages: ['com.bplus.vtpay', 'com.viettelpay'],
     urlSchemes: ['viettelmoney', 'viettelpay', 'vtpay'],
@@ -124,6 +128,7 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     brandColor: '#0066B3',
     category: 'wallet',
     popularityRank: 27,
+    vietQrBin: '971011',
     supportsVietQrDeeplink: false,
     androidPackages: ['com.vnpt.vnptpay'],
     urlSchemes: ['vnptmoney', 'vnptpay'],
@@ -179,6 +184,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 1,
     vietQrBin: '970436',
     vietQrAppId: 'vcb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.VCB', 'com.vietcombank'],
     urlSchemes: ['vcb', 'vcbdigibank', 'vietcombank'],
   },
@@ -193,6 +200,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 3,
     vietQrBin: '970407',
     vietQrAppId: 'tcb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: [
       'vn.com.techcombank.bb.app',
       'vn.com.techcombank.business',
@@ -212,6 +221,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 4,
     vietQrBin: '970418',
     vietQrAppId: 'bidv',
+    supportsVietQrDeeplink: true,
+    deeplinkTier: 'autofill',
     androidPackages: ['com.vnpay.bidv', 'com.bidv'],
     urlSchemes: ['bidv', 'bidvsmartbanking'],
   },
@@ -226,6 +237,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 5,
     vietQrBin: '970415',
     vietQrAppId: 'icb',
+    supportsVietQrDeeplink: true,
+    deeplinkTier: 'autofill',
     androidPackages: ['com.vietinbank.ipay'],
     urlSchemes: ['icb', 'vietinbank', 'vietinbankipay'],
   },
@@ -240,6 +253,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 2,
     vietQrBin: '970422',
     vietQrAppId: 'mb',
+    supportsVietQrDeeplink: true,
+    deeplinkTier: 'autofill',
     androidPackages: ['com.mbmobile', 'com.mbbank'],
     urlSchemes: ['mb', 'mbbank', 'mbmobile'],
   },
@@ -254,6 +269,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 10,
     vietQrBin: '970423',
     vietQrAppId: 'tpb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.tpb.mb.gprsandroid', 'com.tpbank'],
     urlSchemes: ['tpb', 'tpbank', 'tpbankmobile'],
   },
@@ -268,6 +285,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 9,
     vietQrBin: '970416',
     vietQrAppId: 'acb',
+    supportsVietQrDeeplink: true,
+    deeplinkTier: 'autofill',
     androidPackages: ['mobile.acb.com.vn', 'com.acb'],
     urlSchemes: ['acb', 'acbapp', 'acbone'],
   },
@@ -282,6 +301,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 8,
     vietQrBin: '970432',
     vietQrAppId: 'vpb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.vnpay.vpbankonline', 'com.vpbank'],
     urlSchemes: ['vpb', 'vpbank', 'vpbankneo'],
   },
@@ -295,7 +316,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 11,
     vietQrBin: '970403',
-    vietQrAppId: 'stb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'custom_open',
     androidPackages: ['com.sacombank.ewallet', 'src.com.sacombank', 'com.sacombank'],
     urlSchemes: ['stb', 'sacombank', 'sacombankpay'],
   },
@@ -310,6 +332,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 6,
     vietQrBin: '970405',
     vietQrAppId: 'vba',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.vnpay.Agribank3g', 'com.agribank'],
     urlSchemes: ['vba', 'agribank', 'agribankplus'],
   },
@@ -324,6 +348,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 14,
     vietQrBin: '970437',
     vietQrAppId: 'hdb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.vnpay.hdbank', 'com.hdbank'],
     urlSchemes: ['hdb', 'hdbank'],
   },
@@ -337,7 +363,9 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 13,
     vietQrBin: '970441',
-    vietQrAppId: 'vib',
+    vietQrAppId: 'vib-2',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.vib.myvib2', 'com.vib.myvib', 'com.vib'],
     urlSchemes: ['vib', 'myvib', 'myvib2'],
   },
@@ -352,6 +380,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 17,
     vietQrBin: '970443',
     vietQrAppId: 'shb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['vn.shb.mbanking', 'com.shb'],
     urlSchemes: ['shb', 'shbmobile'],
   },
@@ -366,6 +396,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 19,
     vietQrBin: '970448',
     vietQrAppId: 'ocb',
+    supportsVietQrDeeplink: true,
+    deeplinkTier: 'autofill',
     androidPackages: ['vn.com.ocb.awe'],
     urlSchemes: ['ocb', 'ocbomni'],
   },
@@ -379,7 +411,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 18,
     vietQrBin: '970426',
-    vietQrAppId: 'msb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'custom_open',
     androidPackages: ['vn.com.msb.smartBanking'],
     urlSchemes: ['msb', 'msbm', 'msbmbank'],
   },
@@ -394,6 +427,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 21,
     vietQrBin: '970440',
     vietQrAppId: 'seab',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['vn.com.seabank.mb1', 'com.seabank'],
     urlSchemes: ['seab', 'seabank', 'seamobile'],
   },
@@ -408,6 +443,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 22,
     vietQrBin: '970449',
     vietQrAppId: 'lpb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.lpb.lienviet24h', 'vn.com.lpb.lpbank'],
     urlSchemes: ['lpb', 'lpbank', 'lienviet24h'],
   },
@@ -422,6 +459,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 23,
     vietQrBin: '970431',
     vietQrAppId: 'eib',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.vnpay.eximbank', 'com.eximbank'],
     urlSchemes: ['eib', 'eximbank', 'eximbankedigi'],
   },
@@ -436,6 +475,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 24,
     vietQrBin: '970428',
     vietQrAppId: 'nab',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['ops.namabank.com.vn', 'com.namabank'],
     urlSchemes: ['nab', 'namabank', 'openbanking'],
   },
@@ -450,6 +491,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 26,
     vietQrBin: '963388',
     vietQrAppId: 'timo',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['io.lifestyle.plus', 'vn.timo.app'],
     urlSchemes: ['timo', 'timoplus'],
   },
@@ -464,6 +507,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 25,
     vietQrBin: '546034',
     vietQrAppId: 'cake',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['xyz.be.cake'],
     urlSchemes: ['cake', 'cakebyvpbank'],
   },
@@ -477,7 +522,9 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 28,
     vietQrBin: '970424',
-    vietQrAppId: 'shbv',
+    vietQrAppId: 'shbvn',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.shinhan.global.vn.bank'],
     urlSchemes: ['shinhan', 'solvn'],
   },
@@ -492,6 +539,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 29,
     vietQrBin: '970412',
     vietQrAppId: 'pvcb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.pvcombank.pvconnect'],
     urlSchemes: ['pvcb', 'pvcombank'],
   },
@@ -506,6 +555,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 30,
     vietQrBin: '970425',
     vietQrAppId: 'abb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.abbank.abditizen'],
     urlSchemes: ['abb', 'abbank'],
   },
@@ -519,7 +570,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 31,
     vietQrBin: '970409',
-    vietQrAppId: 'bab',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'custom_open',
     androidPackages: ['com.bacabank.mobile'],
     urlSchemes: ['bab', 'bacabank'],
   },
@@ -534,6 +586,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 32,
     vietQrBin: '970454',
     vietQrAppId: 'bvb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['vn.banvietbank.digimi'],
     urlSchemes: ['bvb', 'bvbank', 'digimi'],
   },
@@ -548,6 +602,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 33,
     vietQrBin: '970452',
     vietQrAppId: 'klb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.kienlongbank.klbplus'],
     urlSchemes: ['klb', 'kienlongbank'],
   },
@@ -562,6 +618,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 34,
     vietQrBin: '970419',
     vietQrAppId: 'ncb',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.ncb.izimobile'],
     urlSchemes: ['ncb', 'izimobile'],
   },
@@ -575,7 +633,9 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 35,
     vietQrBin: '970433',
-    vietQrAppId: 'vietbank',
+    vietQrAppId: 'vab',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.vietbank.digital'],
     urlSchemes: ['vietbank'],
   },
@@ -589,7 +649,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 36,
     vietQrBin: '458761',
-    vietQrAppId: 'hsbc',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'custom_open',
     androidPackages: ['vn.com.hsbc.hsbcvietnam'],
     urlSchemes: ['hsbc', 'hsbcvn'],
   },
@@ -603,7 +664,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     category: 'bank',
     popularityRank: 37,
     vietQrBin: '970458',
-    vietQrAppId: 'uob',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'custom_open',
     androidPackages: ['com.uob.mighty.vn'],
     urlSchemes: ['uob', 'uobtmrw'],
   },
@@ -618,6 +680,8 @@ export const BANKING_APP_CATALOG: readonly BankingAppCatalogEntry[] = [
     popularityRank: 38,
     vietQrBin: '970457',
     vietQrAppId: 'wvn',
+    supportsVietQrDeeplink: false,
+    deeplinkTier: 'vietqr_open',
     androidPackages: ['com.wooribank.smart.vn'],
     urlSchemes: ['wooribank', 'wooriwon'],
   },
@@ -642,11 +706,32 @@ for (const entry of BANKING_APP_CATALOG) {
   }
 }
 
-export function supportsVietQrDeeplink(
-  app?: Pick<BankingAppCatalogEntry, 'supportsVietQrDeeplink' | 'vietQrAppId'> | null,
+export function getVietQrDeeplinkTier(
+  app?: Pick<BankingAppCatalogEntry, 'deeplinkTier' | 'supportsVietQrDeeplink' | 'vietQrAppId'> | null,
+): VietQrDeeplinkTier {
+  if (!app) return 'custom_open';
+  if (app.deeplinkTier) return app.deeplinkTier;
+  if (app.supportsVietQrDeeplink) return 'autofill';
+  if (app.vietQrAppId) return 'vietqr_open';
+  return 'custom_open';
+}
+
+export function supportsVietQrAutofill(
+  app?: Pick<BankingAppCatalogEntry, 'deeplinkTier' | 'supportsVietQrDeeplink' | 'vietQrAppId'> | null,
 ): boolean {
-  if (!app) return false;
-  return app.supportsVietQrDeeplink ?? Boolean(app.vietQrAppId);
+  return getVietQrDeeplinkTier(app) === 'autofill';
+}
+
+export function supportsVietQrDeeplink(
+  app?: Pick<BankingAppCatalogEntry, 'deeplinkTier' | 'supportsVietQrDeeplink' | 'vietQrAppId'> | null,
+): boolean {
+  return supportsVietQrAutofill(app);
+}
+
+export function hasVietQrBin(
+  app?: Pick<BankingAppCatalogEntry, 'vietQrBin'> | null,
+): boolean {
+  return Boolean(app?.vietQrBin && /^\d{6}$/.test(app.vietQrBin.trim()));
 }
 
 export function findBankingAppByKey(keyOrPackage?: string | null): BankingAppCatalogEntry | undefined {
@@ -702,7 +787,8 @@ function toBankingAppInfo(
     popularityRank: entry.popularityRank,
     vietQrBin: entry.vietQrBin,
     vietQrAppId: entry.vietQrAppId,
-    supportsVietQrDeeplink: entry.supportsVietQrDeeplink ?? Boolean(entry.vietQrAppId),
+    supportsVietQrDeeplink: getVietQrDeeplinkTier(entry) === 'autofill',
+    deeplinkTier: getVietQrDeeplinkTier(entry),
   };
 }
 

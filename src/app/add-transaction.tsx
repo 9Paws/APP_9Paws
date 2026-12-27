@@ -33,13 +33,12 @@ import { useToastStore } from '@/stores/toast.store';
 import { useResponsive } from '@/hooks/useResponsive';
 import {
   findBankingAppByKey,
+  getAllBankingAppsSorted,
   getInstalledBankingApps,
-  supportsVietQrDeeplink,
-  type BankingAppCatalogEntry,
+  getVietQrDeeplinkTier,
   type BankingAppInfo,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
 import { openBankingAppWithTransfer } from '@/lib/vietqr';
-import { DynamicVietQrSheet } from '@/components/wallet/DynamicVietQrSheet';
 import {
   formatAmountInputDisplay,
   formatNumberDots,
@@ -155,14 +154,10 @@ export default function AddTransactionScreen() {
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [showAddWalletModal, setShowAddWalletModal] = useState(false);
   const [showBankPickerSheet, setShowBankPickerSheet] = useState(false);
+  const [bankSearchQuery, setBankSearchQuery] = useState('');
   const [installedApps, setInstalledApps] = useState<BankingAppInfo[]>([]);
   const [hasLoadedInstalledApps, setHasLoadedInstalledApps] = useState(false);
   const [pendingQrTransfer, setPendingQrTransfer] = useState<{
-    amount: number;
-    description: string;
-  } | null>(null);
-  const [dynamicQrState, setDynamicQrState] = useState<{
-    app: BankingAppCatalogEntry | BankingAppInfo;
     amount: number;
     description: string;
   } | null>(null);
@@ -186,7 +181,18 @@ export default function AddTransactionScreen() {
     };
   }, [isFromQr]);
 
-  const qrBankChoices = useMemo(() => installedApps, [installedApps]);
+  const qrBankChoices = useMemo(() => {
+    const sorted = getAllBankingAppsSorted(installedApps);
+    const q = bankSearchQuery.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter(
+      (app) =>
+        app.name.toLowerCase().includes(q) ||
+        app.fullNameVi.toLowerCase().includes(q) ||
+        app.fullNameEn.toLowerCase().includes(q) ||
+        app.shortLabel.toLowerCase().includes(q),
+    );
+  }, [bankSearchQuery, installedApps]);
 
   const effectiveWallet =
     selectedWallet ||
@@ -282,79 +288,52 @@ export default function AddTransactionScreen() {
     });
 
     if (isFromQr) {
-      const detectedApps = hasLoadedInstalledApps
-        ? installedApps
-        : await getInstalledBankingApps().catch(() => []);
       if (!hasLoadedInstalledApps) {
-        setInstalledApps(detectedApps);
-        setHasLoadedInstalledApps(true);
+        getInstalledBankingApps()
+          .then((apps) => {
+            setInstalledApps(apps);
+            setHasLoadedInstalledApps(true);
+          })
+          .catch(() => {
+            setHasLoadedInstalledApps(true);
+          });
       }
 
       const selectedWalletObj = storeWallets.find((w) => w.name === effectiveWallet);
-      if (selectedWalletObj) {
-        if (selectedWalletObj.type === 'cash') {
-          showToast({ type: 'success', message: t('addTx.savedSuccess') });
-          navigateAfterSave();
-          return;
-        }
-
+      if (selectedWalletObj && selectedWalletObj.type !== 'cash') {
         const catalogEntry = findBankingAppByKey(
           selectedWalletObj.icon ||
             selectedWalletObj.linkedAppPackage ||
             selectedWalletObj.bankName ||
             selectedWalletObj.name,
         );
-        const installedMatch = catalogEntry
-          ? detectedApps.find((a) => a.key === catalogEntry.key)
-          : undefined;
 
-        if (!installedMatch) {
+        if (catalogEntry) {
+          const transferResult = await openBankingAppWithTransfer({
+            senderAppKey: catalogEntry.key,
+            recipientBankBin: params.qrBankBin || undefined,
+            recipientAccountNumber: params.qrAccountNumber || undefined,
+            recipientName: params.qrRecipientName || undefined,
+            amount: numericAmount,
+            description: finalNote,
+          });
           showToast({
-            type: 'info',
-            message: catalogEntry
-              ? t('qr.savedAppNotInstalled', { bank: catalogEntry.name })
-              : t('addTx.savedSuccess'),
+            type: transferResult.opened ? 'success' : 'info',
+            message:
+              transferResult.mode === 'vietqr_autofill'
+                ? t('qr.openingBankApp', { bank: transferResult.appName || catalogEntry.name })
+                : transferResult.opened
+                  ? transferResult.qrSaved
+                    ? t('qr.savedQrAndOpeningApp', { bank: transferResult.appName || catalogEntry.name })
+                    : t('qr.openingWalletWithCopy', { bank: transferResult.appName || catalogEntry.name })
+                  : t('qr.copiedTransferFallback'),
           });
           navigateAfterSave();
           return;
         }
-
-        if (!supportsVietQrDeeplink(installedMatch) && params.qrBankBin && params.qrAccountNumber) {
-          setDynamicQrState({
-            app: installedMatch,
-            amount: numericAmount,
-            description: finalNote,
-          });
-          return;
-        }
-
-        const transferResult = await openBankingAppWithTransfer({
-          senderAppKey: installedMatch.key,
-          recipientBankBin: params.qrBankBin || undefined,
-          recipientAccountNumber: params.qrAccountNumber || undefined,
-          recipientName: params.qrRecipientName || undefined,
-          amount: numericAmount,
-          description: finalNote,
-        });
-        showToast({
-          type: transferResult.opened ? 'success' : 'info',
-          message:
-            transferResult.mode === 'vietqr_deeplink'
-              ? t('qr.openingBankApp', { bank: transferResult.appName || installedMatch.name })
-              : transferResult.mode === 'app_scheme'
-                ? t('qr.openingWalletWithCopy', { bank: transferResult.appName || installedMatch.name })
-                : t('qr.copiedTransferFallback'),
-        });
-        navigateAfterSave();
-        return;
       }
 
-      if (detectedApps.length === 0) {
-        showToast({ type: 'success', message: t('addTx.savedSuccess') });
-        navigateAfterSave();
-        return;
-      }
-
+      setBankSearchQuery('');
       setPendingQrTransfer({ amount: numericAmount, description: finalNote });
       setShowBankPickerSheet(true);
       return;
@@ -368,15 +347,6 @@ export default function AddTransactionScreen() {
     if (!pendingQrTransfer) return;
     setShowBankPickerSheet(false);
 
-    if (!supportsVietQrDeeplink(app) && params.qrBankBin && params.qrAccountNumber) {
-      setDynamicQrState({
-        app,
-        amount: pendingQrTransfer.amount,
-        description: pendingQrTransfer.description,
-      });
-      return;
-    }
-
     const transferResult = await openBankingAppWithTransfer({
       senderAppKey: app.key,
       recipientBankBin: params.qrBankBin || undefined,
@@ -388,10 +358,12 @@ export default function AddTransactionScreen() {
     showToast({
       type: transferResult.opened ? 'success' : 'info',
       message:
-        transferResult.mode === 'vietqr_deeplink'
+        transferResult.mode === 'vietqr_autofill'
           ? t('qr.openingBankApp', { bank: app.name })
-          : transferResult.mode === 'app_scheme'
-            ? t('qr.openingWalletWithCopy', { bank: app.name })
+          : transferResult.opened
+            ? transferResult.qrSaved
+              ? t('qr.savedQrAndOpeningApp', { bank: app.name })
+              : t('qr.openingWalletWithCopy', { bank: app.name })
             : t('qr.copiedTransferFallback'),
     });
     navigateAfterSave();
@@ -822,41 +794,57 @@ export default function AddTransactionScreen() {
           {t('qr.chooseBankToPaySub')}
         </Text>
 
+        <TextInput
+          className="bg-[#FAF5EE] border border-[#EDE3D6] rounded-2xl px-3.5 py-2.5 text-sm text-text-main mb-3"
+          placeholder={t('profile.searchBankPlaceholder')}
+          placeholderTextColor="#9CA3AF"
+          value={bankSearchQuery}
+          onChangeText={setBankSearchQuery}
+          returnKeyType="search"
+        />
+
         <ScrollView
           style={{ maxHeight: 280 }}
           showsVerticalScrollIndicator={false}
           className="mb-3"
+          keyboardShouldPersistTaps="handled"
         >
           <View className="gap-y-2">
-            {qrBankChoices.map((app) => (
-              <Pressable
-                key={app.key}
-                onPress={() => handleSelectBankForQrPay(app)}
-                className="flex-row items-center justify-between rounded-2xl px-3.5 py-2.5 border bg-[#FAF5EE] border-[#EDE3D6]"
-              >
-                <View className="flex-row items-center gap-x-3 flex-1 pr-2">
-                  <PaymentSourceIcon
-                    type={app.category}
-                    iconKey={app.key}
-                    iconBase64={app.iconBase64}
-                    brandColor={app.brandColor}
-                    size={38}
-                  />
-                  <View className="flex-1 min-w-0">
-                    <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
-                      {app.name}
-                    </Text>
-                    <Text className="text-[11px] text-text-muted" numberOfLines={1}>
-                      {app.isInstalled ? `${t('profile.installedBadge')} • ` : ''}
-                      {app.supportsVietQrDeeplink
-                        ? t('qr.autofillSupported')
-                        : t('qr.openAndCopyHint')}
-                    </Text>
+            {qrBankChoices.map((app) => {
+              const isAutofill = getVietQrDeeplinkTier(app) === 'autofill';
+              return (
+                <Pressable
+                  key={app.key}
+                  onPress={() => handleSelectBankForQrPay(app)}
+                  className="flex-row items-center justify-between rounded-2xl px-3.5 py-2.5 border bg-[#FAF5EE] border-[#EDE3D6]"
+                >
+                  <View className="flex-row items-center gap-x-3 flex-1 pr-2">
+                    <PaymentSourceIcon
+                      type={app.category}
+                      iconKey={app.key}
+                      iconBase64={app.iconBase64}
+                      brandColor={app.brandColor}
+                      size={38}
+                    />
+                    <View className="flex-1 min-w-0">
+                      <Text className="text-sm font-bold text-text-main" numberOfLines={1}>
+                        {app.name}
+                      </Text>
+                      <Text
+                        className={`text-[11px] font-medium ${isAutofill ? 'text-[#059669]' : 'text-[#D97706]'}`}
+                        numberOfLines={1}
+                      >
+                        {app.isInstalled ? `${t('profile.installedBadge')} • ` : ''}
+                        {isAutofill
+                          ? t('qr.autofillSupported')
+                          : t('qr.saveQrAndOpenHint')}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                <QrCode size={16} color="#FF6B35" />
-              </Pressable>
-            ))}
+                  <QrCode size={16} color="#FF6B35" />
+                </Pressable>
+              );
+            })}
           </View>
         </ScrollView>
 
@@ -870,22 +858,6 @@ export default function AddTransactionScreen() {
           </Text>
         </Pressable>
       </AnimatedBottomSheet>
-
-      {/* Dynamic VietQR Sheet for E-Wallets */}
-      <DynamicVietQrSheet
-        visible={Boolean(dynamicQrState)}
-        onClose={() => {
-          setDynamicQrState(null);
-          navigateAfterSave();
-        }}
-        walletApp={dynamicQrState?.app ?? null}
-        recipientBankBin={params.qrBankBin ?? ''}
-        recipientBankName={params.qrBankName}
-        recipientAccountNumber={params.qrAccountNumber ?? ''}
-        recipientName={params.qrRecipientName}
-        amount={dynamicQrState?.amount ?? 0}
-        description={dynamicQrState?.description ?? ''}
-      />
     </View>
   );
 }
