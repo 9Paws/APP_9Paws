@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { AlertCircle, CheckCircle2, CloudUpload, RotateCw } from 'lucide-react-native';
 import { useSyncStore } from '@/stores/sync.store';
 import {
@@ -8,6 +9,7 @@ import {
 } from '@/components/ui/VibrantProgressBar';
 
 export function ServerSyncModal() {
+  const { t } = useTranslation();
   const visible = useSyncStore((s) => s.pushModalVisible);
   const status = useSyncStore((s) => s.pushStatus);
   const progress = useSyncStore((s) => s.pushProgress);
@@ -48,9 +50,9 @@ export function ServerSyncModal() {
             )}
           </View>
 
-          <Text style={styles.title}>Đồng bộ dữ liệu lên server</Text>
+          <Text style={styles.title}>{t('sync.modalTitle')}</Text>
           <Text style={styles.subtitle}>
-            {error || message || 'Đang tải thông tin từ điện thoại lên server...'}
+            {error || message || t('sync.modalDefaultSubtitle')}
           </Text>
 
           {/* Multi-Stage Vibrant Progress Bar */}
@@ -78,12 +80,12 @@ export function ServerSyncModal() {
           {/* Summary Grid */}
           {summary ? (
             <View style={styles.summaryGrid}>
-              <SummaryPill label="Ví mới" value={summary.walletsCreated} />
-              <SummaryPill label="Giao dịch" value={summary.transactionsCreated} />
-              <SummaryPill label="Ngân sách" value={summary.budgetsCreated} />
-              <SummaryPill label="Định kỳ" value={summary.recurringCreated} />
-              <SummaryPill label="Chia bill" value={summary.splitBillsCreated} />
-              <SummaryPill label="Đã có" value={summary.skippedCount} />
+              <SummaryPill label={t('sync.summaryWallets')} value={summary.walletsCreated} />
+              <SummaryPill label={t('sync.summaryTransactions')} value={summary.transactionsCreated} />
+              <SummaryPill label={t('sync.summaryBudgets')} value={summary.budgetsCreated} />
+              <SummaryPill label={t('sync.summaryRecurring')} value={summary.recurringCreated} />
+              <SummaryPill label={t('sync.summarySplits')} value={summary.splitBillsCreated} />
+              <SummaryPill label={t('sync.summarySkipped')} value={summary.skippedCount} />
             </View>
           ) : null}
 
@@ -99,7 +101,7 @@ export function ServerSyncModal() {
                 accessibilityRole="button"
               >
                 <RotateCw size={16} color="#FFFFFF" />
-                <Text style={styles.primaryBtnText}>Thử lại</Text>
+                <Text style={styles.primaryBtnText}>{t('offline.retry')}</Text>
               </Pressable>
             ) : null}
 
@@ -116,7 +118,11 @@ export function ServerSyncModal() {
               <Text
                 style={isError ? styles.secondaryBtnText : styles.primaryBtnText}
               >
-                {isSyncing ? 'Đồng bộ ngầm' : isDone ? 'Đang đóng...' : 'Đóng'}
+                {isSyncing
+                  ? t('sync.backgroundBtn')
+                  : isDone
+                    ? t('sync.closingBtn')
+                    : t('sync.closeBtn')}
               </Text>
             </Pressable>
           </View>

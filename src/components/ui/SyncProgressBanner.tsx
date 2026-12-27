@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import {
   AlertCircle,
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/VibrantProgressBar';
 
 export function SyncProgressBanner() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const pullStatus = useSyncStore((s) => s.pullStatus);
   const pullProgress = useSyncStore((s) => s.pullProgress);
@@ -44,15 +46,15 @@ export function SyncProgressBanner() {
 
   const title = isPushMode
     ? isDone
-      ? 'Đã đồng bộ dữ liệu lên server'
+      ? t('sync.bannerPushDone')
       : isError
-        ? 'Đồng bộ lên server gián đoạn'
-        : 'Đang đồng bộ ngầm lên server'
+        ? t('sync.bannerPushError')
+        : t('sync.bannerPushSyncing')
     : isDone
-      ? 'Đã đồng bộ dữ liệu từ server'
+      ? t('sync.bannerPullDone')
       : isError
-        ? 'Đồng bộ từ server gián đoạn'
-        : 'Đang đồng bộ dữ liệu từ server';
+        ? t('sync.bannerPullError')
+        : t('sync.bannerPullSyncing');
 
   return (
     <View
@@ -101,7 +103,7 @@ export function SyncProgressBanner() {
               </Text>
             </View>
             <Text style={styles.subtitle} numberOfLines={1}>
-              {message || (isPushMode ? 'Đang đẩy dữ liệu...' : 'Đang tải dữ liệu...')}
+              {message || (isPushMode ? t('sync.bannerPushFallback') : t('sync.bannerPullFallback'))}
             </Text>
           </View>
 
@@ -110,7 +112,7 @@ export function SyncProgressBanner() {
             hitSlop={8}
             style={styles.closeBtn}
             accessibilityRole="button"
-            accessibilityLabel="Đóng thông báo đồng bộ"
+            accessibilityLabel={t('sync.bannerCloseA11y')}
           >
             <X size={14} color="#6B7280" />
           </Pressable>

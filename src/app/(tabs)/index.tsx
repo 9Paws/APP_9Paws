@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -8,12 +9,10 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Image } from 'expo-image';
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
   BarChart3,
   Bell,
   Calendar,
@@ -30,7 +29,9 @@ import { useAuthStore } from '@/stores/auth.store';
 import { useFinanceStore, type TransactionItem } from '@/stores/finance.store';
 import { useSettingsStore } from '@/stores/settings.store';
 import { useUiStore } from '@/stores/ui.store';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { useResponsive } from '@/hooks/useResponsive';
+import { notificationApiService } from '@/services/notification-api.service';
 import {
   formatMonthName,
   formatMonthYear,
@@ -57,24 +58,56 @@ export default function OverviewScreen() {
   const insets = useSafeAreaInsets();
   const { horizontalPadding, floatingFabClearance } = useResponsive();
   const user = useAuthStore((s) => s.user);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { isOffline } = useNetworkStatus();
   const transactions = useFinanceStore((s) => s.transactions);
   const categories = useFinanceStore((s) => s.categories);
   const budgets = useFinanceStore((s) => s.budgets);
   const isIncomeVisible = useUiStore((s) => s.isIncomeVisible);
-  const toggleIncomeVisible = useUiStore((s) => s.toggleIncomeVisible);
   const isExpenseVisible = useUiStore((s) => s.isExpenseVisible);
-  const toggleExpenseVisible = useUiStore((s) => s.toggleExpenseVisible);
+  const hideOverviewAmounts = useUiStore((s) => s.hideOverviewAmounts);
+  const toggleOverviewAmounts = useUiStore((s) => s.toggleOverviewAmounts);
   useSettingsStore((s) => s.currentCurrency);
+  const [unreadCount, setUnreadCount] = useState(0);
   const resetCounterRef = useRef(0);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        hideOverviewAmounts();
+      }
+    });
     return () => {
+      sub.remove();
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current);
       }
     };
-  }, []);
+  }, [hideOverviewAmounts]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (isAuthenticated && !isOffline) {
+        notificationApiService
+          .getUnreadCount()
+          .then((res) => {
+            if (active && typeof res.data?.unreadCount === 'number') {
+              setUnreadCount(res.data.unreadCount);
+            }
+          })
+          .catch(() => {});
+      } else {
+        setUnreadCount(0);
+      }
+
+      return () => {
+        active = false;
+        hideOverviewAmounts();
+      };
+    }, [hideOverviewAmounts, isAuthenticated, isOffline]),
+  );
 
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
@@ -117,17 +150,6 @@ export default function OverviewScreen() {
   const monthTransactions = useMemo(() => {
     const key = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
     return txByMonth.get(key) ?? [];
-  }, [txByMonth, selectedYear, selectedMonth]);
-
-  const prevMonthExpense = useMemo(() => {
-    const prev = new Date(selectedYear, selectedMonth - 1, 1);
-    const key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-    const bucket = txByMonth.get(key) ?? [];
-    let sum = 0;
-    for (const tx of bucket) {
-      if (tx.type === 'expense') sum += tx.amount;
-    }
-    return sum;
   }, [txByMonth, selectedYear, selectedMonth]);
 
   const { totalExpense, totalIncome, categoryBreakdown } = useMemo(() => {
@@ -206,11 +228,6 @@ export default function OverviewScreen() {
     return points;
   }, [txByMonth, selectedYear, selectedMonth, i18n.language]);
 
-  const expenseDeltaPercent = useMemo(() => {
-    if (prevMonthExpense <= 0) return totalExpense > 0 ? 100 : 0;
-    return Math.round(((totalExpense - prevMonthExpense) / prevMonthExpense) * 1000) / 10;
-  }, [totalExpense, prevMonthExpense]);
-
   const totalBudget = budgets.find((b) => b.categoryId === null);
   const foodBudget = budgets.find((b) => b.categoryId === 'exp-food');
 
@@ -275,13 +292,20 @@ export default function OverviewScreen() {
 
           <View style={styles.headerActions}>
             <Pressable
-              onPress={() => router.push('/recurring-transactions')}
+              onPress={() => router.push('/notifications' as Href)}
               hitSlop={6}
               style={styles.headerIconBtn}
               accessibilityRole="button"
-              accessibilityLabel={t('overview.recurringA11y')}
+              accessibilityLabel={t('notifications.title')}
             >
               <Bell size={20} color="#4B5563" strokeWidth={2} />
+              {unreadCount > 0 ? (
+                <View style={styles.unreadBadge}>
+                  <Text style={styles.unreadBadgeText}>
+                    {unreadCount > 9 ? '9+' : String(unreadCount)}
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
 
             <Pressable
@@ -342,145 +366,80 @@ export default function OverviewScreen() {
             </Pressable>
           </View>
 
-          {/* Income / Expense Summary Cards */}
-          <View style={styles.summaryRow}>
+          {/* Unified Hidden Summary Card (ZaloPay Style) */}
+          <View style={styles.unifiedSummaryCard}>
             <Pressable
-              onPress={() =>
-                router.push({ pathname: '/add-transaction', params: { type: 'expense' } })
-              }
-              style={styles.expenseCard}
+              onPress={toggleOverviewAmounts}
+              hitSlop={10}
+              style={styles.unifiedEyeBtn}
               accessibilityRole="button"
-              accessibilityLabel={t('overview.expense')}
+              accessibilityLabel={
+                isExpenseVisible && isIncomeVisible
+                  ? t('overview.hideAmounts')
+                  : t('overview.showAmounts')
+              }
             >
-              <View style={styles.summaryCardTop}>
-                <View style={styles.summaryLabelRow}>
-                  <View style={styles.expenseDot} />
-                  <Text style={styles.summaryLabel}>{t('overview.expense')}</Text>
-                </View>
-                <View style={styles.incomeCardActions}>
-                  <Pressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      toggleExpenseVisible();
-                    }}
-                    hitSlop={10}
-                    style={styles.incomeEyeBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isExpenseVisible ? t('overview.hideIncome') : t('overview.showIncome')
-                    }
-                  >
-                    {isExpenseVisible ? (
-                      <Eye size={15} color="#FF6B35" />
-                    ) : (
-                      <EyeOff size={15} color="#6B7280" />
-                    )}
-                  </Pressable>
-                  <ArrowUpRight size={15} color="#EF4444" />
-                </View>
-              </View>
-              <Text
-                style={styles.expenseAmount}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.78}
-              >
-                {isExpenseVisible ? formatVnd(totalExpense) : '••••••••'}
-              </Text>
-              {!isExpenseVisible ? (
-                <Text style={styles.incomeSubText} numberOfLines={1}>
-                  {t('overview.incomeHiddenHint')}
-                </Text>
-              ) : totalExpense === 0 && prevMonthExpense === 0 ? (
-                <Text style={styles.incomeSubText} numberOfLines={1}>
-                  {t('overview.tapToAddExpense', {
-                    defaultValue: i18n.language.startsWith('vi')
-                      ? 'Chạm để ghi chi tiêu'
-                      : 'Tap to record expense',
-                  })}
-                </Text>
+              {isExpenseVisible && isIncomeVisible ? (
+                <Eye size={22} color="#1F2937" strokeWidth={1.9} />
               ) : (
-                <View style={styles.deltaRow}>
-                  <View
-                    style={[
-                      styles.deltaBadge,
-                      {
-                        backgroundColor:
-                          expenseDeltaPercent > 0
-                            ? '#FF6B35'
-                            : expenseDeltaPercent < 0
-                              ? '#10B981'
-                              : '#9CA3AF',
-                      },
-                    ]}
-                  >
-                    <Text style={styles.deltaBadgeText}>
-                      {expenseDeltaPercent > 0
-                        ? `+${expenseDeltaPercent}%`
-                        : `${expenseDeltaPercent}%`}
-                    </Text>
-                  </View>
-                  <Text style={styles.deltaSubText} numberOfLines={1}>
-                    {t('overview.vsLastMonth', {
-                      defaultValue: i18n.language.startsWith('vi')
-                        ? 'so với tháng trước'
-                        : 'vs last month',
-                    })}
-                  </Text>
-                </View>
+                <EyeOff size={22} color="#1F2937" strokeWidth={1.9} />
               )}
             </Pressable>
 
             <Pressable
               onPress={() =>
+                router.push({ pathname: '/add-transaction', params: { type: 'expense' } })
+              }
+              style={styles.unifiedCol}
+              accessibilityRole="button"
+              accessibilityLabel={t('overview.expense')}
+            >
+              <View style={styles.unifiedLabelRow}>
+                <Text style={styles.unifiedLabel} numberOfLines={1}>
+                  {t('overview.expense')}
+                </Text>
+                <View style={styles.expenseDot} />
+              </View>
+              <View style={styles.unifiedValueRow}>
+                <Text
+                  style={styles.unifiedValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
+                  {isExpenseVisible ? formatVnd(totalExpense) : '••••••••'}
+                </Text>
+                <ChevronRight size={15} color="#FF6B35" strokeWidth={2.4} />
+              </View>
+            </Pressable>
+
+            <View style={styles.unifiedDivider} />
+
+            <Pressable
+              onPress={() =>
                 router.push({ pathname: '/add-transaction', params: { type: 'income' } })
               }
-              style={styles.incomeCard}
+              style={styles.unifiedCol}
               accessibilityRole="button"
               accessibilityLabel={t('overview.income')}
             >
-              <View style={styles.summaryCardTop}>
-                <View style={styles.summaryLabelRow}>
-                  <View style={styles.incomeDot} />
-                  <Text style={styles.summaryLabel}>{t('overview.income')}</Text>
-                </View>
-                <View style={styles.incomeCardActions}>
-                  <Pressable
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      toggleIncomeVisible();
-                    }}
-                    hitSlop={10}
-                    style={styles.incomeEyeBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isIncomeVisible ? t('overview.hideIncome') : t('overview.showIncome')
-                    }
-                  >
-                    {isIncomeVisible ? (
-                      <Eye size={15} color="#059669" />
-                    ) : (
-                      <EyeOff size={15} color="#6B7280" />
-                    )}
-                  </Pressable>
-                  <ArrowDownLeft size={15} color="#10B981" />
-                </View>
+              <View style={styles.unifiedLabelRow}>
+                <Text style={styles.unifiedLabel} numberOfLines={1}>
+                  {t('overview.income')}
+                </Text>
+                <View style={styles.incomeDot} />
               </View>
-              <Text
-                style={styles.incomeAmount}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.78}
-              >
-                {isIncomeVisible ? formatVnd(totalIncome) : '••••••••'}
-              </Text>
-              <Text style={styles.incomeSubText} numberOfLines={1}>
-                {!isIncomeVisible
-                  ? t('overview.incomeHiddenHint')
-                  : totalIncome > totalExpense
-                    ? t('overview.surplusHint')
-                    : t('overview.tapToAddIncome')}
-              </Text>
+              <View style={styles.unifiedValueRow}>
+                <Text
+                  style={styles.unifiedValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
+                  {isIncomeVisible ? formatVnd(totalIncome) : '••••••••'}
+                </Text>
+                <ChevronRight size={15} color="#10B981" strokeWidth={2.4} />
+              </View>
             </Pressable>
           </View>
 
@@ -743,6 +702,27 @@ const styles = StyleSheet.create({
     borderColor: '#F3EAE0',
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  unreadBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  unreadBadgeText: {
+    fontSize: 9,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#FFFFFF',
+    lineHeight: 11,
   },
   avatarBtn: {
     width: 44,
@@ -800,105 +780,75 @@ const styles = StyleSheet.create({
     fontFamily: 'BeVietnamPro_700Bold',
     color: '#1F2937',
   },
-  summaryRow: {
+  unifiedSummaryCard: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#F3EAE0',
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     marginBottom: 14,
+    shadowColor: '#1F2937',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  expenseCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 16,
-    backgroundColor: '#FFF8F5',
-    borderWidth: 1,
-    borderColor: '#FFE3D6',
-    padding: 14,
-  },
-  incomeCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 16,
-    backgroundColor: '#F4FBF8',
-    borderWidth: 1,
-    borderColor: '#D1FAE5',
-    padding: 14,
-  },
-  summaryCardTop: {
-    flexDirection: 'row',
+  unifiedEyeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
+    justifyContent: 'center',
+    marginRight: 8,
   },
-  incomeCardActions: {
+  unifiedCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  unifiedLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    marginBottom: 4,
   },
-  incomeEyeBtn: {
-    padding: 2,
-    borderRadius: 999,
+  unifiedLabel: {
+    fontSize: 13,
+    fontFamily: 'BeVietnamPro_500Medium',
+    color: '#6B7280',
   },
-  summaryLabelRow: {
+  unifiedValueRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
+  },
+  unifiedValue: {
+    fontSize: 15,
+    fontFamily: 'BeVietnamPro_800ExtraBold',
+    color: '#0F172A',
+    letterSpacing: 0.8,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  unifiedDivider: {
+    width: 1,
+    height: 36,
+    backgroundColor: '#EFE6DA',
+    marginHorizontal: 12,
   },
   expenseDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: '#EF4444',
   },
   incomeDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: '#10B981',
-  },
-  summaryLabel: {
-    fontSize: 12,
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#1F2937',
-  },
-  expenseAmount: {
-    fontSize: 16,
-    fontFamily: 'BeVietnamPro_800ExtraBold',
-    color: '#FF6B35',
-  },
-  incomeAmount: {
-    fontSize: 16,
-    fontFamily: 'BeVietnamPro_800ExtraBold',
-    color: '#10B981',
-  },
-  deltaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    flexShrink: 1,
-  },
-  deltaBadge: {
-    borderRadius: 999,
-    backgroundColor: '#FF6B35',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  deltaBadgeText: {
-    fontSize: 10,
-    fontFamily: 'BeVietnamPro_700Bold',
-    color: '#FFFFFF',
-  },
-  deltaSubText: {
-    fontSize: 10,
-    fontFamily: 'BeVietnamPro_400Regular',
-    color: '#6B7280',
-    flexShrink: 1,
-  },
-  incomeSubText: {
-    marginTop: 10,
-    fontSize: 10,
-    fontFamily: 'BeVietnamPro_500Medium',
-    color: '#6B7280',
   },
   qrBanner: {
     flexDirection: 'row',

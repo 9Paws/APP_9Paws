@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -29,7 +31,7 @@ export function getProgressPalette(
       accent: '#DC2626',
       softBg: '#FEE2E2',
       trackBg: '#FEE2E2',
-      label: 'Lỗi đồng bộ',
+      label: i18n.t('sync.stageError'),
     };
   }
   if (status === 'done' || progress >= 100) {
@@ -38,7 +40,7 @@ export function getProgressPalette(
       accent: '#059669',
       softBg: '#D1FAE5',
       trackBg: '#DCFCE7',
-      label: 'Hoàn tất',
+      label: i18n.t('sync.stageDone'),
     };
   }
   if (progress < 25) {
@@ -47,7 +49,7 @@ export function getProgressPalette(
       accent: '#EA580C',
       softBg: '#FFF7ED',
       trackBg: '#FEF3C7',
-      label: 'Khởi tạo',
+      label: i18n.t('sync.stageInit'),
     };
   }
   if (progress < 55) {
@@ -56,7 +58,7 @@ export function getProgressPalette(
       accent: '#E11D48',
       softBg: '#FFF1F2',
       trackBg: '#FFE4E6',
-      label: 'Đang tải',
+      label: i18n.t('sync.stageLoading'),
     };
   }
   if (progress < 85) {
@@ -65,7 +67,7 @@ export function getProgressPalette(
       accent: '#7C3AED',
       softBg: '#F3E8FF',
       trackBg: '#EDE9FE',
-      label: 'Đang xử lý',
+      label: i18n.t('sync.stageProcessing'),
     };
   }
   return {
@@ -73,16 +75,16 @@ export function getProgressPalette(
     accent: '#0284C7',
     softBg: '#E0F2FE',
     trackBg: '#E0F2FE',
-    label: 'Sắp xong',
+    label: i18n.t('sync.stageAlmostDone'),
   };
 }
 
 const MILESTONES = [
-  { threshold: 5, label: 'Kết nối' },
-  { threshold: 25, label: 'Ví' },
-  { threshold: 55, label: 'Giao dịch' },
-  { threshold: 80, label: 'Ngân sách' },
-  { threshold: 100, label: 'Xong' },
+  { threshold: 5, key: 'sync.milestoneConnect' },
+  { threshold: 25, key: 'sync.milestoneWallets' },
+  { threshold: 55, key: 'sync.milestoneTransactions' },
+  { threshold: 80, key: 'sync.milestoneBudgets' },
+  { threshold: 100, key: 'sync.milestoneDone' },
 ] as const;
 
 interface VibrantProgressBarProps {
@@ -98,6 +100,7 @@ export function VibrantProgressBar({
   height = 10,
   showMilestones = false,
 }: VibrantProgressBarProps) {
+  const { t } = useTranslation();
   const gradId = useId().replace(/:/g, '');
   const clamped = Math.min(100, Math.max(0, progress));
   const palette = getProgressPalette(clamped, status);
@@ -205,7 +208,7 @@ export function VibrantProgressBar({
           {MILESTONES.map((m) => {
             const reached = clamped >= m.threshold;
             return (
-              <View key={m.label} style={styles.milestoneItem}>
+              <View key={m.key} style={styles.milestoneItem}>
                 <View
                   style={[
                     styles.milestoneDot,
@@ -222,7 +225,7 @@ export function VibrantProgressBar({
                     reached && { color: palette.accent, fontFamily: 'BeVietnamPro_700Bold' },
                   ]}
                 >
-                  {m.label}
+                  {t(m.key)}
                 </Text>
               </View>
             );
