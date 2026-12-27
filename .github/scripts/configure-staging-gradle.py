@@ -30,7 +30,7 @@ if not all([store_pass, key_alias, key_pass]):
 with open(build_gradle_path, "r", encoding="utf-8") as f:
     content = f.read()
 
-# 3. Chống chèn lặp: Thiết lập signingConfigs.release với cả V1 và V2 Signing
+# 3. Chống chèn lặp: Thiết lập signingConfigs.release với V1, V2 và V3 Signing
 if "signingConfigs.release" in content:
     print("Keystore configuration already exists in build.gradle, skipping.")
 else:
@@ -43,32 +43,41 @@ else:
                 keyPassword '{key_pass}'
                 v1SigningEnabled true
                 v2SigningEnabled true
+                v3SigningEnabled true
             }}
         }}
     """
-    content = content.replace("buildTypes {", signing_block + "\n    buildTypes {")
-    content = content.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
-    print("Configured signingConfigs.release with V1 and V2 Signing successfully.")
+    content = content.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+    content = re.sub(
+        r"(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug",
+        r"\1signingConfig signingConfigs.release",
+        content,
+        count=1,
+    )
+    print("Configured signingConfigs.release with V1, V2, and V3 Signing successfully.")
 
 # 4. Cấu hình kiến trúc mục tiêu (mặc định x32: armeabi-v7a)
 target_archs = [a.strip() for a in os.environ.get("TARGET_ARCHS", "armeabi-v7a").split(",") if a.strip()]
 abi_filters_str = ", ".join(f'"{a}"' for a in target_archs)
 gradle_archs_str = ",".join(target_archs)
 
-if "abiFilters" not in content:
+if "abiFilters" in content:
+    content = re.sub(r"abiFilters\s+[^\n]+", f"abiFilters {abi_filters_str}", content)
+    print(f"Updated NDK abiFilters: {abi_filters_str}")
+else:
+    res_configs_line = "" if 'resConfigs "vi", "en"' in content else '\n        resConfigs "vi", "en"'
     abi_filter = f"""
         ndk {{
             abiFilters {abi_filters_str}
-        }}
-        resConfigs "vi", "en"
+        }}{res_configs_line}
     """
-    content = content.replace("defaultConfig {", "defaultConfig {\n" + abi_filter)
+    content = content.replace("defaultConfig {", "defaultConfig {\n" + abi_filter, 1)
     print(f"Configured NDK abiFilters: {abi_filters_str}")
 
-# 5. Tối ưu packagingOptions: giữ useLegacyPackaging false để tương thích chuẩn Android, loại bỏ debug symbols
+# 5. Tối ưu packagingOptions: giữ useLegacyPackaging false để tương thích chuẩn Android 9/10/11+ (Galaxy A10), loại bỏ debug symbols
 target_legacy = "useLegacyPackaging enableLegacyPackaging.toBoolean()"
 if target_legacy in content:
-    replacement_packaging = """useLegacyPackaging true
+    replacement_packaging = """useLegacyPackaging false
             keepDebugSymbols = []
         }
         resources {
@@ -89,7 +98,10 @@ if target_legacy in content:
                 "META-INF/proguard/*"
             ]"""
     content = content.replace(target_legacy, replacement_packaging)
-    print("Optimized packagingOptions: compatible packaging and stripped metadata.")
+    print("Optimized packagingOptions: compatible packaging (useLegacyPackaging false) and stripped metadata.")
+elif re.search(r"useLegacyPackaging\s+true", content):
+    content = re.sub(r"useLegacyPackaging\s+true", "useLegacyPackaging false", content)
+    print("Updated packagingOptions: switched useLegacyPackaging to false for Android 9/10/11+ compatibility.")
 
 # Kích hoạt bytecode optimization với proguard-android-optimize.txt
 if 'getDefaultProguardFile("proguard-android.txt")' in content:
@@ -115,40 +127,30 @@ if os.path.exists(gradle_properties_path):
     with open(gradle_properties_path, "r", encoding="utf-8") as f:
         props = f.read()
 
-    # (A) Thiết lập kiến trúc mục tiêu theo TARGET_ARCHS (loại bỏ giả lập x86/x86_64)
-    props = re.sub(r"reactNativeArchitectures=.*", f"reactNativeArchitectures={gradle_archs_str}", props)
+    def set_gradle_prop(text, key, value):
+        pattern = rf"(?m)^{re.escape(key)}=.*$"
+        if re.search(pattern, text):
+            return re.sub(pattern, f"{key}={value}", text)
+        return text.rstrip() + f"\n{key}={value}\n"
 
-    # (B) useLegacyPackaging=false để không bị lỗi Package Invalid trên Android 9/10/11+
-    props = re.sub(r"expo\.useLegacyPackaging=.*", "expo.useLegacyPackaging=true", props)
-    # Tat bo giai ma WebP goc cua React Native (tiet kiem ~5MB .so)
-    props = re.sub(r"expo\.webp\.enabled=.*", "expo.webp.enabled=false", props)
+    desired_props = {
+        "reactNativeArchitectures": gradle_archs_str,
+        "expo.useLegacyPackaging": "false",
+        "expo.webp.enabled": "false",
+        "expo.gif.enabled": "false",
+        "android.enableShrinkResourcesInReleaseBuilds": "true",
+        "android.enableMinifyInReleaseBuilds": "true",
+        "org.gradle.parallel": "true",
+        "org.gradle.caching": "true",
+        "org.gradle.jvmargs": "-Xmx4608m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8",
+        "android.enablePngCrunchInReleaseBuilds": "true",
+        "android.enableR8.fullMode": "true",
+        "android.enableResourceOptimizations": "true",
+        "android.enableBundleCompression": "true",
+    }
 
-    # (C) Tắt GIF native decoder thừa
-    props = re.sub(r"expo\.gif\.enabled=.*", "expo.gif.enabled=false", props)
-
-    # (D) Bật Resource Shrinking & R8 Minify
-    if "android.enableShrinkResourcesInReleaseBuilds=" in props:
-        props = re.sub(r"android\.enableShrinkResourcesInReleaseBuilds=.*", "android.enableShrinkResourcesInReleaseBuilds=true", props)
-    else:
-        props += "\nandroid.enableShrinkResourcesInReleaseBuilds=true\n"
-
-    if "android.enableMinifyInReleaseBuilds=" in props:
-        props = re.sub(r"android\.enableMinifyInReleaseBuilds=.*", "android.enableMinifyInReleaseBuilds=true", props)
-    else:
-        props += "\nandroid.enableMinifyInReleaseBuilds=true\n"
-
-    # (E) Tăng tốc Gradle build song song & RAM và R8 Full Mode
-    optimizations = """
-# CI/CD Performance Flags & Extreme APK Shrinking
-org.gradle.parallel=true
-org.gradle.caching=true
-org.gradle.jvmargs=-Xmx4608m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8
-android.enablePngCrunchInReleaseBuilds=true
-android.enableR8.fullMode=true
-android.enableResourceOptimizations=true
-android.enableBundleCompression=true
-"""
-    props += optimizations
+    for k, v in desired_props.items():
+        props = set_gradle_prop(props, k, v)
 
     with open(gradle_properties_path, "w", encoding="utf-8") as f:
         f.write(props)
