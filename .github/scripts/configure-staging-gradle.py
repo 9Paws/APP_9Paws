@@ -41,19 +41,22 @@ else:
                 storePassword '{store_pass}'
                 keyAlias '{key_alias}'
                 keyPassword '{key_pass}'
-                v1SigningEnabled true
-                v2SigningEnabled true
-                v3SigningEnabled true
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
             }}
         }}
     """
-    content = content.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
-    content = re.sub(
-        r"(release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug",
+    content, replaced = re.subn(
+        r"(buildTypes\s*\{[\s\S]*?\brelease\s*\{[^{}]*?)signingConfig\s+signingConfigs\.debug",
         r"\1signingConfig signingConfigs.release",
         content,
         count=1,
     )
+    if replaced == 0:
+        print("Error: Could not find signingConfig signingConfigs.debug inside buildTypes.release!")
+        sys.exit(1)
+    content = content.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
     print("Configured signingConfigs.release with V1, V2, and V3 Signing successfully.")
 
 # 4. Cấu hình kiến trúc mục tiêu (mặc định x32: armeabi-v7a)
