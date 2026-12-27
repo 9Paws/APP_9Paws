@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Landmark, Pencil } from 'lucide-react-native';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
@@ -9,6 +9,7 @@ import type { ExtractedTransaction } from '@/lib/miumiu-parser';
 interface TransactionExtractCardProps {
   extracted: ExtractedTransaction;
   isConfirmed: boolean;
+  isConfirming?: boolean;
   onConfirm: () => void;
   onEdit: () => void;
 }
@@ -16,6 +17,7 @@ interface TransactionExtractCardProps {
 export const TransactionExtractCard = React.memo(function TransactionExtractCard({
   extracted,
   isConfirmed,
+  isConfirming = false,
   onConfirm,
   onEdit,
 }: TransactionExtractCardProps) {
@@ -108,22 +110,35 @@ export const TransactionExtractCard = React.memo(function TransactionExtractCard
       <View className="gap-y-2">
         <Pressable
           onPress={onConfirm}
-          disabled={isConfirmed}
+          disabled={isConfirmed || isConfirming}
           className={`flex-row items-center justify-center gap-x-2 rounded-full py-3 ${
-            isConfirmed ? 'bg-[#10B981]' : 'bg-[#FF6B35] active:opacity-85'
+            isConfirmed
+              ? 'bg-[#10B981]'
+              : isConfirming
+                ? 'bg-[#FF6B35]/75'
+                : 'bg-[#FF6B35] active:opacity-85'
           }`}
           accessibilityRole="button"
-          accessibilityState={{ disabled: isConfirmed }}
+          accessibilityState={{ disabled: isConfirmed || isConfirming }}
         >
-          <CheckCircle2 size={17} color="#FFFFFF" strokeWidth={2.3} />
+          {isConfirming ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <CheckCircle2 size={17} color="#FFFFFF" strokeWidth={2.3} />
+          )}
           <Text className="text-sm font-extrabold text-white">
-            {isConfirmed ? t('chat.savedBadge') : t('chat.confirmSave')}
+            {isConfirmed
+              ? t('chat.savedBadge')
+              : isConfirming
+                ? t('chat.savingDraft')
+                : t('chat.confirmSave')}
           </Text>
         </Pressable>
 
         {!isConfirmed ? (
           <Pressable
             onPress={onEdit}
+            disabled={isConfirming}
             className="flex-row items-center justify-center gap-x-1.5 rounded-full py-2.5 bg-[#FAF4EC] border border-[#EDE2D4] active:opacity-80"
             accessibilityRole="button"
           >

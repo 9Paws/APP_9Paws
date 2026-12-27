@@ -152,10 +152,6 @@ const withAndroidOptimizations = (config) => {
                 "META-INF/INDEX.LIST",
                 "META-INF/proguard/*",
                 "META-INF/com.android.tools/**",
-                "META-INF/versions/**",
-                "kotlin/**",
-                "**/*.kotlin_builtins",
-                "**/*.kotlin_metadata",
                 "google/protobuf/*.proto",
                 "**/README.txt"
             ]`;
