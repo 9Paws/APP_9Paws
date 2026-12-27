@@ -5,6 +5,7 @@ import {
   type CloudSyncSummary,
   type PullSyncSummary,
 } from '@/lib/cloud-sync';
+import i18n from '@/i18n';
 import { useToastStore } from '@/stores/toast.store';
 
 export type SyncStatus = 'idle' | 'syncing' | 'done' | 'error';
@@ -70,7 +71,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     set({
       pullStatus: 'syncing',
       pullProgress: 5,
-      pullMessage: 'Đang chuẩn bị đồng bộ dữ liệu từ server...',
+      pullMessage: i18n.t('sync.pullPreparing'),
       pullSummary: null,
       pullError: null,
     });
@@ -86,7 +87,10 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       set({
         pullStatus: 'done',
         pullProgress: 100,
-        pullMessage: `Đã đồng bộ ${summary.walletsCount} ví, ${summary.transactionsCount} giao dịch từ server`,
+        pullMessage: i18n.t('sync.pullDoneSummary', {
+          wallets: summary.walletsCount,
+          transactions: summary.transactionsCount,
+        }),
         pullSummary: summary,
         pullError: null,
       });
@@ -97,8 +101,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     } catch (err) {
       const msg =
         err instanceof Error && err.message !== 'UNAUTHENTICATED'
-          ? 'Không thể tải đầy đủ dữ liệu từ server.'
-          : 'Phiên đăng nhập chưa sẵn sàng.';
+          ? i18n.t('sync.pullPartialError')
+          : i18n.t('sync.pullAuthError');
       set({
         pullStatus: 'error',
         pullError: msg,
@@ -136,7 +140,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       pushModalVisible: true,
       pushStatus: 'syncing',
       pushProgress: 4,
-      pushMessage: 'Đang kết nối tới server...',
+      pushMessage: i18n.t('sync.pushConnecting'),
       pushSummary: null,
       pushError: null,
     });
@@ -153,7 +157,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       set({
         pushStatus: 'done',
         pushProgress: 100,
-        pushMessage: 'Đồng bộ hoàn tất!',
+        pushMessage: i18n.t('sync.pushDone'),
         pushSummary: summary,
         pushError: null,
       });
@@ -167,7 +171,13 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
       useToastStore.getState().showToast({
         type: summary.failedCount > 0 && totalSynced === 0 ? 'error' : 'success',
-        message: `Đã đồng bộ ${summary.walletsCreated} ví, ${summary.transactionsCreated} giao dịch, ${summary.budgetsCreated} ngân sách, ${summary.recurringCreated} định kỳ, ${summary.splitBillsCreated} bill lên server.`,
+        message: i18n.t('sync.pushToastSummary', {
+          wallets: summary.walletsCreated,
+          transactions: summary.transactionsCreated,
+          budgets: summary.budgetsCreated,
+          recurring: summary.recurringCreated,
+          splits: summary.splitBillsCreated,
+        }),
       });
 
       const closeDelay = get().pushModalVisible ? 900 : 2200;
@@ -178,8 +188,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     } catch {
       set({
         pushStatus: 'error',
-        pushMessage: 'Không thể đồng bộ dữ liệu lên server. Vui lòng thử lại.',
-        pushError: 'Không thể đồng bộ dữ liệu lên server. Vui lòng kiểm tra kết nối mạng.',
+        pushMessage: i18n.t('sync.pushErrorShort'),
+        pushError: i18n.t('sync.pushErrorLong'),
       });
     }
   },

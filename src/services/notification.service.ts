@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import i18n from '@/i18n';
 
 export const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
@@ -93,8 +94,8 @@ export const scheduleFixedReminders = async (): Promise<void> => {
     await expoNotificationsModule.scheduleNotificationAsync({
       identifier: DAILY_REMINDER_ID,
       content: {
-        title: 'Nhắc nhở ghi chép 9Paws',
-        body: 'Đã đến giờ ghi chép chi tiêu hôm nay cùng Miu Miu!',
+        title: i18n.t('notifications.dailyReminderTitle'),
+        body: i18n.t('notifications.dailyReminderBody'),
         sound: true,
       },
       trigger: {

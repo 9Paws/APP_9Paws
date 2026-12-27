@@ -5,9 +5,10 @@ import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import {
   findBankingAppByBin,
   findBankingAppByKey,
-  supportsVietQrDeeplink,
+  getVietQrDeeplinkTier,
   type BankingAppCatalogEntry,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
+import { PUBLIC_WEB_BASE_URL } from '@/lib/split-url';
 
 export interface ParsedQrPayment {
   raw: string;
@@ -169,6 +170,7 @@ export interface VietQrDeepLinkParams {
   amount?: number;
   description?: string;
   recipientName?: string;
+  returnUrl?: string;
 }
 
 export function crc16CcittFalse(input: string): string {
@@ -243,9 +245,11 @@ export function buildVietQrPayload(params: {
 }
 
 export function buildVietQrDeepLink(params: VietQrDeepLinkParams): string {
+  const cleanAccount = params.accountNumber.trim();
+  const cleanBin = params.bankBin.trim();
   const queryParts: string[] = [
-    `app=${encodeURIComponent(params.appId)}`,
-    `ba=${encodeURIComponent(`${params.accountNumber}@${params.bankBin}`)}`,
+    `app=${encodeURIComponent(params.appId.trim())}`,
+    `ba=${encodeURIComponent(cleanAccount)}@${encodeURIComponent(cleanBin)}`,
   ];
 
   if (params.amount && params.amount > 0) {
@@ -258,8 +262,19 @@ export function buildVietQrDeepLink(params: VietQrDeepLinkParams): string {
   if (params.recipientName?.trim()) {
     queryParts.push(`bn=${encodeURIComponent(params.recipientName.trim())}`);
   }
+  const returnUrl = params.returnUrl?.trim().startsWith('https://')
+    ? params.returnUrl.trim()
+    : PUBLIC_WEB_BASE_URL;
+  queryParts.push(`url=${encodeURIComponent(returnUrl)}`);
 
   return `https://dl.vietqr.io/pay?${queryParts.join('&')}`;
+}
+
+export function buildVietQrOpenAppLink(appId: string, returnUrl?: string): string {
+  const resolvedReturn = returnUrl?.trim().startsWith('https://')
+    ? returnUrl.trim()
+    : PUBLIC_WEB_BASE_URL;
+  return `https://dl.vietqr.io/pay?app=${encodeURIComponent(appId.trim())}&url=${encodeURIComponent(resolvedReturn)}`;
 }
 
 export interface OpenTransferParams {
@@ -273,11 +288,30 @@ export interface OpenTransferParams {
 
 export type OpenTransferResult = {
   opened: boolean;
-  mode: 'vietqr_deeplink' | 'app_scheme' | 'clipboard_only';
+  mode: 'vietqr_autofill' | 'vietqr_open' | 'app_scheme' | 'clipboard_only';
+  qrSaved: boolean;
   appName?: string;
 };
 
 async function tryOpenAppSchemes(entry: BankingAppCatalogEntry): Promise<boolean> {
+  if (Platform.OS === 'android') {
+    for (const pkg of entry.androidPackages) {
+      const schemePart = entry.urlSchemes[0] ? `scheme=${entry.urlSchemes[0]};` : '';
+      try {
+        await Linking.openURL(`intent://#Intent;${schemePart}package=${pkg};end`);
+        return true;
+      } catch {
+        // Try bare package intent
+      }
+      try {
+        await Linking.openURL(`intent://#Intent;package=${pkg};end`);
+        return true;
+      } catch {
+        // Try next Android package
+      }
+    }
+  }
+
   for (const scheme of entry.urlSchemes) {
     const url = `${scheme}://`;
     try {
@@ -289,35 +323,43 @@ async function tryOpenAppSchemes(entry: BankingAppCatalogEntry): Promise<boolean
     } catch {
       // Try next URL scheme
     }
-  }
-
-  if (Platform.OS === 'android') {
-    for (const pkg of entry.androidPackages) {
-      try {
-        await Linking.openURL(`intent://#Intent;package=${pkg};end`);
-        return true;
-      } catch {
-        // Try next Android package
-      }
+    try {
+      await Linking.openURL(url);
+      return true;
+    } catch {
+      // Try next URL scheme
     }
   }
 
   return false;
 }
 
+async function copyTransferBackup(params: OpenTransferParams): Promise<void> {
+  const clipboardLines = [
+    params.recipientAccountNumber ? `STK: ${params.recipientAccountNumber}` : null,
+    params.amount > 0 ? `Số tiền: ${params.amount}` : null,
+    params.description ? `Nội dung: ${params.description}` : null,
+  ].filter(Boolean);
+
+  if (clipboardLines.length > 0) {
+    await Clipboard.setStringAsync(
+      params.recipientAccountNumber && !params.description
+        ? params.recipientAccountNumber
+        : clipboardLines.join(' | '),
+    ).catch(() => {});
+  }
+}
+
 export async function openBankingAppWithTransfer(
   params: OpenTransferParams,
 ): Promise<OpenTransferResult> {
   const senderEntry = findBankingAppByKey(params.senderAppKey);
-  const canUseVietQrDeeplink = Boolean(
-    supportsVietQrDeeplink(senderEntry) &&
-      senderEntry?.vietQrAppId &&
-      params.recipientBankBin &&
-      params.recipientAccountNumber,
-  );
+  const tier = getVietQrDeeplinkTier(senderEntry);
+  const hasRecipient = Boolean(params.recipientBankBin && params.recipientAccountNumber);
 
+  // Tier 1: VietQR Autofill (MB, VietinBank, BIDV, ACB, OCB)
   if (
-    canUseVietQrDeeplink &&
+    tier === 'autofill' &&
     senderEntry?.vietQrAppId &&
     params.recipientBankBin &&
     params.recipientAccountNumber
@@ -335,34 +377,55 @@ export async function openBankingAppWithTransfer(
       await Linking.openURL(deepLink);
       return {
         opened: true,
-        mode: 'vietqr_deeplink',
+        mode: 'vietqr_autofill',
+        qrSaved: false,
         appName: senderEntry.name,
       };
     } catch {
-      // Fall through to URL scheme + clipboard
+      // Fall through to QR save + app open
     }
   }
 
-  const clipboardLines = [
-    params.recipientAccountNumber ? `STK: ${params.recipientAccountNumber}` : null,
-    params.amount > 0 ? `Số tiền: ${params.amount}` : null,
-    params.description ? `Nội dung: ${params.description}` : null,
-  ].filter(Boolean);
-
-  if (clipboardLines.length > 0) {
-    await Clipboard.setStringAsync(
-      params.recipientAccountNumber && !params.description
-        ? params.recipientAccountNumber
-        : clipboardLines.join(' | '),
-    ).catch(() => {});
+  // Tier 2 & 3: Auto-download dynamic QR image to gallery + copy summary before launching app
+  let qrSaved = false;
+  if (hasRecipient && params.recipientBankBin && params.recipientAccountNumber) {
+    const qrUrl = buildDynamicVietQrImageUrl({
+      bankBin: params.recipientBankBin,
+      accountNumber: params.recipientAccountNumber,
+      amount: params.amount,
+      description: params.description,
+      recipientName: params.recipientName,
+      template: 'compact2',
+    });
+    const saveRes = await shareDynamicVietQrImage(qrUrl);
+    qrSaved = saveRes.ok;
   }
 
+  await copyTransferBackup(params);
+
+  // Tier 2: VietQR open-only deeplink (VCB, TCB, VPB, TPB, VIB, etc.)
+  if (tier === 'vietqr_open' && senderEntry?.vietQrAppId) {
+    try {
+      await Linking.openURL(buildVietQrOpenAppLink(senderEntry.vietQrAppId));
+      return {
+        opened: true,
+        mode: 'vietqr_open',
+        qrSaved,
+        appName: senderEntry.name,
+      };
+    } catch {
+      // Fall back to direct URL scheme / Android package intent
+    }
+  }
+
+  // Tier 3 (and fallback for Tier 1/2): Direct URL scheme / Android package intent
   if (senderEntry) {
     const openedScheme = await tryOpenAppSchemes(senderEntry);
     if (openedScheme) {
       return {
         opened: true,
         mode: 'app_scheme',
+        qrSaved,
         appName: senderEntry.name,
       };
     }
@@ -371,6 +434,7 @@ export async function openBankingAppWithTransfer(
   return {
     opened: false,
     mode: 'clipboard_only',
+    qrSaved,
     appName: senderEntry?.name,
   };
 }

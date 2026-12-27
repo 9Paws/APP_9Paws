@@ -91,6 +91,7 @@ import {
 import {
   findBankingAppByKey,
   getAllBankingAppsSorted,
+  hasVietQrBin,
 } from '@/plugins/expo-banking-apps-detector/src/BankingAppsDetector';
 import { DateTimePickerModal } from '@/components/add/DateTimePickerModal';
 import { NumericKeypad } from '@/components/add/NumericKeypad';
@@ -343,7 +344,16 @@ export default function CreateSplitScreen() {
 
   // Step 4 VietQR & Payment source fields
   const receivingWallets = useMemo(
-    () => wallets.filter((w) => w.type === 'bank' || w.type === 'wallet'),
+    () =>
+      wallets.filter((w) => {
+        if (w.type === 'bank') return true;
+        if (w.type !== 'wallet') return false;
+        const app =
+          findBankingAppByKey(w.icon || w.linkedAppPackage) ??
+          findBankingAppByKey(w.bankName) ??
+          findBankingAppByKey(w.name);
+        return hasVietQrBin(app);
+      }),
     [wallets],
   );
   const defaultWallet = wallets.find((w) => w.isDefault) ?? wallets[0];
@@ -651,7 +661,10 @@ export default function CreateSplitScreen() {
     [expenseCategories],
   );
 
-  const allBankCatalog = useMemo(() => getAllBankingAppsSorted([]), []);
+  const allBankCatalog = useMemo(
+    () => getAllBankingAppsSorted([]).filter((app) => hasVietQrBin(app)),
+    [],
+  );
 
   useEffect(() => {
     if (!pendingReceivingQr) return;
@@ -847,37 +860,110 @@ export default function CreateSplitScreen() {
         return;
       }
 
-      // Step A: Resolve BE wallet UUID
-      let backendWallet: WalletResponse | undefined;
-      let resolvedBackendWalletId: string | undefined =
-        selectedWalletObj && isUuid(selectedWalletObj.id) ? selectedWalletObj.id : undefined;
+      // Step A: Resolve BE wallet UUID & Step B: Resolve VietQR BIN / provider
+      const matchedCatalogApp = findBankingAppByKey(
+        manualBankKey ||
+          selectedWalletObj?.icon ||
+          selectedWalletObj?.linkedAppPackage ||
+          selectedWalletObj?.bankName ||
+          resolvedBankName,
+      );
+      const validBin =
+        bankBin && /^\d{6}$/.test(bankBin)
+          ? bankBin
+          : matchedCatalogApp?.vietQrBin && /^\d{6}$/.test(matchedCatalogApp.vietQrBin)
+            ? matchedCatalogApp.vietQrBin
+            : undefined;
 
-      if (!resolvedBackendWalletId) {
-        let beWallets: WalletResponse[] = [];
+      // Resolve BE vietqrProviderId ONLY when BE provider actually has a matching 6-digit binCode
+      let resolvedVietqrProviderId: string | undefined;
+      if (validBin || resolvedBankName) {
         try {
-          const beWalletsRes = await walletService.list();
-          beWallets = (beWalletsRes.data?.wallets ?? []).filter((w) => !w.isArchived);
+          let providers = providersCacheRef.current;
+          if (!providers) {
+            const providersRes = await providerService.list();
+            providers = providersRes.data ?? [];
+            providersCacheRef.current = providers;
+          }
+          const byBin = validBin
+            ? providers.find(
+                (p) => p.binCode?.trim() === validBin && /^\d{6}$/.test(p.binCode.trim()),
+              )
+            : undefined;
+          const normalizedBankName = resolvedBankName.trim().toLowerCase();
+          const byName =
+            !byBin && normalizedBankName
+              ? providers.find(
+                  (p) =>
+                    p.binCode &&
+                    /^\d{6}$/.test(p.binCode.trim()) &&
+                    (p.shortName?.trim().toLowerCase() === normalizedBankName ||
+                      p.code?.trim().toLowerCase() === normalizedBankName ||
+                      p.fullName?.trim().toLowerCase() === normalizedBankName ||
+                      p.fullName?.trim().toLowerCase().includes(normalizedBankName)),
+                )
+              : undefined;
+          resolvedVietqrProviderId = (byBin ?? byName)?.id;
         } catch (err) {
-          showBeError('Không lấy được ví trên máy chủ', err);
-          return;
+          if (__DEV__) {
+            console.warn('[CreateSplit] Failed to resolve VietQR provider:', err);
+          }
         }
+      }
 
+      // Resolve BE receivingWalletId.
+      // IMPORTANT: BE SplitBillServiceImpl.resolveBankBin checks receivingWallet.provider.binCode BEFORE request.vietqrBankBin.
+      // When resolvedVietqrProviderId is undefined (e.g. MoMo 971025 / ZaloPay 971101), we must pick a BE wallet
+      // whose provider.binCode is blank/null so BE uses request.vietqrBankBin!
+      let beWallets: WalletResponse[] = [];
+      try {
+        const beWalletsRes = await walletService.list();
+        beWallets = (beWalletsRes.data?.wallets ?? []).filter((w) => !w.isArchived);
+      } catch (err) {
+        showBeError('Không lấy được ví trên máy chủ', err);
+        return;
+      }
+
+      let backendWallet: WalletResponse | undefined =
+        selectedWalletObj && isUuid(selectedWalletObj.id)
+          ? beWallets.find((w) => w.id === selectedWalletObj.id)
+          : undefined;
+      let resolvedBackendWalletId: string | undefined = backendWallet?.id;
+
+      const needsNullBinWallet = !resolvedVietqrProviderId && Boolean(validBin);
+      const hasWalletBinConflict =
+        needsNullBinWallet &&
+        Boolean(backendWallet?.provider?.binCode && /^\d{6}$/.test(backendWallet.provider.binCode.trim()));
+
+      if (!resolvedBackendWalletId || hasWalletBinConflict) {
         const beReceivingWallets = beWallets.filter(
           (w) => w.type === 'BANK' || w.type === 'E_WALLET',
         );
-        const matched =
-          (selectedWalletObj
-            ? beReceivingWallets.find(
-                (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
-              ) ??
-              beWallets.find(
-                (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
-              )
-            : undefined) ??
-          beReceivingWallets.find((w) => w.isDefault) ??
-          beReceivingWallets[0] ??
-          beWallets.find((w) => w.isDefault) ??
-          beWallets[0];
+        const nullBinWallets = beWallets.filter(
+          (w) => !w.provider?.binCode || !w.provider.binCode.trim(),
+        );
+
+        const matched = needsNullBinWallet
+          ? (selectedWalletObj
+              ? nullBinWallets.find(
+                  (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
+                )
+              : undefined) ??
+            nullBinWallets.find((w) => w.type === 'E_WALLET') ??
+            nullBinWallets.find((w) => w.type === 'CASH') ??
+            nullBinWallets[0]
+          : (selectedWalletObj
+              ? beReceivingWallets.find(
+                  (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
+                ) ??
+                beWallets.find(
+                  (w) => w.name.trim().toLowerCase() === selectedWalletObj.name.trim().toLowerCase(),
+                )
+              : undefined) ??
+            beReceivingWallets.find((w) => w.isDefault) ??
+            beReceivingWallets[0] ??
+            beWallets.find((w) => w.isDefault) ??
+            beWallets[0];
 
         if (matched) {
           backendWallet = matched;
@@ -889,7 +975,7 @@ export default function CreateSplitScreen() {
                 name: resolvedWalletName.slice(0, 100),
                 type: 'CASH',
                 balance: selectedWalletObj?.balance ?? 0,
-                isDefault: true,
+                isDefault: beWallets.length === 0,
               })
             ).data;
             backendWallet = createdBeWallet;
@@ -918,50 +1004,11 @@ export default function CreateSplitScreen() {
       const participantIndexById = new Map(
         computedMembers.map((member, index) => [member.id, index]),
       );
-      const validBin =
-        bankBin && /^\d{6}$/.test(bankBin)
-          ? bankBin
-          : backendWallet?.provider?.binCode && /^\d{6}$/.test(backendWallet.provider.binCode)
-            ? backendWallet.provider.binCode
-            : undefined;
-
-      // Resolve the exact BE vietqrProviderId matching the user's chosen bank (validBin / resolvedBankName)
-      let resolvedVietqrProviderId: string | undefined =
-        selectedWalletId !== 'manual' &&
-        backendWallet?.provider?.id &&
-        (!validBin || backendWallet.provider.binCode?.trim() === validBin)
-          ? backendWallet.provider.id
-          : undefined;
-
-      if (!resolvedVietqrProviderId && (validBin || resolvedBankName)) {
-        try {
-          let providers = providersCacheRef.current;
-          if (!providers) {
-            const providersRes = await providerService.list();
-            providers = providersRes.data ?? [];
-            providersCacheRef.current = providers;
-          }
-          const byBin = validBin
-            ? providers.find((p) => p.binCode?.trim() === validBin)
-            : undefined;
-          const normalizedBankName = resolvedBankName.trim().toLowerCase();
-          const byName =
-            !byBin && normalizedBankName
-              ? providers.find(
-                  (p) =>
-                    p.shortName?.trim().toLowerCase() === normalizedBankName ||
-                    p.code?.trim().toLowerCase() === normalizedBankName ||
-                    p.fullName?.trim().toLowerCase() === normalizedBankName ||
-                    p.fullName?.trim().toLowerCase().includes(normalizedBankName),
-                )
-              : undefined;
-          resolvedVietqrProviderId = (byBin ?? byName)?.id;
-        } catch (err) {
-          if (__DEV__) {
-            console.warn('[CreateSplit] Failed to resolve VietQR provider:', err);
-          }
-        }
-      }
+      const effectiveValidBin =
+        validBin ??
+        (backendWallet?.provider?.binCode && /^\d{6}$/.test(backendWallet.provider.binCode)
+          ? backendWallet.provider.binCode
+          : undefined);
 
       const trimmedLocation = location.trim();
       const trimmedAddress = locationAddress.trim();
@@ -989,7 +1036,7 @@ export default function CreateSplitScreen() {
         ...(trimmedAddress ? { locationAddress: trimmedAddress.slice(0, 300) } : {}),
         ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
         ...(resolvedVietqrProviderId ? { vietqrProviderId: resolvedVietqrProviderId } : {}),
-        ...(validBin ? { vietqrBankBin: validBin.slice(0, 20) } : {}),
+        ...(effectiveValidBin ? { vietqrBankBin: effectiveValidBin.slice(0, 20) } : {}),
         vietqrAccountNo: resolvedAccountNo.slice(0, 50),
         vietqrAccountName: resolvedAccountName.slice(0, 100),
         vietqrTransferMessage: resolvedTemplate.slice(0, 100),
@@ -1060,7 +1107,7 @@ export default function CreateSplitScreen() {
         members: mappedMembers,
         dishes: splitMode === 'itemized' ? dishes : [],
         bankName: remoteBill.vietqrBankName || resolvedBankName,
-        bankBin: remoteBill.vietqrBankBin || validBin,
+        bankBin: remoteBill.vietqrBankBin || effectiveValidBin,
         accountNumber: remoteBill.vietqrAccountNo || resolvedAccountNo,
         accountHolder: remoteBill.vietqrAccountName || resolvedAccountName,
         transferNote: remoteBill.vietqrTransferMessage || resolvedTemplate,

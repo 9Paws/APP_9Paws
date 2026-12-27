@@ -261,8 +261,6 @@ export default function RootLayout() {
       if (res.success) {
         setIsBiometricVerified(true);
         setRequiresBiometricLock(false);
-        useUiStore.getState().setIncomeVisible(true);
-        useUiStore.getState().setExpenseVisible(true);
         hasHandledInitialAuthRef.current = true;
         router.replace('/(tabs)' as any);
         return true;
@@ -420,6 +418,14 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="recurring-transactions"
+            options={{
+              animation: 'slide_from_right',
+              animationDuration: 250,
+              gestureEnabled: true,
+            }}
+          />
+          <Stack.Screen
+            name="notifications"
             options={{
               animation: 'slide_from_right',
               animationDuration: 250,
