@@ -2,9 +2,14 @@ const {
   withAppBuildGradle,
   withDangerousMod,
   withGradleProperties,
+  withProjectBuildGradle,
+  withSettingsGradle,
 } = require('expo/config-plugins');
 const { existsSync, readFileSync, writeFileSync } = require('fs');
 const { resolve } = require('path');
+
+const MAVEN_CENTRAL_MIRROR_URL = 'https://maven-central.storage-download.googleapis.com/maven2/';
+const MAVEN_MIRROR_MARKER = '// 9Paws Maven Central Mirror & Local Expo Guard';
 
 const PROGUARD_MARKER = '# 9Paws R8 Keep Rules';
 const PROGUARD_RULES = `
@@ -176,6 +181,68 @@ const withAndroidOptimizations = (config) => {
       return modConfig;
     },
   ]);
+
+  // 4. Đảm bảo settings.gradle dùng Google GCS Maven Central mirror và loại bỏ repo.maven.apache.org
+  config = withSettingsGradle(config, (modConfig) => {
+    let content = modConfig.modResults.contents;
+    if (content.includes(MAVEN_MIRROR_MARKER)) {
+      return modConfig;
+    }
+
+    content = content.replace(
+      /(pluginManagement\s*\{[\s\S]*?)mavenCentral\(\)/,
+      `$1maven { url = uri("${MAVEN_CENTRAL_MIRROR_URL}") }`
+    );
+
+    const mirrorFooter = `
+${MAVEN_MIRROR_MARKER}
+def ninePawsCentralMirror = '${MAVEN_CENTRAL_MIRROR_URL}'
+def redirectNinePawsMavenCentral = { repos ->
+    repos.all { repo ->
+        if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+            def urlStr = repo.url?.toString() ?: ''
+            if (urlStr.contains('repo.maven.apache.org') || urlStr.contains('repo1.maven.org')) {
+                repo.setUrl(ninePawsCentralMirror)
+                repo.content {
+                    excludeGroup('host.exp.exponent')
+                    excludeGroupByRegex('expo\\\\.modules\\\\..*')
+                }
+            }
+        }
+    }
+}
+dependencyResolutionManagement {
+    redirectNinePawsMavenCentral(repositories)
+}
+gradle.beforeProject { proj ->
+    redirectNinePawsMavenCentral(proj.buildscript.repositories)
+    redirectNinePawsMavenCentral(proj.repositories)
+}
+`;
+
+    modConfig.modResults.contents = `${content.trimEnd()}\n${mirrorFooter}`;
+    return modConfig;
+  });
+
+  // 5. Thay thế mavenCentral() trong android/build.gradle bằng Google GCS mirror & exclude local Expo modules
+  config = withProjectBuildGradle(config, (modConfig) => {
+    let content = modConfig.modResults.contents;
+    if (content.includes(MAVEN_CENTRAL_MIRROR_URL)) {
+      return modConfig;
+    }
+
+    const replacementRepo = `maven {
+        url '${MAVEN_CENTRAL_MIRROR_URL}'
+        content {
+            excludeGroup 'host.exp.exponent'
+            excludeGroupByRegex 'expo\\\\.modules\\\\..*'
+        }
+    }`;
+
+    content = content.replace(/mavenCentral\(\)/g, replacementRepo);
+    modConfig.modResults.contents = content;
+    return modConfig;
+  });
 
   return config;
 };

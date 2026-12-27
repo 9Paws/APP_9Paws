@@ -1,4 +1,4 @@
-name: CI Main Gate - Verify Buildability (GitHub Actions & EAS)
+name: CI Main Gate - Code & Buildability Check (x32 GH Actions + x64 EAS)
 
 on:
     pull_request:
@@ -28,8 +28,9 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    verify-buildability:
-        name: Lint, Typecheck, Metro Bundle, Prebuild & EAS Config Check
+    ci-quality:
+        name: "CI: Lint, TypeScript & Metro Bundle"
+        if: github.event_name != 'pull_request' || github.head_ref == 'dev'
         runs-on: ubuntu-latest
         steps:
             - name: Checkout Code
@@ -72,11 +73,174 @@ jobs:
                   npx expo export --platform android --output-dir dist-verify
                   rm -rf dist-verify
 
-            - name: Verify Android Native Prebuild (GitHub Actions)
+    verify-x32-github-actions:
+        name: Verify APK x32 Buildability (GitHub Actions Dry-Run)
+        needs: ci-quality
+        if: github.event_name != 'pull_request' || github.head_ref == 'dev'
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v4
+
+            - name: Inject Environment Variables from Secrets
+              run: |
+                  touch .env
+                  if [ -n "${{ secrets.EXPO_PUBLIC_API_BASE_URL }}" ]; then
+                    echo "EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}" >> .env
+                  fi
+                  if [ -n "${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}" ]; then
+                    echo "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}" >> .env
+                  fi
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 9
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: "pnpm"
+
+            - name: Install Dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Set up Java JDK 17
+              uses: actions/setup-java@v5
+              with:
+                  distribution: "temurin"
+                  java-version: "17"
+
+            - name: Generate Android Native Project (Prebuild)
               env:
                   EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
                   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
               run: npx expo prebuild --platform android --clean --no-install
 
-            - name: Verify EAS Production Build Config
-              run: npx expo config --type introspect --json >/dev/null
+            - name: Setup Gradle Build Cache
+              uses: gradle/actions/setup-gradle@v4
+
+            - name: Configure Gradle Maven Central Mirror Init Script
+              run: |
+                  mkdir -p ~/.gradle/init.d
+                  cat <<'EOF' > ~/.gradle/init.d/maven-mirror.init.gradle
+                  def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+                  def redirectCentral = { repos ->
+                      repos.all { repo ->
+                          if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+                              def urlStr = repo.url?.toString() ?: ""
+                              if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                                  repo.setUrl(mirrorUrl)
+                              }
+                          }
+                      }
+                  }
+                  settingsEvaluated { settings ->
+                      redirectCentral(settings.pluginManagement.repositories)
+                      redirectCentral(settings.dependencyResolutionManagement.repositories)
+                  }
+                  allprojects {
+                      redirectCentral(buildscript.repositories)
+                      redirectCentral(repositories)
+                  }
+                  EOF
+
+            - name: Configure Gradle for x32 Dry-Run Check
+              env:
+                  KEYSTORE_PASSWORD: "dry-run-check"
+                  KEY_ALIAS: "dry-run-check"
+                  KEY_PASSWORD: "dry-run-check"
+                  TARGET_ARCHS: "armeabi-v7a"
+              run: python3 .github/scripts/configure-staging-gradle.py
+
+            - name: Verify Generated Gradle Config & Mirror
+              run: |
+                  grep -q "maven-central.storage-download.googleapis.com" android/settings.gradle
+                  grep -q "maven-central.storage-download.googleapis.com" android/build.gradle
+                  grep -q "enableV1Signing" android/app/build.gradle
+                  grep -q "armeabi-v7a" android/app/build.gradle
+
+            - name: Verify x32 Gradle Task Graph (Dry-Run Only)
+              env:
+                  EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+                  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+              run: |
+                  cd android
+                  chmod +x gradlew
+                  ./gradlew assembleRelease --dry-run --no-daemon -PreactNativeArchitectures=armeabi-v7a
+
+    verify-x64-eas:
+        name: Verify APK x64 Buildability (EAS Config Check - No Build)
+        needs: ci-quality
+        if: github.event_name != 'pull_request' || github.head_ref == 'dev'
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout Code
+              uses: actions/checkout@v4
+
+            - name: Inject Environment Variables from Secrets
+              run: |
+                  touch .env
+                  if [ -n "${{ secrets.EXPO_PUBLIC_API_BASE_URL }}" ]; then
+                    echo "EXPO_PUBLIC_API_BASE_URL=${{ secrets.EXPO_PUBLIC_API_BASE_URL }}" >> .env
+                  fi
+                  if [ -n "${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}" ]; then
+                    echo "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}" >> .env
+                  fi
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 9
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: "pnpm"
+
+            - name: Install Dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Validate EAS & x64 Plugin Config
+              run: |
+                  node -e '
+                    const fs = require("fs");
+                    const eas = JSON.parse(fs.readFileSync("eas.json", "utf8"));
+                    const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+                    const plugin = fs.readFileSync("plugins/withAndroidOptimizations.js", "utf8");
+                    if (eas?.build?.production?.android?.buildType !== "apk") {
+                      throw new Error("eas.json build.production.android.buildType must be apk");
+                    }
+                    if (!app?.expo?.extra?.eas?.projectId) {
+                      throw new Error("app.json missing expo.extra.eas.projectId");
+                    }
+                    const plugins = app?.expo?.plugins || [];
+                    const hasOptPlugin = plugins.some((p) => p === "./plugins/withAndroidOptimizations.js" || (Array.isArray(p) && p[0] === "./plugins/withAndroidOptimizations.js"));
+                    if (!hasOptPlugin) {
+                      throw new Error("app.json missing ./plugins/withAndroidOptimizations.js");
+                    }
+                    if (!plugin.includes("arm64-v8a") || !plugin.includes("maven-central.storage-download.googleapis.com")) {
+                      throw new Error("withAndroidOptimizations.js missing arm64-v8a or Google Maven Central mirror");
+                    }
+                    console.log("EAS & x64 plugin config validated successfully.");
+                  '
+                  npx expo config --type introspect --json >/dev/null
+
+            - name: Set up EAS CLI
+              uses: expo/expo-github-action@v8
+              with:
+                  eas-version: latest
+                  token: ${{ secrets.EXPO_TOKEN }}
+
+            - name: Verify EAS Auth & Production Config (No Build)
+              env:
+                  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+              run: |
+                  if [ -z "$EXPO_TOKEN" ]; then
+                    echo "::error::Missing EXPO_TOKEN secret"
+                    exit 1
+                  fi
+                  eas whoami
+                  eas config --platform android --profile production --non-interactive >/dev/null

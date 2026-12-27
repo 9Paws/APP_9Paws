@@ -1,8 +1,8 @@
-name: CD Release - Parallel x32 & x64 EAS Builds (release)
+name: CD Release - Build x32 (GH Actions) & x64 (EAS) & Publish (releases)
 
 on:
     pull_request:
-        branches: [release, releases]
+        branches: [releases]
         paths-ignore:
             - 'docs/**'
             - '**/*.md'
@@ -12,7 +12,7 @@ on:
             - '.claude/**'
             - 'demo-*.json'
     push:
-        branches: [release, releases]
+        branches: [releases]
         paths-ignore:
             - 'docs/**'
             - '**/*.md'
@@ -33,6 +33,7 @@ jobs:
     # ----------------------------------------------------------------------------
     prepare-release:
         name: Quality Check & Generate Gemini Release Notes
+        if: github.event_name != 'pull_request' || github.head_ref == 'main'
         runs-on: ubuntu-latest
         outputs:
             app_version: ${{ steps.meta.outputs.app_version }}
@@ -122,7 +123,7 @@ jobs:
               run: pnpm install --frozen-lockfile
 
             - name: Set up Java JDK 17
-              uses: actions/setup-java@v4
+              uses: actions/setup-java@v5
               with:
                   distribution: "temurin"
                   java-version: "17"
@@ -135,6 +136,31 @@ jobs:
 
             - name: Setup Gradle Build Cache
               uses: gradle/actions/setup-gradle@v4
+
+            - name: Configure Gradle Maven Central Mirror Init Script
+              run: |
+                  mkdir -p ~/.gradle/init.d
+                  cat <<'EOF' > ~/.gradle/init.d/maven-mirror.init.gradle
+                  def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+                  def redirectCentral = { repos ->
+                      repos.all { repo ->
+                          if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+                              def urlStr = repo.url?.toString() ?: ""
+                              if (urlStr.contains("repo.maven.apache.org") || urlStr.contains("repo1.maven.org")) {
+                                  repo.setUrl(mirrorUrl)
+                              }
+                          }
+                      }
+                  }
+                  settingsEvaluated { settings ->
+                      redirectCentral(settings.pluginManagement.repositories)
+                      redirectCentral(settings.dependencyResolutionManagement.repositories)
+                  }
+                  allprojects {
+                      redirectCentral(buildscript.repositories)
+                      redirectCentral(repositories)
+                  }
+                  EOF
 
             - name: Restore Keystore from Secrets
               run: |
@@ -238,15 +264,49 @@ jobs:
               env:
                   EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
                   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+                  EAS_BUILD_NO_EXPO_GO_WARNING: "true"
               run: |
-                  eas build --platform android --profile production --non-interactive --json > build_output.json
-                  DOWNLOAD_URL=$(jq -r '.[0].artifacts.buildUrl' build_output.json)
+                  ATTEMPT=1
+                  MAX_ATTEMPTS=2
+                  BUILD_OK=false
+                  while [ $ATTEMPT -le $MAX_ATTEMPTS ]; do
+                    echo "EAS build attempt $ATTEMPT/$MAX_ATTEMPTS..."
+                    if eas build --platform android --profile production --non-interactive --json > build_output.json; then
+                      BUILD_OK=true
+                      break
+                    fi
+                    if [ $ATTEMPT -lt $MAX_ATTEMPTS ]; then
+                      echo "EAS build attempt $ATTEMPT failed; retrying in 30s..."
+                      sleep 30
+                    fi
+                    ATTEMPT=$((ATTEMPT + 1))
+                  done
+
+                  if [ "$BUILD_OK" != "true" ]; then
+                    echo "::error::EAS build failed after $MAX_ATTEMPTS attempts."
+                    if [ -s build_output.json ]; then
+                      jq -r '.[0].logsUrl // empty' build_output.json || true
+                      cat build_output.json
+                    fi
+                    exit 1
+                  fi
+
+                  DOWNLOAD_URL=$(jq -r '.[0].artifacts.buildUrl // empty' build_output.json)
+                  if [ -z "$DOWNLOAD_URL" ] || [ "$DOWNLOAD_URL" = "null" ]; then
+                    echo "::error::Missing artifacts.buildUrl in EAS build output."
+                    cat build_output.json
+                    exit 1
+                  fi
                   echo "download_url=$DOWNLOAD_URL" >> $GITHUB_OUTPUT
 
-            - name: Download & Rename to 9Paws_x64.apk
+            - name: Download, Rename & Verify 9Paws_x64.apk
               run: |
                   curl -fL "${{ steps.eas_build.outputs.download_url }}" -o ./9Paws_x64.apk
                   ls -lh ./9Paws_x64.apk
+                  if ! unzip -l ./9Paws_x64.apk | grep -q "lib/arm64-v8a/"; then
+                    echo "❌ Thiếu thư viện native 64-bit (lib/arm64-v8a/) trong 9Paws_x64.apk!"
+                    exit 1
+                  fi
 
             - name: Upload 9Paws_x64.apk Artifact
               uses: actions/upload-artifact@v4
