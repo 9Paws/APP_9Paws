@@ -163,6 +163,24 @@ jobs:
                   cp "$APK_FILE" ./9Paws_x32.apk
                   ls -lh ./9Paws_x32.apk
 
+                  echo "🔍 Kiểm tra kiến trúc ABI trong 9Paws_x32.apk..."
+                  if ! unzip -l ./9Paws_x32.apk | grep -q "lib/armeabi-v7a/"; then
+                    echo "❌ Thiếu thư viện native 32-bit (lib/armeabi-v7a/) trong 9Paws_x32.apk!"
+                    exit 1
+                  fi
+                  if unzip -l ./9Paws_x32.apk | grep -q "lib/arm64-v8a/"; then
+                    echo "❌ Phát hiện lib/arm64-v8a/ lọt vào bản x32!"
+                    exit 1
+                  fi
+
+                  echo "🔐 Kiểm tra chữ ký số APK (v1/v2/v3)..."
+                  APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name "apksigner" | sort -V | tail -n 1)
+                  if [ -z "$APKSIGNER" ]; then
+                    echo "❌ Không tìm thấy apksigner trong Android SDK build-tools!"
+                    exit 1
+                  fi
+                  "$APKSIGNER" verify --verbose ./9Paws_x32.apk
+
             - name: Upload 9Paws_x32.apk Artifact
               uses: actions/upload-artifact@v4
               with:
@@ -292,6 +310,7 @@ jobs:
               env:
                   NEW_VERSION: ${{ needs.prepare-release.outputs.app_version }}
                   DOWNLOAD_URL: "https://github.com/${{ github.repository }}/releases/download/${{ needs.prepare-release.outputs.tag_name }}/9Paws_x64.apk"
+                  DOWNLOAD_URL_X32: "https://github.com/${{ github.repository }}/releases/download/${{ needs.prepare-release.outputs.tag_name }}/9Paws_x32.apk"
               run: |
                   export CHANGELOG=$(cat release_notes.md)
                   python3 -m pip install markdown

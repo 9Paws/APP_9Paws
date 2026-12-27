@@ -54,6 +54,7 @@ def main():
     new_version = os.environ.get("NEW_VERSION", "")
     raw_changelog = os.environ.get("CHANGELOG", "")
     download_url = os.environ.get("DOWNLOAD_URL", "")
+    download_url_x32 = os.environ.get("DOWNLOAD_URL_X32", "") or download_url
 
     # Render Markdown sang HTML
     rendered_changelog = render_markdown_to_email_html(raw_changelog)
@@ -61,6 +62,7 @@ def main():
     html = html.replace("{{NEW_VERSION}}", new_version)
     html = html.replace("{{CHANGELOG}}", rendered_changelog)
     html = html.replace("{{DOWNLOAD_URL}}", download_url)
+    html = html.replace("{{DOWNLOAD_URL_X32}}", download_url_x32)
 
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(html)

@@ -589,6 +589,26 @@
     "savedBannerWithBalance": "Đã lưu thành công vào {{wallet}}. Số dư hiện tại: {{balance}}",
     "savedToast": "Đã lưu giao dịch từ Miu Miu!",
     "placeholder": "Hỏi Miu Miu về ngân sách, chi tiêu...",
+    "addTxPlaceholder": "Nhập giao dịch (vd: Cà phê sáng 35k)...",
+    "tabAdvisor": "Trợ lý AI",
+    "tabAddTx": "Thêm giao dịch",
+    "addTxWelcome": "Chào bạn! Nhắn tự nhiên khoản thu chi của bạn (vd: \"Ăn trưa 55k\", \"Nhận lương 15tr\"), Miu Miu sẽ tạo thẻ nháp để bạn kiểm tra và lưu vào sổ nhé! ✨",
+    "addTxFallbackPrompts": [
+      "Cà phê sáng 35k",
+      "Ăn trưa bún bò 55k",
+      "Đổ xăng 100k",
+      "Nhận lương 15 triệu"
+    ],
+    "savingDraft": "Đang lưu...",
+    "draftUpdatedToast": "Đã cập nhật chi tiết giao dịch!",
+    "editModal": {
+      "title": "Chỉnh sửa giao dịch nháp",
+      "noteLabel": "Tên / Ghi chú giao dịch",
+      "notePlaceholder": "Nhập tên khoản thu/chi...",
+      "invalidAmount": "Vui lòng nhập số tiền hợp lệ lớn hơn 0.",
+      "saveChanges": "Lưu thay đổi",
+      "saveAndConfirm": "Lưu & Xác nhận"
+    },
     "voiceUnavailable": "Nhập giọng nói sẽ khả dụng trên bản Development Build",
     "assistantSignature": "{{time}} • Trợ lý Miu Miu",
     "suggestionsTitle": "Gợi ý dành riêng cho bạn",

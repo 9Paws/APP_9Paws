@@ -53,8 +53,10 @@ import Animated, {
 
 import { useAuthStore } from '@/stores/auth.store';
 import { splitService } from '@/services/split.service';
+import { providerService } from '@/services/provider.service';
 import { walletService } from '@/services/wallet.service';
 import type { CreateSplitBillRequest } from '@/types/split';
+import type { ProviderResponse } from '@/types/provider';
 import type { WalletResponse } from '@/types/wallet';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { getItem } from '@/lib/secure-storage';
@@ -357,11 +359,17 @@ export default function CreateSplitScreen() {
     defaultReceivingWallet?.bankName || defaultReceivingWallet?.name || '',
   );
   const [bankBin, setBankBin] = useState(() => {
-    const app = findBankingAppByKey(
-      defaultReceivingWallet?.icon || defaultReceivingWallet?.linkedAppPackage,
+    if (!defaultReceivingWallet) return '';
+    return (
+      findBankingAppByKey(
+        defaultReceivingWallet.icon || defaultReceivingWallet.linkedAppPackage,
+      )?.vietQrBin ||
+      findBankingAppByKey(defaultReceivingWallet.bankName)?.vietQrBin ||
+      findBankingAppByKey(defaultReceivingWallet.name)?.vietQrBin ||
+      ''
     );
-    return app?.vietQrBin || '';
   });
+  const providersCacheRef = useRef<ProviderResponse[] | null>(null);
   const [accountNumber, setAccountNumber] = useState(
     defaultReceivingWallet?.accountNumber ?? '',
   );
@@ -916,6 +924,45 @@ export default function CreateSplitScreen() {
           : backendWallet?.provider?.binCode && /^\d{6}$/.test(backendWallet.provider.binCode)
             ? backendWallet.provider.binCode
             : undefined;
+
+      // Resolve the exact BE vietqrProviderId matching the user's chosen bank (validBin / resolvedBankName)
+      let resolvedVietqrProviderId: string | undefined =
+        selectedWalletId !== 'manual' &&
+        backendWallet?.provider?.id &&
+        (!validBin || backendWallet.provider.binCode?.trim() === validBin)
+          ? backendWallet.provider.id
+          : undefined;
+
+      if (!resolvedVietqrProviderId && (validBin || resolvedBankName)) {
+        try {
+          let providers = providersCacheRef.current;
+          if (!providers) {
+            const providersRes = await providerService.list();
+            providers = providersRes.data ?? [];
+            providersCacheRef.current = providers;
+          }
+          const byBin = validBin
+            ? providers.find((p) => p.binCode?.trim() === validBin)
+            : undefined;
+          const normalizedBankName = resolvedBankName.trim().toLowerCase();
+          const byName =
+            !byBin && normalizedBankName
+              ? providers.find(
+                  (p) =>
+                    p.shortName?.trim().toLowerCase() === normalizedBankName ||
+                    p.code?.trim().toLowerCase() === normalizedBankName ||
+                    p.fullName?.trim().toLowerCase() === normalizedBankName ||
+                    p.fullName?.trim().toLowerCase().includes(normalizedBankName),
+                )
+              : undefined;
+          resolvedVietqrProviderId = (byBin ?? byName)?.id;
+        } catch (err) {
+          if (__DEV__) {
+            console.warn('[CreateSplit] Failed to resolve VietQR provider:', err);
+          }
+        }
+      }
+
       const trimmedLocation = location.trim();
       const trimmedAddress = locationAddress.trim();
       const itemizedPayload =
@@ -941,7 +988,7 @@ export default function CreateSplitScreen() {
         ...(trimmedLocation ? { locationName: trimmedLocation.slice(0, 200) } : {}),
         ...(trimmedAddress ? { locationAddress: trimmedAddress.slice(0, 300) } : {}),
         ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
-        ...(backendWallet?.provider?.id ? { vietqrProviderId: backendWallet.provider.id } : {}),
+        ...(resolvedVietqrProviderId ? { vietqrProviderId: resolvedVietqrProviderId } : {}),
         ...(validBin ? { vietqrBankBin: validBin.slice(0, 20) } : {}),
         vietqrAccountNo: resolvedAccountNo.slice(0, 50),
         vietqrAccountName: resolvedAccountName.slice(0, 100),
@@ -2107,9 +2154,12 @@ export default function CreateSplitScreen() {
                             receivingWallets.find((w) => w.isDefault) ?? receivingWallets[0];
                           if (!nextWallet) return;
                           setSelectedWalletId(nextWallet.id);
-                          const app = findBankingAppByKey(
-                            nextWallet.icon || nextWallet.linkedAppPackage,
-                          );
+                          const app =
+                            findBankingAppByKey(
+                              nextWallet.icon || nextWallet.linkedAppPackage,
+                            ) ??
+                            findBankingAppByKey(nextWallet.bankName) ??
+                            findBankingAppByKey(nextWallet.name);
                           setBankName(nextWallet.bankName || nextWallet.name);
                           setBankBin(app?.vietQrBin || '');
                           setAccountNumber(nextWallet.accountNumber ?? '');
@@ -2187,9 +2237,12 @@ export default function CreateSplitScreen() {
                           }
                           const chosen = receivingWallets.find((w) => w.id === val);
                           if (chosen) {
-                            const app = findBankingAppByKey(
-                              chosen.icon || chosen.linkedAppPackage,
-                            );
+                            const app =
+                              findBankingAppByKey(
+                                chosen.icon || chosen.linkedAppPackage,
+                              ) ??
+                              findBankingAppByKey(chosen.bankName) ??
+                              findBankingAppByKey(chosen.name);
                             setBankName(chosen.bankName || chosen.name);
                             setBankBin(app?.vietQrBin || '');
                             setAccountNumber(chosen.accountNumber ?? '');
