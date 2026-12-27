@@ -116,7 +116,17 @@ export default function MiuMiuChatScreen() {
   const [showQuickPrompts, setShowQuickPrompts] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
-  const messages = messagesByMode[activeMode];
+  const messages = useMemo(
+    () =>
+      messagesByMode[activeMode].map((m) =>
+        m.id === 'msg-welcome-ADVISOR_RAG'
+          ? { ...m, text: t('chat.welcome') }
+          : m.id === 'msg-welcome-ADD_TRANSACTION'
+            ? { ...m, text: t('chat.addTxWelcome') }
+            : m,
+      ),
+    [activeMode, messagesByMode, t],
+  );
 
   const personalizedPrompts = useMemo(() => {
     const isEn = i18n.language.startsWith('en');
@@ -210,9 +220,13 @@ export default function MiuMiuChatScreen() {
     const fallbackRaw = t('chat.prompts', { returnObjects: true });
     const fallback = Array.isArray(fallbackRaw) ? (fallbackRaw as string[]) : [];
 
+    const isVi = i18n.language.startsWith('vi');
     const merged: string[] = [];
     const seen = new Set<string>();
-    for (const item of [...serverPrompts, ...suggestions, ...fallback]) {
+    const sourceList = isVi
+      ? [...serverPrompts, ...suggestions, ...fallback]
+      : [...suggestions, ...fallback];
+    for (const item of sourceList) {
       const clean = item.trim();
       if (!clean || seen.has(clean)) continue;
       seen.add(clean);
@@ -233,11 +247,13 @@ export default function MiuMiuChatScreen() {
   ]);
 
   const addTransactionPrompts = useMemo(() => {
+    const isVi = i18n.language.startsWith('vi');
     const raw = t('chat.addTxFallbackPrompts', { returnObjects: true });
     const fallback = Array.isArray(raw) ? (raw as string[]) : [];
     const merged: string[] = [];
     const seen = new Set<string>();
-    for (const item of [...serverAddTxPrompts, ...fallback]) {
+    const sourceList = isVi ? [...serverAddTxPrompts, ...fallback] : fallback;
+    for (const item of sourceList) {
       const clean = item.trim();
       if (!clean || seen.has(clean)) continue;
       seen.add(clean);
@@ -245,7 +261,7 @@ export default function MiuMiuChatScreen() {
       if (merged.length >= 5) break;
     }
     return merged;
-  }, [serverAddTxPrompts, t]);
+  }, [i18n.language, serverAddTxPrompts, t]);
 
   const activePrompts =
     activeMode === 'ADVISOR_RAG' ? personalizedPrompts : addTransactionPrompts;

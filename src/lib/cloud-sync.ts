@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { STORAGE_KEYS } from '@/lib/constants';
 import { readLocalJson, writeLocalJson } from '@/lib/local-db';
 import { budgetService } from '@/services/budget.service';
@@ -251,7 +252,7 @@ export async function pullServerDataToLocal(
     splitBillsCount: 0,
   };
 
-  onProgress?.(10, 'Đang tải thông tin tài khoản & cài đặt...');
+  onProgress?.(10, i18n.t('sync.pullStepProfile'));
   try {
     const profileRes = await userService.getProfile();
     if (profileRes?.data) {
@@ -264,7 +265,7 @@ export async function pullServerDataToLocal(
     // Non-fatal: continue pulling domain entities
   }
 
-  onProgress?.(25, 'Đang tải ví & nguồn tiền từ server...');
+  onProgress?.(25, i18n.t('sync.pullStepWallets'));
   const localWallets = useSettingsStore.getState().wallets;
   const walletRes = await walletService.list().catch(() => null);
   if (walletRes?.data?.wallets) {
@@ -274,7 +275,7 @@ export async function pullServerDataToLocal(
     summary.walletsCount = mappedWallets.length;
   }
 
-  onProgress?.(40, 'Đang tải danh mục thu chi...');
+  onProgress?.(40, i18n.t('sync.pullStepCategories'));
   let pulledCategories: CategoryItem[] | undefined;
   const catRes = await categoryService.list().catch(() => null);
   if (Array.isArray(catRes?.data) && catRes.data.length > 0) {
@@ -299,7 +300,7 @@ export async function pullServerDataToLocal(
     summary.categoriesCount = pulledCategories.length;
   }
 
-  onProgress?.(60, 'Đang tải lịch sử giao dịch 6 tháng gần nhất...');
+  onProgress?.(60, i18n.t('sync.pullStepTransactions'));
   let pulledTransactions: TransactionItem[] | undefined;
   const now = new Date();
   const txPromises = Array.from({ length: 6 }, (_, offset) => {
@@ -324,7 +325,7 @@ export async function pullServerDataToLocal(
             amount: Number(tx.amount ?? 0),
             categoryId: tx.category?.id || (tx.type === 'INCOME' ? 'inc-other' : 'exp-other'),
             walletId: tx.wallet?.id,
-            walletName: tx.wallet?.name || 'Tiền mặt',
+            walletName: tx.wallet?.name || i18n.t('profile.cash'),
             note: tx.note || tx.category?.name || '',
             date: dateKey,
             time: timeStr,
@@ -341,7 +342,7 @@ export async function pullServerDataToLocal(
     summary.transactionsCount = pulledTransactions.length;
   }
 
-  onProgress?.(76, 'Đang tải ngân sách tháng...');
+  onProgress?.(76, i18n.t('sync.pullStepBudgets'));
   let pulledBudgets: BudgetItem[] | undefined;
   const curMonth = now.getMonth() + 1;
   const curYear = now.getFullYear();
@@ -354,7 +355,7 @@ export async function pullServerDataToLocal(
       const tb = budgetRes.data.totalBudget;
       nextBudgets.push({
         id: tb.id,
-        title: 'Tổng ngân sách tháng',
+        title: i18n.t('budget.totalBudget'),
         categoryId: null,
         limit: Number(tb.amountLimit ?? 0),
         color: '#FF6B35',
@@ -366,7 +367,7 @@ export async function pullServerDataToLocal(
     for (const cb of budgetRes.data.categoryBudgets ?? []) {
       nextBudgets.push({
         id: cb.id,
-        title: cb.category?.name || 'Ngân sách danh mục',
+        title: cb.category?.name || i18n.t('sync.categoryBudgetFallback'),
         categoryId: cb.category?.id ?? null,
         limit: Number(cb.amountLimit ?? 0),
         color: cb.category?.colorCode || '#FF6B35',
@@ -379,7 +380,7 @@ export async function pullServerDataToLocal(
     summary.budgetsCount = nextBudgets.length;
   }
 
-  onProgress?.(86, 'Đang tải giao dịch định kỳ...');
+  onProgress?.(86, i18n.t('sync.pullStepRecurring'));
   let pulledRecurring: RecurringTransaction[] | undefined;
   const recRes = await recurringService.list().catch(() => null);
   if (Array.isArray(recRes?.data)) {
@@ -404,7 +405,7 @@ export async function pullServerDataToLocal(
     summary.recurringCount = pulledRecurring.length;
   }
 
-  onProgress?.(94, 'Đang tải hóa đơn chia tiền nhóm...');
+  onProgress?.(94, i18n.t('sync.pullStepSplits'));
   let pulledSplits: SplitBill[] | undefined;
   const splitListRes = await splitService.list({ page: 0, size: 20 }).catch(() => null);
   if (splitListRes?.data?.items) {
@@ -420,7 +421,7 @@ export async function pullServerDataToLocal(
     summary.splitBillsCount = pulledSplits.length;
   }
 
-  onProgress?.(99, 'Đang lưu dữ liệu về máy...');
+  onProgress?.(99, i18n.t('sync.pullStepSaving'));
   await useFinanceStore.getState().hydrateFromServer({
     categories: pulledCategories,
     transactions: pulledTransactions,
@@ -429,7 +430,7 @@ export async function pullServerDataToLocal(
     splitBills: pulledSplits,
   });
 
-  onProgress?.(100, 'Đồng bộ dữ liệu từ server hoàn tất!');
+  onProgress?.(100, i18n.t('sync.pullStepDone'));
   return summary;
 }
 
@@ -459,7 +460,7 @@ export async function syncLocalDataToServer(
   const { categories: localCategories, transactions, budgets, recurringPlans, splitBills } =
     useFinanceStore.getState();
 
-  onProgress?.(8, 'Đang kiểm tra dữ liệu hiện có trên server...', summary);
+  onProgress?.(8, i18n.t('sync.pushStepChecking'), summary);
 
   const [providersRes, serverWalletsRes, serverCatsRes] = await Promise.all([
     providerService.list().catch(() => ({ data: [] as ProviderResponse[] })),
@@ -486,7 +487,11 @@ export async function syncLocalDataToServer(
   for (let i = 0; i < localWallets.length; i++) {
     const lw = localWallets[i];
     const progress = 15 + ((i + 1) / Math.max(1, localWallets.length)) * 15;
-    onProgress?.(progress, `Đang đồng bộ ví (${i + 1}/${localWallets.length})...`, summary);
+    onProgress?.(
+      progress,
+      i18n.t('sync.pushStepWallets', { current: i + 1, total: localWallets.length }),
+      summary,
+    );
 
     const mappedId = idMap[lw.id];
     const existing = serverWallets.find(
@@ -548,7 +553,7 @@ export async function syncLocalDataToServer(
   const categoryIdMap = buildCategoryLookup(serverCategories, localCategories);
 
   // 3. Sync Transactions (30% -> 62%)
-  onProgress?.(32, 'Đang đối chiếu lịch sử giao dịch trên server...', summary);
+  onProgress?.(32, i18n.t('sync.pushStepComparingTx'), summary);
   const existingTxKeys = new Set<string>();
   const existingTxIds = new Set<string>();
   const now = new Date();
@@ -585,7 +590,11 @@ export async function syncLocalDataToServer(
     const tx = transactions[i];
     if (i % 3 === 0 || i === transactions.length - 1) {
       const progress = 34 + ((i + 1) / Math.max(1, transactions.length)) * 28;
-      onProgress?.(progress, `Đang đồng bộ giao dịch (${i + 1}/${transactions.length})...`, summary);
+      onProgress?.(
+        progress,
+        i18n.t('sync.pushStepTransactions', { current: i + 1, total: transactions.length }),
+        summary,
+      );
     }
 
     const mappedTxId = idMap[tx.id];
@@ -626,7 +635,7 @@ export async function syncLocalDataToServer(
   }
 
   // 4. Sync Budgets (62% -> 76%)
-  onProgress?.(66, 'Đang đồng bộ ngân sách tháng...', summary);
+  onProgress?.(66, i18n.t('sync.pushStepBudgets'), summary);
   const curMonth = now.getMonth() + 1;
   const curYear = now.getFullYear();
 
@@ -699,7 +708,7 @@ export async function syncLocalDataToServer(
   }
 
   // 5. Sync Recurring Plans (76% -> 88%)
-  onProgress?.(78, 'Đang đồng bộ giao dịch định kỳ...', summary);
+  onProgress?.(78, i18n.t('sync.pushStepRecurring'), summary);
   const existingRecRes = await recurringService.list().catch(() => null);
   const existingRecIds = new Set((existingRecRes?.data ?? []).map((r) => r.id));
   const existingRecTitles = new Set(
@@ -747,7 +756,7 @@ export async function syncLocalDataToServer(
   }
 
   // 6. Sync Split Bills (88% -> 99%)
-  onProgress?.(90, 'Đang đồng bộ hóa đơn chia tiền...', summary);
+  onProgress?.(90, i18n.t('sync.pushStepSplits'), summary);
   const existingSplitsRes = await splitService.list({ page: 0, size: 100 }).catch(() => null);
   const existingSplitIds = new Set((existingSplitsRes?.data?.items ?? []).map((b) => b.id));
   const existingShareTokens = new Set(

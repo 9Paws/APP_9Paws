@@ -18,6 +18,8 @@ interface UiState {
   isExpenseVisible: boolean;
   setExpenseVisible: (visible: boolean) => void;
   toggleExpenseVisible: () => void;
+  hideOverviewAmounts: () => void;
+  toggleOverviewAmounts: () => void;
   pendingReceivingQr: ScannedReceivingAccount | null;
   setPendingReceivingQr: (data: ScannedReceivingAccount | null) => void;
 }
@@ -36,6 +38,17 @@ export const useUiStore = create<UiState>((set) => ({
   setExpenseVisible: (visible) => set({ isExpenseVisible: visible }),
   toggleExpenseVisible: () =>
     set((state) => ({ isExpenseVisible: !state.isExpenseVisible })),
+  hideOverviewAmounts: () =>
+    set((state) =>
+      !state.isIncomeVisible && !state.isExpenseVisible
+        ? state
+        : { isIncomeVisible: false, isExpenseVisible: false },
+    ),
+  toggleOverviewAmounts: () =>
+    set((state) => {
+      const next = !(state.isIncomeVisible && state.isExpenseVisible);
+      return { isIncomeVisible: next, isExpenseVisible: next };
+    }),
   pendingReceivingQr: null,
   setPendingReceivingQr: (data) => set({ pendingReceivingQr: data }),
 }));
